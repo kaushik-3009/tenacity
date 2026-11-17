@@ -238,6 +238,7 @@ type HeartbeatRequest struct {
 // LeasedTask describes a task currently leased (used by tooling/chaos).
 type LeasedTask struct {
 	TaskID           int64     `json:"task_id"`
+	Shard            int       `json:"shard"`
 	Kind             string    `json:"kind"`
 	RunID            string    `json:"run_id"`
 	WorkflowID       string    `json:"workflow_id"`

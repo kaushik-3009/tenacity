@@ -85,7 +85,8 @@ type Config struct {
 	ReaperIntervalMs    float64 `json:"reaper_interval_ms"`
 	Dedup               bool    `json:"effector_dedup"`
 	SQLiteSynchronous   string  `json:"sqlite_synchronous"`
-	DBPath              string  `json:"db_path"`
+	DataDir             string  `json:"data_dir"`
+	Shards              int     `json:"shards"`
 	TimeoutS            float64 `json:"timeout_s"`
 	StartWorkflowsAtT0  bool    `json:"start_all_workflows_at_t0"`
 	OrphanSweepDelayMs  float64 `json:"orphan_second_sweep_ms"`
@@ -207,6 +208,7 @@ func runChaos(args []string) (bool, error) {
 	out := fs.String("out", "", "also write the report JSON here")
 	timeout := fs.Duration("timeout", 10*time.Minute, "give up after this long")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	nShards := fs.Int("shards", 4, "shard count")
 	_ = fs.Parse(args)
 
 	if *dir == "" {
@@ -223,17 +225,17 @@ func runChaos(args []string) (bool, error) {
 		PBefore: *pBefore, PAfter: *pAfter, PWF: *pWF,
 		HeartbeatTimeoutMs: ms(*hb), StartToCloseMs: ms(*stc), WorkflowTaskTOMs: ms(*wftTO),
 		RetryInitialMs: ms(*retryInit), RetryMaxMs: ms(*retryMax), ReaperIntervalMs: 100,
-		Dedup: !*noDedup, SQLiteSynchronous: *syncMode, DBPath: filepath.Join(*dir, "chaos.db"),
+		Dedup: !*noDedup, SQLiteSynchronous: *syncMode, DataDir: filepath.Join(*dir, "data"), Shards: *nShards,
 		TimeoutS: timeout.Seconds(), StartWorkflowsAtT0: true, OrphanSweepDelayMs: 500,
 		WorkerWorkflowPoll: 2, WorkerActivityPolls: 8,
 	}
 	fmt.Printf("chaos: dir=%s workflows=%d workers=%d kill-every=%v seed=%d dedup=%v\n", *dir, *nWF, *nWorkers, *killEvery, *seed, !*noDedup)
 
-	st, err := store.OpenSQLite(cfg.DBPath, store.SQLiteOptions{Synchronous: *syncMode})
+	shards, _, err := store.OpenCluster(cfg.DataDir, *nShards, store.SQLiteOptions{Synchronous: *syncMode})
 	if err != nil {
 		return false, err
 	}
-	defer st.Close()
+	defer store.CloseAll(shards)
 	serverLog, err := os.Create(filepath.Join(*dir, "server.log"))
 	if err != nil {
 		return false, err
@@ -245,7 +247,7 @@ func runChaos(args []string) (bool, error) {
 	scfg.ReaperInterval = 100 * time.Millisecond
 	scfg.Seed = int64(*seed)
 	scfg.Logger = slog.New(slog.NewTextHandler(serverLog, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	svc := server.New(st, clock.Real{}, scfg)
+	svc := server.New(store.AsStores(shards), clock.Real{}, scfg)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -386,17 +388,17 @@ loop:
 			}
 			killC = nextKill()
 		case <-statusT.C:
-			running, err := st.ListRuns(ctx, store.ListFilter{Status: api.StatusRunning, Limit: 1})
+			running, err := svc.List(ctx, api.StatusRunning, 1)
 			if err != nil {
 				return false, err
 			}
-			if len(running) == 0 {
+			if len(running.Runs) == 0 {
 				break loop
 			}
 			if time.Since(lastProgress) > 10*time.Second {
 				lastProgress = time.Now()
-				all, _ := st.ListRuns(ctx, store.ListFilter{Status: api.StatusRunning, Limit: 1 << 20})
-				fmt.Printf("  t=%5.1fs running=%d external_kills=%d self_crashes=%d\n", time.Since(rep.StartedAt).Seconds(), len(all), rep.Kills.External, rep.Kills.SelfCrash)
+				all, _ := svc.List(ctx, api.StatusRunning, 1<<20)
+				fmt.Printf("  t=%5.1fs running=%d external_kills=%d self_crashes=%d\n", time.Since(rep.StartedAt).Seconds(), len(all.Runs), rep.Kills.External, rep.Kills.SelfCrash)
 			}
 		case <-deadline:
 			timedOut = true
@@ -432,11 +434,12 @@ loop:
 		fail("timed out after %v", *timeout)
 	}
 
-	runs, err := st.ListRuns(ctx, store.ListFilter{Limit: 1 << 30})
+	listed, err := svc.List(ctx, "", 1<<30)
 	if err != nil {
 		return false, err
 	}
 	hist := map[string][]api.Event{}
+	runs := listed.Runs
 	for _, r := range runs {
 		switch r.Status {
 		case api.StatusCompleted:
@@ -447,7 +450,7 @@ loop:
 		default:
 			rep.Workflows.Lost++
 		}
-		h, err := st.ReadHistory(ctx, r.RunID)
+		h, err := shards[store.ShardOf(r.WorkflowID, len(shards))].ReadHistory(ctx, r.RunID)
 		if err != nil {
 			return false, err
 		}
@@ -538,7 +541,7 @@ loop:
 	// Invariants over the whole store, with replay of every history.
 	w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
 	chaosapp.Register(w, "")
-	rep.Verify, err = verify.Check(ctx, st, verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
+	rep.Verify, err = verify.Check(ctx, store.AsStores(shards), verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
 	if err != nil {
 		return false, err
 	}

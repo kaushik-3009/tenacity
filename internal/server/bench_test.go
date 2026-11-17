@@ -20,7 +20,7 @@ func benchService(b *testing.B, sync string) *Service {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { st.Close() })
-	return New(st, clock.Real{}, Config{Seed: 1, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	return New([]store.Store{st}, clock.Real{}, Config{Seed: 1, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 }
 
 // BenchmarkStartWorkflow measures one in-process StartWorkflow call (insert

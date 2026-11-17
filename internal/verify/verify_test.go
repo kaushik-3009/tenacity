@@ -29,7 +29,7 @@ func setup(t *testing.T) (*store.SQLite, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	svc := server.New(st, clock.NewFake(time.Unix(1_700_000_000, 0)), server.Config{Seed: 1})
+	svc := server.New([]store.Store{st}, clock.NewFake(time.Unix(1_700_000_000, 0)), server.Config{Seed: 1})
 	ctx := context.Background()
 	resp, err := svc.StartWorkflow(ctx, api.StartWorkflowRequest{WorkflowID: "wf", WorkflowType: "one", TaskQueue: "q"})
 	if err != nil {
@@ -59,7 +59,7 @@ var opts = Options{Workflows: map[string]workflow.Func{"one": oneActivityWF}, Qu
 
 func TestCleanHistoryPasses(t *testing.T) {
 	st, _ := setup(t)
-	rep, err := Check(context.Background(), st, opts)
+	rep, err := Check(context.Background(), []store.Store{st}, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCleanHistoryPasses(t *testing.T) {
 
 func expectViolation(t *testing.T, st store.Store, inv, substr string) {
 	t.Helper()
-	rep, err := Check(context.Background(), st, opts)
+	rep, err := Check(context.Background(), []store.Store{st}, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,8 +116,30 @@ func TestDetectsNonDeterministicHistory(t *testing.T) {
 	o.Workflows = map[string]workflow.Func{"one": func(ctx workflow.Context, _ json.RawMessage) (any, error) {
 		return nil, workflow.ExecuteActivity(ctx, "B", "x").Get(ctx, nil) // code changed
 	}}
-	rep, _ := Check(context.Background(), st, o)
+	rep, _ := Check(context.Background(), []store.Store{st}, o)
 	if len(rep.Violations) != 1 || rep.Violations[0].Invariant != "I4" {
+		t.Fatalf("violations = %+v", rep.Violations)
+	}
+}
+
+// A run stored in a shard its workflow ID doesn't hash to is reported (I10).
+func TestDetectsRunInWrongShard(t *testing.T) {
+	st0, _ := setup(t) // "wf" lives here
+	st1, err := store.OpenSQLite(filepath.Join(t.TempDir(), "s1.db"), store.SQLiteOptions{Synchronous: "OFF"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st1.Close()
+	want := store.ShardOf("wf", 2)
+	shards := []store.Store{st0, st1}
+	if want == 0 { // put it in the wrong position
+		shards = []store.Store{st1, st0}
+	}
+	rep, err := Check(context.Background(), shards, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Violations) != 1 || rep.Violations[0].Invariant != "I10" {
 		t.Fatalf("violations = %+v", rep.Violations)
 	}
 }

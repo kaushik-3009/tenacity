@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
-	svc := New(st, clk, Config{
+	svc := New([]store.Store{st}, clk, Config{
 		Seed: 1,
 		DefaultRetry: api.RetryPolicy{
 			InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 10 * time.Second, MaximumAttempts: 3,
@@ -469,5 +470,69 @@ func TestReapedWorkflowTaskKeepsQueuePosition(t *testing.T) {
 	next := f.pollWF()
 	if next == nil || next.WorkflowID != "old" || next.TaskID != stuck.TaskID {
 		t.Fatalf("recovered task lost its place in the queue: got %+v", next)
+	}
+}
+
+func TestShardRoutingAndGlobalTaskIDs(t *testing.T) {
+	var stores []store.Store
+	for i := 0; i < 4; i++ {
+		st, err := store.OpenSQLite(filepath.Join(t.TempDir(), "s.db"), store.SQLiteOptions{Synchronous: "OFF"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		stores = append(stores, st)
+	}
+	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
+	svc := New(stores, clk, Config{Seed: 1})
+	ctx := context.Background()
+	const n = 40
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("wf-%d", i)
+		if _, err := svc.StartWorkflow(ctx, api.StartWorkflowRequest{WorkflowID: id, WorkflowType: "T", TaskQueue: "q"}); err != nil {
+			t.Fatal(err)
+		}
+		// The run lives in exactly the shard its ID hashes to.
+		for sh, st := range stores {
+			_, err := st.GetRunByWorkflowID(ctx, id)
+			if (sh == store.ShardOf(id, 4)) != (err == nil) {
+				t.Fatalf("%s: shard %d lookup err=%v (want shard %d)", id, sh, err, store.ShardOf(id, 4))
+			}
+		}
+	}
+	// Polls drain every shard; completions route by the global task ID.
+	seen := map[string]bool{}
+	usedShards := map[int]bool{}
+	for {
+		wt, err := svc.PollWorkflowTask(ctx, api.PollRequest{TaskQueue: "q", WorkerID: "w"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wt == nil {
+			break
+		}
+		shard, _, err := svc.splitTaskID(wt.TaskID)
+		if err != nil || shard != store.ShardOf(wt.WorkflowID, 4) {
+			t.Fatalf("task %d for %s decodes to shard %d (%v)", wt.TaskID, wt.WorkflowID, shard, err)
+		}
+		usedShards[shard] = true
+		seen[wt.WorkflowID] = true
+		if err := svc.CompleteWorkflowTask(ctx, api.CompleteWorkflowTaskRequest{
+			TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+			Commands: []api.Command{{Type: api.CommandCompleteWorkflow}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(seen) != n || len(usedShards) != 4 {
+		t.Fatalf("drained %d workflows over shards %v", len(seen), usedShards)
+	}
+	if l, _ := svc.List(ctx, api.StatusCompleted, 1000); len(l.Runs) != n {
+		t.Fatalf("list across shards returned %d", len(l.Runs))
+	}
+	// A task ID naming a shard outside the cluster is rejected, not misrouted.
+	err := svc.CompleteActivityTask(ctx, api.CompleteActivityTaskRequest{TaskID: TaskID(7, 1), LeaseToken: 1})
+	if !api.IsCode(err, api.CodeBadRequest) {
+		t.Fatalf("want bad_request for foreign shard, got %v", err)
 	}
 }

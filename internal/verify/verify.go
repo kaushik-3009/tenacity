@@ -40,6 +40,7 @@ type Options struct {
 
 // Report summarises a check.
 type Report struct {
+	Shards     int                `json:"shards"`
 	Runs       int                `json:"runs"`
 	Events     int                `json:"events"`
 	ByStatus   map[api.Status]int `json:"by_status"`
@@ -51,16 +52,26 @@ type Report struct {
 // OK reports whether no invariant was violated.
 func (r Report) OK() bool { return len(r.Violations) == 0 }
 
-// Check scans every run in st.
-func Check(ctx context.Context, st store.Store, opts Options) (Report, error) {
-	rep := Report{ByStatus: map[api.Status]int{}, Violations: []Violation{}}
+// Check scans every run in every shard. shards[i] must be shard i.
+func Check(ctx context.Context, shards []store.Store, opts Options) (Report, error) {
+	rep := Report{ByStatus: map[api.Status]int{}, Violations: []Violation{}, Shards: len(shards)}
+	seenWF := map[string]int{} // open run per workflow ID -> shard (I10 cross-check)
+	for i, st := range shards {
+		if err := checkShard(ctx, st, i, len(shards), opts, &rep, seenWF); err != nil {
+			return rep, fmt.Errorf("shard %d: %w", i, err)
+		}
+	}
+	return rep, nil
+}
+
+func checkShard(ctx context.Context, st store.Store, shard, numShards int, opts Options, rep *Report, seenWF map[string]int) error {
 	runs, err := st.ListRuns(ctx, store.ListFilter{Limit: 1 << 30})
 	if err != nil {
-		return rep, err
+		return err
 	}
 	tasks, err := st.ListTasks(ctx, store.TaskFilter{})
 	if err != nil {
-		return rep, err
+		return err
 	}
 	tasksByRun := map[string][]store.Task{}
 	for _, t := range tasks {
@@ -72,10 +83,19 @@ func Check(ctx context.Context, st store.Store, opts Options) (Report, error) {
 		rep.ByStatus[run.Status]++
 		hist, err := st.ReadHistory(ctx, run.RunID)
 		if err != nil {
-			return rep, err
+			return err
 		}
 		rep.Events += len(hist)
 		vs := checkRun(run, hist, tasksByRun[run.RunID])
+		if want := store.ShardOf(run.WorkflowID, numShards); want != shard {
+			vs = append(vs, Violation{Invariant: "I10", Detail: fmt.Sprintf("run stored in shard %d but workflow ID hashes to shard %d", shard, want)})
+		}
+		if run.Status == api.StatusRunning {
+			if other, dup := seenWF[run.WorkflowID]; dup {
+				vs = append(vs, Violation{Invariant: "I10", Detail: fmt.Sprintf("workflow ID also has an open run in shard %d", other)})
+			}
+			seenWF[run.WorkflowID] = shard
+		}
 		if run.Status == api.StatusRunning && len(tasksByRun[run.RunID]) == 0 {
 			if opts.Quiescent {
 				vs = append(vs, Violation{Invariant: "I7", Detail: "RUNNING run has no pending task (stuck or user-code deadlock)"})
@@ -95,7 +115,7 @@ func Check(ctx context.Context, st store.Store, opts Options) (Report, error) {
 			rep.Violations = append(rep.Violations, v)
 		}
 	}
-	return rep, nil
+	return nil
 }
 
 // checkRun checks I1, I2, I3, I9 and history/row consistency for one run.

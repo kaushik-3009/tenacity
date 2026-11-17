@@ -131,7 +131,7 @@ func newHarness(t *rapid.T, dir string) *harness {
 		t.Fatal(err)
 	}
 	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
-	svc := server.New(st, clk, server.Config{
+	svc := server.New([]store.Store{st}, clk, server.Config{
 		Seed:                1,
 		WorkflowTaskTimeout: 10 * time.Second,
 		DefaultStartToClose: 30 * time.Second,

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -205,5 +206,42 @@ func TestMigratesV1Database(t *testing.T) {
 	}
 	if _, err := s.ListTasks(context.Background(), TaskFilter{}); err != nil {
 		t.Fatalf("query after migration: %v", err)
+	}
+}
+
+func TestClusterShardCountIsFixed(t *testing.T) {
+	dir := t.TempDir()
+	ss, meta, err := OpenCluster(dir, 4, SQLiteOptions{Synchronous: "OFF"})
+	if err != nil || meta.NumShards != 4 || len(ss) != 4 {
+		t.Fatalf("open: %v %+v", err, meta)
+	}
+	CloseAll(ss)
+	if _, _, err := OpenCluster(dir, 8, SQLiteOptions{Synchronous: "OFF"}); err == nil {
+		t.Fatal("reopening with a different shard count must fail (I10)")
+	}
+	ss, meta, err = OpenCluster(dir, 0, SQLiteOptions{Synchronous: "OFF"})
+	if err != nil || meta.NumShards != 4 {
+		t.Fatalf("reopen with 0: %v %+v", err, meta)
+	}
+	CloseAll(ss)
+}
+
+func TestShardOfIsStableAndSpreads(t *testing.T) {
+	// Stability: a known value must never change across releases, or
+	// existing data would be routed to the wrong shard.
+	// Pinned values (FNV-1a 32; "" hashes to the offset basis 2166136261).
+	for id, want := range map[string]int{"agent-00001": 0, "order-42": 4, "": 5} {
+		if got := ShardOf(id, 16); got != want {
+			t.Fatalf("ShardOf(%q, 16) = %d, want %d", id, got, want)
+		}
+	}
+	counts := make([]int, 8)
+	for i := 0; i < 8000; i++ {
+		counts[ShardOf(fmt.Sprintf("wf-%d", i), 8)]++
+	}
+	for i, c := range counts {
+		if c < 800 || c > 1200 { // expected 1000 each
+			t.Fatalf("shard %d got %d of 8000: %v", i, c, counts)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 // Command tenacity runs the server, a worker, or client operations.
 //
-//	tenacity server   [-db tenacity.db] [-addr 127.0.0.1:7233]
+//	tenacity server   [-data-dir tenacity-data] [-shards 4] [-addr 127.0.0.1:7233]
 //	tenacity worker   [-server URL] [-queue default]
 //	tenacity start    -type T [-id ID] [-input JSON] [-queue default] [-wait]
 //	tenacity describe ID
@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -96,7 +97,8 @@ func signalContext() (context.Context, context.CancelFunc) {
 
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
-	dbPath := fs.String("db", "tenacity.db", "SQLite database file")
+	dataDir := fs.String("data-dir", "tenacity-data", "data directory (one SQLite file per shard)")
+	numShards := fs.Int("shards", 0, "shard count when creating a new data dir (default 4); fixed at creation, must match if given for an existing dir")
 	addr := fs.String("addr", "127.0.0.1:7233", "listen address")
 	pollTimeout := fs.Duration("poll-timeout", 20*time.Second, "long-poll timeout")
 	wfTimeout := fs.Duration("workflow-task-timeout", 10*time.Second, "workflow task lease")
@@ -110,17 +112,20 @@ func runServer(args []string) error {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
-	st, err := store.OpenSQLite(*dbPath, store.SQLiteOptions{Synchronous: *sync})
+	if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
+		*numShards = 4
+	}
+	shards, meta, err := store.OpenCluster(*dataDir, *numShards, store.SQLiteOptions{Synchronous: *sync})
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer store.CloseAll(shards)
 
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = *pollTimeout
 	cfg.WorkflowTaskTimeout = *wfTimeout
 	cfg.Logger = log
-	svc := server.New(st, clock.Real{}, cfg)
+	svc := server.New(store.AsStores(shards), clock.Real{}, cfg)
 
 	ctx, cancel := signalContext()
 	defer cancel()
@@ -137,7 +142,7 @@ func runServer(args []string) error {
 		defer c()
 		_ = srv.Shutdown(shCtx)
 	}()
-	log.Info("tenacity server listening", "addr", ln.Addr().String(), "db", *dbPath, "synchronous", *sync)
+	log.Info("tenacity server listening", "addr", ln.Addr().String(), "data_dir", *dataDir, "shards", meta.NumShards, "synchronous", *sync)
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -315,24 +320,24 @@ func printJSON(v any) error {
 
 func runVerify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	dbPath := fs.String("db", "tenacity.db", "SQLite database file")
+	dataDir := fs.String("data-dir", "tenacity-data", "data directory")
 	replay := fs.Bool("replay", true, "replay histories of the example workflow types (I4)")
 	quiescent := fs.Bool("quiescent", false, "treat RUNNING runs without pending tasks as violations (I7)")
 	asJSON := fs.Bool("json", false, "print the full report as JSON")
 	_ = fs.Parse(args)
 
-	st, err := store.OpenSQLite(*dbPath, store.SQLiteOptions{})
+	shards, _, err := store.OpenCluster(*dataDir, 0, store.SQLiteOptions{})
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer store.CloseAll(shards)
 	opts := verify.Options{Quiescent: *quiescent}
 	if *replay {
 		w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
 		examples.Register(w)
 		opts.Workflows = w.WorkflowFuncs()
 	}
-	rep, err := verify.Check(context.Background(), st, opts)
+	rep, err := verify.Check(context.Background(), store.AsStores(shards), opts)
 	if err != nil {
 		return err
 	}
@@ -341,8 +346,8 @@ func runVerify(args []string) error {
 			return err
 		}
 	} else {
-		fmt.Printf("runs=%d events=%d replayed=%d status=%v idle_running=%d violations=%d\n",
-			rep.Runs, rep.Events, rep.Replayed, rep.ByStatus, len(rep.Idle), len(rep.Violations))
+		fmt.Printf("shards=%d runs=%d events=%d replayed=%d status=%v idle_running=%d violations=%d\n",
+			rep.Shards, rep.Runs, rep.Events, rep.Replayed, rep.ByStatus, len(rep.Idle), len(rep.Violations))
 		for _, v := range rep.Violations {
 			fmt.Println("  " + v.String())
 		}
