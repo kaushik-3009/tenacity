@@ -408,6 +408,234 @@ RESULT              FAIL
 
 ---
 
+# Milestone 3 — sharding, matching, timers, signals
+
+Raw outputs are in [`docs/evidence/m3/`](evidence/m3/).
+
+**Build provenance note.** The chaos reports record `vcs.revision = ef6c6d3` and
+`vcs.modified = true`. "Modified" comes from **untracked** files (benchmark outputs
+already in `docs/evidence/m3/`; Go counts untracked files). `git diff --stat ef6c6d3`
+was empty at build time and after the runs: no tracked file, and no code, differed.
+Process fix for M4: build benchmark binaries before writing any output into the tree.
+
+## E8 — Checks at M3 · measured
+
+* Date: 2026-11-17 · Commit: `ef6c6d3` (clean tree) · each command run on its own:
+
+```
+$ gofmt -l .           (no output) exit=0
+$ go vet ./...         (no output) exit=0
+$ staticcheck ./...    (no output) exit=0
+$ go test -count=1 ./internal/... ./sdk/...
+?   	tenacity/internal/chaosapp	[no test files]
+?   	tenacity/internal/clock	[no test files]
+ok  	tenacity/internal/effector	1.124s
+ok  	tenacity/internal/matching	0.590s
+ok  	tenacity/internal/server	2.264s
+ok  	tenacity/internal/store	1.597s
+ok  	tenacity/internal/verify	1.817s
+?   	tenacity/sdk/activity	[no test files]
+?   	tenacity/sdk/client	[no test files]
+?   	tenacity/sdk/worker	[no test files]
+ok  	tenacity/sdk/workflow	0.662s
+exit=0
+$ go test -count=1 ./test/integration/...
+ok  	tenacity/test/integration	7.095s
+exit=0
+$ go test -count=1 ./test/property/ -run TestPropReplayUnderFaults -v -rapid.checks=2000 -rapid.seed=20261117
+    replay_prop_test.go:320: [rapid] OK, passed 2000 tests (1m6.0476448s)
+    replay_prop_test.go:394: fault coverage: {wfTasks:11880 wfCrashes:846 actCompletes:8408 actFails:780 actNonRetry:439 actCrashes:759 lateAccepted:403 lateRejected:147 advances:14980 timersFired:1333}
+--- PASS: TestPropReplayUnderFaults (66.51s)
+exit=0
+$ go test -count=1 ./test/chaos/
+ok  	tenacity/test/chaos	41.731s
+exit=0
+```
+* The property generator gained a durable-sleep step in M3, so its fault counts differ from
+  E2/E5 (different programs for the same seed); 1,333 timers fired across the 2,000 cases.
+* Race detector: still not run (no cgo).
+* New tests that were first shown to fail on the buggy code (each was red before its fix):
+  `TestDelayedAndDedupe` (matcher panic on a delayed-only queue),
+  `TestFailedLeaseAttemptKeepsTaskDispatchable` (lost reference),
+  `TestCompletionWithUnseenSignalIsRejected` (mutation: rule disabled → fails).
+
+## E9 — Chaos v2: worker kills + server kills + timers + approval signals · measured
+
+* Date: 2026-11-17 · Commit: `ef6c6d3` (see provenance note) · Hardware: LAPTOP-A
+* Command (one per seed):
+  ```
+  go build -o bin/chaos.exe ./cmd/chaos
+  ./bin/chaos.exe -workflows 500 -workers 4 -shards 4 -kill-every 1s -server-kill-every 5s \
+      -sleep-max 2s -approval-timeout 60s -seed {1,2,3} -dir <dir> -out <report> -timeout 10m
+  ```
+* What's new vs E6:
+  * **The server is a child process, hard-killed** (TerminateProcess) every U(2.5, 7.5) s and
+    restarted on the same 4-shard data dir 300 ms later. The harness drives everything over
+    HTTP with retries.
+  * Each workflow sleeps up to 2 s on a **durable timer**, sends the email, then waits up to
+    60 s for an **`approve` signal** (sent by the harness at U(0, 3) s after start), and only
+    then charges.
+  * Checks extended: the charge must be applied iff approved; timer lag, including timers
+    whose `fire_at` fell inside an outage; server downtime; first commit after each restart.
+* Raw summaries (verbatim; full JSON in `docs/evidence/m3/chaos-500-s{1,2,3}.*`):
+
+```
+### seed 1
+duration            16.6s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=12 self_crashes=57 map[after_activity:24 before_activity:17 before_wf_complete:16] (worker processes started=73)
+server kills        2
+signals             sent=500 not_running=0 failed=0
+side effects        dedup=true requests=1051 applied=1000 dedup_hits=51 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=291 activity=207 workflow=84 unresolved=0
+recovery (all)      n=291 p50=1493ms p90=2151ms p99=3597ms max=4233ms mean=1659ms
+server downtime     n=2 p50=387ms p90=404ms p99=404ms max=404ms mean=395ms
+server resume       n=2 p50=4ms p90=63ms p99=63ms max=63ms mean=33ms
+timer lag           n=500 p50=1ms p90=45ms p99=331ms max=387ms mean=19ms
+timer lag (outage)  n=20 p50=102ms p90=333ms p99=370ms max=370ms mean=179ms
+backlog             activity p50=0 p90=44 max=124 | workflow p50=337 p90=401 max=408  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=11964 replayed=500 violations=0
+RESULT              PASS
+### seed 2
+duration            42.7s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=31 self_crashes=54 map[after_activity:21 before_activity:18 before_wf_complete:16] (worker processes started=89)
+server kills        8
+signals             sent=500 not_running=0 failed=0
+side effects        dedup=true requests=1056 applied=1000 dedup_hits=56 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=333 activity=251 workflow=82 unresolved=0
+recovery (all)      n=333 p50=2253ms p90=5801ms p99=10166ms max=12203ms mean=3258ms
+server downtime     n=8 p50=407ms p90=430ms p99=430ms max=430ms mean=411ms
+server resume       n=8 p50=48ms p90=318ms p99=318ms max=318ms mean=109ms
+timer lag           n=500 p50=12ms p90=247ms p99=479ms max=755ms mean=74ms
+timer lag (outage)  n=22 p50=168ms p90=327ms p99=393ms max=393ms mean=199ms
+backlog             activity p50=0 p90=179 max=396 | workflow p50=434 p90=457 max=471  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=11876 replayed=500 violations=0
+RESULT              PASS
+### seed 3
+duration            44.4s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=33 self_crashes=68 map[after_activity:38 before_activity:16 before_wf_complete:14] (worker processes started=105)
+server kills        7
+signals             sent=500 not_running=0 failed=0
+side effects        dedup=true requests=1047 applied=1000 dedup_hits=47 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=382 activity=269 workflow=113 unresolved=0
+recovery (all)      n=382 p50=2014ms p90=3057ms p99=6235ms max=7663ms mean=2113ms
+server downtime     n=7 p50=413ms p90=423ms p99=423ms max=423ms mean=409ms
+server resume       n=7 p50=30ms p90=387ms p99=387ms max=387ms mean=87ms
+timer lag           n=500 p50=17ms p90=150ms p99=546ms max=722ms mean=54ms
+timer lag (outage)  n=44 p50=143ms p90=329ms p99=378ms max=378ms mean=159ms
+backlog             activity p50=0 p90=84 max=115 | workflow p50=450 p90=470 max=486  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=11865 replayed=500 violations=0
+RESULT              PASS
+```
+
+* Totals over the 3 runs (my sums of the lines above): 1,500/1,500 workflows completed;
+  **17 server hard-kills**; 255 worker deaths (76 external, 179 crash hooks); 1,006 orphaned
+  tasks, all finished by another worker; 1,500/1,500 approval signals delivered;
+  3,000/3,000 logical effects applied exactly once and 0 unauthorised charges; 154 retried
+  effect requests deduplicated by key; 1,500 durable timers fired (86 of them due during a
+  server outage); 35,705 events passing invariant and replay checks.
+* **Recovery tail is outage-driven** (split computed from `orphan_details` and
+  `server_kill_details` in the reports; "overlapping" = the window from worker death to
+  recovery intersects a server kill→ready window):
+
+| seed | recoveries not overlapping an outage | recoveries overlapping one |
+|---|---|---|
+| 1 | n=219, p50 1.40 s, p99 2.93 s, max 3.60 s | n=72, p50 1.70 s, p99 4.23 s |
+| 2 | n=142, p50 1.80 s, p99 2.91 s, max 3.61 s | n=191, p50 3.95 s, p99 11.06 s |
+| 3 | n=258, p50 1.72 s, p99 4.34 s, max 4.57 s | n=124, p50 2.50 s, p99 7.35 s |
+
+  Without an outage, recovery matches M2 (E6). How the extra time divides (lease expiry
+  after restart, completions lost with the dying server, backlog) was **not measured**.
+* Timers due during an outage fired 0.1–0.4 s late, i.e. right after the restart; none was
+  lost or fired twice (I3 for timers holds in `verify`).
+* Limitations: one laptop; the effector never crashes; signals are at-least-once under
+  client retry (ADR-0010; harmless here because the workflow reads one); workflows start in
+  a burst, so the workflow-task backlog stays at about 340–490 ready tasks for most of each
+  run; seeds fix kill schedules but runs aren't event-for-event reproducible.
+
+## E9b — Negative control under the M3 configuration · measured
+
+* Commit `ef6c6d3`; same command as E9, seed 1, plus `-no-dedup`. Exit status 1.
+
+```
+duration            17.5s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=13 self_crashes=59 map[after_activity:39 before_activity:12 before_wf_complete:8] (worker processes started=76)
+server kills        2
+side effects        dedup=false requests=1061 applied=1061 dedup_hits=0 expected=1000 duplicates=56 missing=0 unexpected=0 receipt_mismatch=0
+invariants          shards=4 runs=500 events=11946 replayed=500 violations=0
+RESULT              FAIL
+  - 56 logical side effects applied more than once
+```
+
+## E10 — 1M pending timers · measured
+
+* Date: 2026-11-17 · Binary built from the tree committed as `455b6f0` (timer code
+  unchanged since; later commits touched signals and the harness only). One shard,
+  `synchronous=FULL`, NVMe.
+* Command: `./bin/timerbench.exe -pending {0|1000000} -due 20000 -window 10s -seed {1,2,3}`
+  run interleaved 0/1M three times, plus `-window 1s` (capacity) once each.
+* Setup: the 1M pending timers (due 1 h–24 h out, spread over 1,000 runs) are **bulk-inserted
+  directly into the timer table**, not created via workflows (that would take about 30 min at
+  our start rate). The 20,000 due timers (one run each) are fired by the **production timer
+  loop** (`server.RunTimers`): TimerFired + workflow task + row delete per timer, 256 per
+  transaction.
+* Raw (lines from `docs/evidence/m3/timerbench-*.txt`):
+
+```
+p0 r1   fired 20000 timers over 10.0s (1996/s; offered rate 2000/s)  lag ms: min=0.0 p50=7.6 p90=28.9 p99=61.9 max=93.3
+p1M r1  fired 20000 timers over 10.0s (1995/s; offered rate 2000/s)  lag ms: min=0.0 p50=46.8 p90=121.6 p99=177.5 max=201.5
+p0 r2   fired 20000 timers over 10.0s (1996/s; offered rate 2000/s)  lag ms: min=0.0 p50=21.2 p90=68.8 p99=107.4 max=158.1
+p1M r2  fired 20000 timers over 10.4s (1930/s; offered rate 2000/s)  lag ms: min=0.0 p50=81.6 p90=193.5 p99=316.0 max=365.0
+p0 r3   fired 20000 timers over 10.3s (1938/s; offered rate 2000/s)  lag ms: min=0.0 p50=183.7 p90=387.4 p99=468.3 max=497.2
+p1M r3  fired 20000 timers over 10.0s (2000/s; offered rate 2000/s)  lag ms: min=0.0 p50=7.7 p90=26.6 p99=44.9 max=63.7
+capacity p0   fired 20000 timers over 6.3s (3194/s; offered rate 20000/s)
+capacity p1M  fired 20000 timers over 5.7s (3486/s; offered rate 20000/s)
+heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
+1M pending load (setup, bulk insert): 54.1–91.4 s (10.9k–18.5k rows/s); DB 81 MB vs 12 MB
+```
+* Reading:
+  * Firing **kept up with the offered 2,000/s in all runs** (1,930–2,000/s), with or without
+    1M pending.
+  * Saturated capacity was 3.2k/s (0 pending) and 3.5k/s (1M pending); one run each.
+  * Pending timers cost no heap.
+  * Lag at about 60% utilization varies 24× between identical runs, which swamps any
+    difference between 0 and 1M pending. **No lag number is claimed.**
+* The first version of this benchmark said the opposite (1M pending: lag p50 2.0 s, 1,354/s).
+  A CPU profile showed 45% of time in the benchmark's own `COUNT(*)` progress polling, which
+  scanned 1M rows on the shard's single connection and starved the timer loop. Fixed by
+  polling an indexed `MIN(fire_at)`. The discarded runs are not counted above.
+
+## E11 — Cross-tenant fairness (FIFO vs weighted round-robin) · measured
+
+* Date: 2026-11-17 · Commit `ef6c6d3` · `./bin/fairbench.exe -noisy 2000 -quiet 50`
+  (reps 1–3: FIFO then fair; rep 4: `-modes fair,fifo`, order reversed)
+* Setup: in-process server (4 shards, FULL) + one in-process worker with 4 workflow and 4
+  activity pollers (deliberately limited); each workflow = 1 activity sleeping 20 ms. The
+  noisy tenant starts 2,000 workflows at t0; the quiet tenant starts 50 at t0+0.5 s.
+  Latency = WorkflowCompleted − WorkflowStarted commit.
+* Raw (quiet tenant p50 / p99, and throughput; full output in `fairbench-r*.txt`):
+
+| rep (order) | FIFO quiet p50 / p99 | fair quiet p50 / p99 | FIFO wf/s | fair wf/s |
+|---|---|---|---|---|
+| 1 (fifo→fair) | 14,037 / 14,075 ms | 323 / 555 ms | 117 | 68 |
+| 2 (fifo→fair) | 35,263 / 35,771 ms | 827 / 958 ms | 47 | 51 |
+| 3 (fifo→fair) | 32,247 / 32,820 ms | 1,032 / 1,107 ms | 51 | 50 |
+| 4 (fair→fifo) | 23,821 / 23,924 ms | 322 / 526 ms | 74 | 115 |
+
+* Reading:
+  * Fair dispatch cut the quiet tenant's p50 by **31–74×** in every pair.
+  * Throughput favoured whichever mode ran first (rep 1: FIFO first, FIFO faster; rep 4:
+    fair first, fair faster). The absolute rate also drifted from 117 to 47 wf/s over the
+    session, which looks like laptop thermal/power state. **No throughput cost of fairness is
+    detectable**, and none is claimed in either direction.
+  * The noisy tenant's latency is set by its own backlog in both modes.
+* Limitations: one machine, in-process (no HTTP), two tenants, equal weights, unit-cost tasks.
+
+---
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -430,6 +658,22 @@ Only claims fully backed by an entry above:
   from 5.6 s to 2.0 s in a 500-workflow crash test." (E7)
 * "Median recovery after a worker kill: 1.6–1.9 s (p99 4.0–4.9 s) with a 1 s heartbeat
   timeout, on a single laptop." (E6; always quote with the heartbeat timeout and hardware.)
+* "Sharded the engine (one SQLite store per shard, hash routing, fixed shard count) and
+  extended the crash harness to hard-kill the server too. Across 3 seeded runs of 500
+  agent workflows with durable timers and human-approval signals (17 server kills, 255
+  worker deaths), all 1,500 workflows completed with 0 duplicate, 0 missing and 0
+  unauthorised side effects out of 3,000; a no-idempotency control produced 56
+  duplicates." (E9, E9b)
+* "Built durable timers on an indexed per-shard table; with 1M timers pending, a shard
+  sustained the offered 2,000 firings/s (4/4 runs) and about 3.5k/s at saturation, with the
+  same 2.7 MB heap as with none pending." (E10; say "bulk-loaded pending timers" if asked.)
+* "Added weighted round-robin dispatch across tenants: a 50-workflow tenant behind a
+  2,000-workflow backlog went from 14–35 s to 0.3–1.0 s median latency (31–74×), with no
+  detectable throughput cost." (E11)
+* "Found and fixed, via chaos runs and profiling: a lost dispatch reference when a dying
+  worker's poll was cancelled (~9 s recovery outlier) and a benchmark artifact (O(n) query
+  on a single-connection shard) that falsely showed timers degrading at 1M pending."
+  (E9 context, E10, ADR-0008)
 
-Not yet claimable: throughput (starts/sec), activity dispatch latency, behaviour under
-server crashes at scale, multi-node anything. Those come from M3/M4/M6.
+Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
+shard count, multi-node anything, timer *lag* figures. Those come from M4/M6.

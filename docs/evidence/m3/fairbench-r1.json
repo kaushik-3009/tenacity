@@ -1,0 +1,69 @@
+{
+  "config": {
+    "Noisy": 2000,
+    "Quiet": 50,
+    "QuietDelayMs": 500,
+    "WorkMs": 20,
+    "Shards": 4,
+    "WFPollers": 4,
+    "ActPolls": 4,
+    "Synchronous": "FULL"
+  },
+  "environment": {
+    "go": "go1.27.4",
+    "goos": "windows",
+    "num_cpu": 8
+  },
+  "results": [
+    {
+      "mode": "fifo",
+      "duration_s": 17.5441156,
+      "workflows_per_s": 116.84829527685054,
+      "tenants": {
+        "noisy": {
+          "n": 2000,
+          "p50_ms": 9435.2944,
+          "p90_ms": 13150.0223,
+          "p99_ms": 13970.4923,
+          "max_ms": 14064.4182,
+          "mean_ms": 10236.231291749997,
+          "last_completion_s": 17.1931182
+        },
+        "quiet": {
+          "n": 50,
+          "p50_ms": 14037.3303,
+          "p90_ms": 14069.049,
+          "p99_ms": 14074.9598,
+          "max_ms": 14074.9598,
+          "mean_ms": 14043.224429999997,
+          "last_completion_s": 17.487918
+        }
+      }
+    },
+    {
+      "mode": "fair",
+      "duration_s": 30.3016956,
+      "workflows_per_s": 67.65297978902541,
+      "tenants": {
+        "noisy": {
+          "n": 2000,
+          "p50_ms": 19697.3322,
+          "p90_ms": 25716.8868,
+          "p99_ms": 26913.4561,
+          "max_ms": 27001.2231,
+          "mean_ms": 19824.379903600042,
+          "last_completion_s": 30.2801978
+        },
+        "quiet": {
+          "n": 50,
+          "p50_ms": 323.3109,
+          "p90_ms": 510.4958,
+          "p99_ms": 554.8149,
+          "max_ms": 554.8149,
+          "mean_ms": 349.5744320000001,
+          "last_completion_s": 4.1323256
+        }
+      }
+    }
+  ]
+}

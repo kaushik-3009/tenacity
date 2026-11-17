@@ -1,0 +1,26 @@
+chaos: dir=C:/Users/91914/AppData/Local/Temp/claude/04075ed3a25e96a5/5bf98f05-162e-47cd-813b-2c46c4db0ff5/scratchpad/m3-s3 workflows=500 workers=4 shards=4 kill-every=1s server-kill-every=5s seed=3 dedup=true
+  t= 13.8s running=500 worker_kills=7 self_crashes=18 server_kills=1
+  t= 23.8s running=499 worker_kills=14 self_crashes=41 server_kills=3
+  t= 34.2s running=463 worker_kills=22 self_crashes=57 server_kills=5
+  t= 44.0s running=1 worker_kills=32 self_crashes=68 server_kills=7
+
+==== chaos report ====
+duration            44.4s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=33 self_crashes=68 map[after_activity:38 before_activity:16 before_wf_complete:14] (worker processes started=105)
+server kills        7
+signals             sent=500 not_running=0 failed=0
+side effects        dedup=true requests=1047 applied=1000 dedup_hits=47 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=382 activity=269 workflow=113 unresolved=0
+recovery (all)      n=382 p50=2014ms p90=3057ms p99=6235ms max=7663ms mean=2113ms
+recovery (activity) n=269 p50=1812ms p90=3221ms p99=6458ms max=7663ms mean=2100ms
+recovery (wf task)  n=113 p50=2131ms p90=2621ms p99=4565ms max=5072ms mean=2143ms
+detect (activity)   n=269 p50=1025ms p90=1440ms p99=1707ms max=1999ms mean=1060ms
+server downtime     n=7 p50=413ms p90=423ms p99=423ms max=423ms mean=409ms
+server resume       n=7 p50=30ms p90=387ms p99=387ms max=387ms mean=87ms
+timer lag           n=500 p50=17ms p90=150ms p99=546ms max=722ms mean=54ms
+timer lag (outage)  n=44 p50=143ms p90=329ms p99=378ms max=378ms mean=159ms
+backlog             activity p50=0 p90=84 max=115 | workflow p50=450 p90=470 max=486  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=11865 replayed=500 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\m3-s3\report.json

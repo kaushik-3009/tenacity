@@ -1,0 +1,6403 @@
+{
+  "pass": true,
+  "failures": [],
+  "config": {
+    "workflows": 500,
+    "workers": 4,
+    "shards": 4,
+    "worker_kill_every_ms": 1000,
+    "server_kill_every_ms": 5000,
+    "server_down_ms": 300,
+    "seed": 2,
+    "p_crash_before_activity": 0.005,
+    "p_crash_after_activity": 0.01,
+    "p_crash_before_wf_complete": 0.005,
+    "activity_heartbeat_timeout_ms": 1000,
+    "activity_start_to_close_ms": 10000,
+    "workflow_task_timeout_ms": 2000,
+    "retry_initial_ms": 200,
+    "retry_max_ms": 2000,
+    "workflow_sleep_max_ms": 2000,
+    "approval_timeout_ms": 60000,
+    "approval_signal_delay_max_ms": 3000,
+    "effector_dedup": true,
+    "sqlite_synchronous": "FULL",
+    "data_dir": "C:\\Users\\91914\\AppData\\Local\\Temp\\claude\\04075ed3a25e96a5\\5bf98f05-162e-47cd-813b-2c46c4db0ff5\\scratchpad\\m3-s2\\data",
+    "timeout_s": 600,
+    "orphan_second_sweep_ms": 500,
+    "worker_workflow_pollers": 2,
+    "worker_activity_pollers": 8
+  },
+  "environment": {
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "gomaxprocs": 8,
+    "goos": "windows",
+    "hostname": "LAPTOP-917M4TD3",
+    "num_cpu": 8,
+    "vcs.modified": "true",
+    "vcs.revision": "ef6c6d3e8410719bd5d9351787c36cdacc056fab"
+  },
+  "started_at": "2026-11-17T05:07:50.912517Z",
+  "duration_s": 42.723023,
+  "workflows": {
+    "started": 500,
+    "completed": 500,
+    "failed": 0,
+    "lost": 0,
+    "approved": 500,
+    "approval_timed_out": 0
+  },
+  "kills": {
+    "external": 31,
+    "self_crash": 54,
+    "self_crash_by_point": {
+      "after_activity": 21,
+      "before_activity": 18,
+      "before_wf_complete": 16
+    },
+    "worker_processes_started": 89,
+    "server_kills": 8
+  },
+  "signals": {
+    "sent": 500,
+    "rejected_not_running": 0,
+    "failed": 0
+  },
+  "effects": {
+    "dedup_enabled": true,
+    "requests": 1056,
+    "applied": 1000,
+    "dedup_hits": 56,
+    "duplicate_effects": [],
+    "expected_logical_effects": 1000,
+    "missing_effects": null,
+    "unexpected_effects": null,
+    "receipt_mismatches": null
+  },
+  "orphans": {
+    "total": 333,
+    "activity": 251,
+    "workflow": 82,
+    "unresolved": 0
+  },
+  "recovery_all": {
+    "n": 333,
+    "min_ms": 654.3986,
+    "p50_ms": 2252.7181,
+    "p90_ms": 5801.4451,
+    "p99_ms": 10166.4387,
+    "max_ms": 12202.8401,
+    "mean_ms": 3257.6808630630644
+  },
+  "recovery_activity_tasks": {
+    "n": 251,
+    "min_ms": 654.3986,
+    "p50_ms": 2851.3972,
+    "p90_ms": 7180.5131,
+    "p99_ms": 10799.6135,
+    "max_ms": 12202.8401,
+    "mean_ms": 3549.8983916334673
+  },
+  "recovery_workflow_tasks": {
+    "n": 82,
+    "min_ms": 722.348,
+    "p50_ms": 2179.7788,
+    "p90_ms": 2701.7777,
+    "p99_ms": 5137.994,
+    "max_ms": 5137.994,
+    "mean_ms": 2363.210135365853
+  },
+  "detection_activity_tasks": {
+    "n": 251,
+    "min_ms": 152.4153,
+    "p50_ms": 1060.3765,
+    "p90_ms": 1425.7208,
+    "p99_ms": 1738.4635,
+    "max_ms": 1807.863,
+    "mean_ms": 1090.7468585657373
+  },
+  "server_downtime": {
+    "n": 8,
+    "min_ms": 397.199,
+    "p50_ms": 406.8393,
+    "p90_ms": 430.3007,
+    "p99_ms": 430.3007,
+    "max_ms": 430.3007,
+    "mean_ms": 411.3893750000001
+  },
+  "server_first_commit_after_ready": {
+    "n": 8,
+    "min_ms": 6.8479,
+    "p50_ms": 48.4169,
+    "p90_ms": 317.7893,
+    "p99_ms": 317.7893,
+    "max_ms": 317.7893,
+    "mean_ms": 108.82375
+  },
+  "timer_lag": {
+    "n": 500,
+    "min_ms": 0.0082,
+    "p50_ms": 12.0768,
+    "p90_ms": 246.9575,
+    "p99_ms": 479.1228,
+    "max_ms": 754.5393,
+    "mean_ms": 73.75036279999998
+  },
+  "timer_lag_fire_at_during_outage": {
+    "n": 22,
+    "min_ms": 50.2772,
+    "p50_ms": 167.8666,
+    "p90_ms": 326.5784,
+    "p99_ms": 393.3715,
+    "max_ms": 393.3715,
+    "mean_ms": 199.18962272727276
+  },
+  "backlog_activity_ready_tasks": {
+    "samples": 155,
+    "p50": 0,
+    "p90": 179,
+    "max": 396,
+    "mean": 37.851612903225806
+  },
+  "backlog_workflow_ready_tasks": {
+    "samples": 155,
+    "p50": 434,
+    "p90": 457,
+    "max": 471,
+    "mean": 377.89677419354837
+  },
+  "verify": {
+    "shards": 4,
+    "runs": 500,
+    "events": 11876,
+    "by_status": {
+      "COMPLETED": 500
+    },
+    "replayed": 500,
+    "violations": []
+  },
+  "server_kill_details": [
+    {
+      "kill_at": "2026-11-17T05:07:57.606114Z",
+      "ready_at": "2026-11-17T05:07:58.0231722Z",
+      "downtime_ms": 417.0579,
+      "first_commit_after_ready_ms": 10.3965,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "ready_at": "2026-11-17T05:08:01.7512026Z",
+      "downtime_ms": 403.3709,
+      "first_commit_after_ready_ms": 40.6043,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:05.9448762Z",
+      "ready_at": "2026-11-17T05:08:06.3751772Z",
+      "downtime_ms": 430.3007,
+      "first_commit_after_ready_ms": 6.8479,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:12.4066725Z",
+      "ready_at": "2026-11-17T05:08:12.813512Z",
+      "downtime_ms": 406.8393,
+      "first_commit_after_ready_ms": 48.4169,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:16.8974867Z",
+      "ready_at": "2026-11-17T05:08:17.3075709Z",
+      "downtime_ms": 410.0839,
+      "first_commit_after_ready_ms": 79.5288,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:23.407793Z",
+      "ready_at": "2026-11-17T05:08:23.8356662Z",
+      "downtime_ms": 427.8729,
+      "first_commit_after_ready_ms": 290.4409,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:26.3442182Z",
+      "ready_at": "2026-11-17T05:08:26.7426089Z",
+      "downtime_ms": 398.3904,
+      "first_commit_after_ready_ms": 76.5654,
+      "restart_attempts_failed": 0
+    },
+    {
+      "kill_at": "2026-11-17T05:08:32.7528723Z",
+      "ready_at": "2026-11-17T05:08:33.1500716Z",
+      "downtime_ms": 397.199,
+      "first_commit_after_ready_ms": 317.7893,
+      "restart_attempts_failed": 0
+    }
+  ],
+  "orphan_details": [
+    {
+      "worker_id": "w2-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.1830247Z",
+      "task": {
+        "task_id": 29697,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "80ad4228288de16d1114b51de2dca83d",
+        "workflow_id": "agent-00024",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g1",
+        "lease_expires_at": "2026-11-17T05:07:53.1442906Z"
+      },
+      "recover_ms": 2034.6523
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 126976,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "672ed4f5416f2f569e547a6fe364a5c2",
+        "workflow_id": "agent-00052",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7418975Z"
+      },
+      "detect_ms": 953.0413,
+      "recover_ms": 1230.231
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 133120,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7836064Z"
+      },
+      "detect_ms": 1151.3524,
+      "recover_ms": 12202.8401
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 134144,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7846355Z"
+      },
+      "detect_ms": 1151.3524,
+      "recover_ms": 1385.1284
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 134145,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "23630b561132360d7e3667f810e34c93",
+        "workflow_id": "agent-00073",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7810072Z"
+      },
+      "detect_ms": 1189.0445,
+      "recover_ms": 1443.7238
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 119810,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "322920ec9779af9cbc809cea96d13456",
+        "workflow_id": "agent-00076",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:53.7599584Z"
+      },
+      "recover_ms": 2106.4438
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 125954,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "8dfd2e01ca9c4a64a834b9be92174e20",
+        "workflow_id": "agent-00050",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7144234Z"
+      },
+      "detect_ms": 977.7258,
+      "recover_ms": 1243.0393
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 130050,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "ba5974f5adc68a058306c2243a64d1c0",
+        "workflow_id": "agent-00069",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7330364Z"
+      },
+      "detect_ms": 977.7258,
+      "recover_ms": 1220.8323
+    },
+    {
+      "worker_id": "w0-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.7912596Z",
+      "task": {
+        "task_id": 136194,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "15f4eb8451f53f192332b40a4e53cd3d",
+        "workflow_id": "agent-00003",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.7766981Z"
+      },
+      "detect_ms": 1211.4065,
+      "recover_ms": 2909.694
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 140288,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8839247Z"
+      },
+      "detect_ms": 1048.0985,
+      "recover_ms": 1301.7977
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 131073,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "d36d1ff4476be8c5b03ffd336555e2bc",
+        "workflow_id": "agent-00006",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:53.8815222Z"
+      },
+      "recover_ms": 2146.7166
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 143361,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "2e2b62a2b9a10163b480a419ff5d3b9e",
+        "workflow_id": "agent-00077",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8864664Z"
+      },
+      "detect_ms": 1085.7906,
+      "recover_ms": 1321.5051
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 142338,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "4baced6b32a7ee12e8111db8af1ca926",
+        "workflow_id": "agent-00058",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8610783Z"
+      },
+      "detect_ms": 1108.1526,
+      "recover_ms": 1334.6701
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 143362,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "4baced6b32a7ee12e8111db8af1ca926",
+        "workflow_id": "agent-00058",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8641969Z"
+      },
+      "detect_ms": 1108.1526,
+      "recover_ms": 1352.1638
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 131075,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "4aa61c7ec019014a29b0e57845c5d872",
+        "workflow_id": "agent-00057",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8509459Z"
+      },
+      "detect_ms": 1113.6218,
+      "recover_ms": 1384.2239
+    },
+    {
+      "worker_id": "w3-g1",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:51.8945135Z",
+      "task": {
+        "task_id": 132099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "4aa61c7ec019014a29b0e57845c5d872",
+        "workflow_id": "agent-00057",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g1",
+        "lease_expires_at": "2026-11-17T05:07:52.8553258Z"
+      },
+      "detect_ms": 1113.6218,
+      "recover_ms": 2892.6618
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 143360,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "7fbd911bfdb7a11faf81729ac655f54b",
+        "workflow_id": "agent-00078",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6713404Z"
+      },
+      "detect_ms": 1069.3642,
+      "recover_ms": 1323.083
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 34817,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bb65a03cbdf682219ec67ff565cd4b5d",
+        "workflow_id": "agent-00015",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.7046176Z"
+      },
+      "detect_ms": 1077.6931,
+      "recover_ms": 1598.2044
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 145409,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "6df9fc8fb9f10a6158bea8151819e535",
+        "workflow_id": "agent-00059",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6713404Z"
+      },
+      "detect_ms": 1077.6931,
+      "recover_ms": 1367.6896
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 146433,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "6df9fc8fb9f10a6158bea8151819e535",
+        "workflow_id": "agent-00059",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6713404Z"
+      },
+      "detect_ms": 1077.6931,
+      "recover_ms": 1374.4592
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 43010,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "78528fe2ee22f9815ef0779ad931ed8a",
+        "workflow_id": "agent-00018",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 2,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.7116796Z"
+      },
+      "detect_ms": 1097.65,
+      "recover_ms": 1641.9179
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 146434,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "338c702d264b4257f5f5986e0db4aef7",
+        "workflow_id": "agent-00021",
+        "scheduled_event_id": 18,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6713404Z"
+      },
+      "detect_ms": 1097.65,
+      "recover_ms": 1443.0541
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 154626,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "a734dd72f6231a25efd2501f28370069",
+        "workflow_id": "agent-00061",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6718749Z"
+      },
+      "detect_ms": 1097.65,
+      "recover_ms": 1329.7427
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 126979,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "f4113e82af337c74eafc8362fa576a16",
+        "workflow_id": "agent-00062",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.7164373Z"
+      },
+      "recover_ms": 2135.1766
+    },
+    {
+      "worker_id": "w1-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:52.7230399Z",
+      "task": {
+        "task_id": 135171,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b0c1b67c4a96ee32e58101c5e6f87166",
+        "workflow_id": "agent-00075",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g2",
+        "lease_expires_at": "2026-11-17T05:07:53.6713404Z"
+      },
+      "detect_ms": 951.9967,
+      "recover_ms": 1195.281
+    },
+    {
+      "worker_id": "w1-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.1944862Z",
+      "task": {
+        "task_id": 133120,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w1-g3",
+        "lease_expires_at": "2026-11-17T05:07:54.1402424Z"
+      },
+      "detect_ms": 1084.3935,
+      "recover_ms": 10799.6135
+    },
+    {
+      "worker_id": "w1-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.1944862Z",
+      "task": {
+        "task_id": 167936,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "71298b301f8a917ed85cec36d19e1f3b",
+        "workflow_id": "agent-00175",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.1725529Z"
+      },
+      "recover_ms": 2092.8542
+    },
+    {
+      "worker_id": "w1-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.1944862Z",
+      "task": {
+        "task_id": 331777,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "c2d9b121eb9dced0aee43225cc2677c1",
+        "workflow_id": "agent-00172",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g3",
+        "lease_expires_at": "2026-11-17T05:07:54.176388Z"
+      },
+      "detect_ms": 1088.17,
+      "recover_ms": 1363.8541
+    },
+    {
+      "worker_id": "w2-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.2711064Z",
+      "task": {
+        "task_id": 173056,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "dba19779283d99bce676d8a050f0f1ec",
+        "workflow_id": "agent-00193",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g2",
+        "lease_expires_at": "2026-11-17T05:07:55.2578631Z"
+      },
+      "recover_ms": 4954.827
+    },
+    {
+      "worker_id": "w2-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.2711064Z",
+      "task": {
+        "task_id": 338945,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "80ad4228288de16d1114b51de2dca83d",
+        "workflow_id": "agent-00024",
+        "scheduled_event_id": 4,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w2-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.2251146Z"
+      },
+      "detect_ms": 1011.5498,
+      "recover_ms": 1280.0645
+    },
+    {
+      "worker_id": "w2-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.2711064Z",
+      "task": {
+        "task_id": 136194,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "15f4eb8451f53f192332b40a4e53cd3d",
+        "workflow_id": "agent-00003",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w2-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.2399304Z"
+      },
+      "detect_ms": 1034.2241,
+      "recover_ms": 1429.8472
+    },
+    {
+      "worker_id": "w2-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.2711064Z",
+      "task": {
+        "task_id": 132099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "4aa61c7ec019014a29b0e57845c5d872",
+        "workflow_id": "agent-00057",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w2-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.2004735Z"
+      },
+      "detect_ms": 1073.026,
+      "recover_ms": 1516.0689
+    },
+    {
+      "worker_id": "w2-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.2711064Z",
+      "task": {
+        "task_id": 335875,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "97d42d0228a475a82a9d5035d3c2dfdf",
+        "workflow_id": "agent-00181",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w2-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.230395Z"
+      },
+      "detect_ms": 1073.026,
+      "recover_ms": 1306.8134
+    },
+    {
+      "worker_id": "w1-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.4804933Z",
+      "task": {
+        "task_id": 357378,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "cf1826bd714d0e9328bea3d3ab29f249",
+        "workflow_id": "agent-00177",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g4",
+        "lease_expires_at": "2026-11-17T05:07:54.2716107Z"
+      },
+      "detect_ms": 824.8372,
+      "recover_ms": 1056.3504
+    },
+    {
+      "worker_id": "w1-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.4804933Z",
+      "task": {
+        "task_id": 187395,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "c6c1aa72f7c02af69e742f1f04629217",
+        "workflow_id": "agent-00246",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g4",
+        "lease_expires_at": "2026-11-17T05:07:55.4720015Z"
+      },
+      "recover_ms": 2482.2272
+    },
+    {
+      "worker_id": "w1-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.4804933Z",
+      "task": {
+        "task_id": 366595,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "ef9ab1ec590bb3c0490f06c4a31471a8",
+        "workflow_id": "agent-00233",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g4",
+        "lease_expires_at": "2026-11-17T05:07:54.460465Z"
+      },
+      "detect_ms": 993.6202,
+      "recover_ms": 1241.1863
+    },
+    {
+      "worker_id": "w3-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.6681696Z",
+      "task": {
+        "task_id": 402432,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "445e24a964c25ee28beb272fcedaa15c",
+        "workflow_id": "agent-00283",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w3-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.6487076Z"
+      },
+      "detect_ms": 1116.79,
+      "recover_ms": 1569.404
+    },
+    {
+      "worker_id": "w3-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.6681696Z",
+      "task": {
+        "task_id": 398337,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "eb0753c3be4787d17a3a657cd448034f",
+        "workflow_id": "agent-00280",
+        "scheduled_event_id": 4,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w3-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.6405654Z"
+      },
+      "detect_ms": 1119.0057,
+      "recover_ms": 3604.5351
+    },
+    {
+      "worker_id": "w3-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.6681696Z",
+      "task": {
+        "task_id": 211970,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "eaf97b9fd8f760f2c7de068067de912f",
+        "workflow_id": "agent-00281",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g2",
+        "lease_expires_at": "2026-11-17T05:07:55.6311424Z"
+      },
+      "recover_ms": 2271.6841
+    },
+    {
+      "worker_id": "w3-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.6681696Z",
+      "task": {
+        "task_id": 384003,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "4bf609439d18435303e3e00a0f32876f",
+        "workflow_id": "agent-00264",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w3-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.5989674Z"
+      },
+      "detect_ms": 1011.8466,
+      "recover_ms": 1455.155
+    },
+    {
+      "worker_id": "w3-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:53.6681696Z",
+      "task": {
+        "task_id": 388099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "38d919f0ecfce88b0308547e8e14dbfe",
+        "workflow_id": "agent-00013",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w3-g2",
+        "lease_expires_at": "2026-11-17T05:07:54.6286031Z"
+      },
+      "detect_ms": 1011.8466,
+      "recover_ms": 1381.3246
+    },
+    {
+      "worker_id": "w1-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.1716984Z",
+      "task": {
+        "task_id": 467968,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "9b4b12330a2ff822241345e976ab9d7d",
+        "workflow_id": "agent-00399",
+        "scheduled_event_id": 4,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g5",
+        "lease_expires_at": "2026-11-17T05:07:55.1235447Z"
+      },
+      "detect_ms": 1073.1711,
+      "recover_ms": 1614.5869
+    },
+    {
+      "worker_id": "w1-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.1716984Z",
+      "task": {
+        "task_id": 245762,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "4698ec5132e33748e62589d7b71cf866",
+        "workflow_id": "agent-00410",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.160485Z"
+      },
+      "recover_ms": 2170.6381
+    },
+    {
+      "worker_id": "w1-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.1716984Z",
+      "task": {
+        "task_id": 484354,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "014caef5916604c363a3babc21e74a4b",
+        "workflow_id": "agent-00397",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g5",
+        "lease_expires_at": "2026-11-17T05:07:55.1295674Z"
+      },
+      "detect_ms": 958.133,
+      "recover_ms": 1497.295
+    },
+    {
+      "worker_id": "w1-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.1716984Z",
+      "task": {
+        "task_id": 232451,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "2ed5e0484f0980238d3c9de3a7138c8c",
+        "workflow_id": "agent-00408",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.1492542Z"
+      },
+      "recover_ms": 2013.5172
+    },
+    {
+      "worker_id": "w1-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.1716984Z",
+      "task": {
+        "task_id": 465923,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "a684a229906a5cc372fdb42fe297a3ca",
+        "workflow_id": "agent-00404",
+        "scheduled_event_id": 3,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w1-g5",
+        "lease_expires_at": "2026-11-17T05:07:55.160485Z"
+      },
+      "detect_ms": 1102.9476,
+      "recover_ms": 1862.9425
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 133120,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 3,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6294806Z"
+      },
+      "detect_ms": 1177.3478,
+      "recover_ms": 9298.0175
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 552960,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "403f603d028e7c260f5d021aa934ce6a",
+        "workflow_id": "agent-00001",
+        "scheduled_event_id": 9,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6427845Z"
+      },
+      "detect_ms": 1177.3478,
+      "recover_ms": 1965.7511
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 541697,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "2d9e7f45e79e8e76f4bf102f9328fcb6",
+        "workflow_id": "agent-00086",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.64125Z"
+      },
+      "detect_ms": 998.6786,
+      "recover_ms": 1801.573
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 292866,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "e03697c6e52ddc85309875c498f5dd15",
+        "workflow_id": "agent-00098",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:56.6859158Z"
+      },
+      "recover_ms": 2029.1732
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 563202,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "235b46824c5a5239878e30352eb10b75",
+        "workflow_id": "agent-00094",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6459978Z"
+      },
+      "detect_ms": 1003.6026,
+      "recover_ms": 1808.6154
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 565250,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "cf238d69d14f3a1fc7df96356075b0b4",
+        "workflow_id": "agent-00090",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6610124Z"
+      },
+      "detect_ms": 1003.6026,
+      "recover_ms": 1794.3688
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 566274,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "cf238d69d14f3a1fc7df96356075b0b4",
+        "workflow_id": "agent-00090",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6610124Z"
+      },
+      "detect_ms": 1003.6026,
+      "recover_ms": 1804.9446
+    },
+    {
+      "worker_id": "w1-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:54.6960822Z",
+      "task": {
+        "task_id": 529411,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "4375b55815e6cd9d0bb2cae3557267dc",
+        "workflow_id": "agent-00088",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g6",
+        "lease_expires_at": "2026-11-17T05:07:55.6073029Z"
+      },
+      "detect_ms": 1066.135,
+      "recover_ms": 1935.8528
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 275456,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "3645ff06b29d697f0da74198bac58fb2",
+        "workflow_id": "agent-00063",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.6950459Z"
+      },
+      "recover_ms": 2159.8341
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 280576,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "6ccc2dcbb2c2136a683e35e5ad7affcc",
+        "workflow_id": "agent-00096",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.6614538Z"
+      },
+      "recover_ms": 2008.778
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 551936,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "403f603d028e7c260f5d021aa934ce6a",
+        "workflow_id": "agent-00001",
+        "scheduled_event_id": 8,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.6427845Z"
+      },
+      "detect_ms": 1158.0156,
+      "recover_ms": 7804.9562
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 539649,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "26ea17c3dd29b9654846864761513e39",
+        "workflow_id": "agent-00082",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.6053589Z"
+      },
+      "detect_ms": 979.3464,
+      "recover_ms": 1786.1397
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 549889,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "aeb34e8e478471cee2514a33bea67dfa",
+        "workflow_id": "agent-00095",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.7014913Z"
+      },
+      "detect_ms": 1231.8658,
+      "recover_ms": 2097.1835
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 552961,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "aeb34e8e478471cee2514a33bea67dfa",
+        "workflow_id": "agent-00095",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.7101239Z"
+      },
+      "detect_ms": 1231.8658,
+      "recover_ms": 2121.8368
+    },
+    {
+      "worker_id": "w2-g3",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:54.7154144Z",
+      "task": {
+        "task_id": 537603,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "f90dbdc9bcd52e097ac56786302713c8",
+        "workflow_id": "agent-00497",
+        "scheduled_event_id": 4,
+        "seq": 1,
+        "attempt": 1,
+        "lease_owner": "w2-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.6580851Z"
+      },
+      "detect_ms": 1046.8028,
+      "recover_ms": 1843.4384
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 609280,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "03a54f67d395d194eab2a90d0587ecf0",
+        "workflow_id": "agent-00131",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.0665057Z"
+      },
+      "detect_ms": 935.8308,
+      "recover_ms": 1830.0443
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 614400,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "1e845ef2197c2943a1c5e017268fd1b6",
+        "workflow_id": "agent-00139",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.1104874Z"
+      },
+      "detect_ms": 1109.4776,
+      "recover_ms": 2183.7532
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 618497,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "f9ecb8ed44d281ca253f27311c20f091",
+        "workflow_id": "agent-00143",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.1298314Z"
+      },
+      "detect_ms": 1163.9166,
+      "recover_ms": 2167.0032
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 619521,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "f9ecb8ed44d281ca253f27311c20f091",
+        "workflow_id": "agent-00143",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.1325856Z"
+      },
+      "detect_ms": 1163.9166,
+      "recover_ms": 2247.3009
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 622593,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "9aeec0e639bbd70154a20006834718c1",
+        "workflow_id": "agent-00132",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.0933036Z"
+      },
+      "detect_ms": 971.0047,
+      "recover_ms": 1950.15
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 565251,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d6c23e519895781fdf293c304308d180",
+        "workflow_id": "agent-00109",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:55.7901404Z"
+      },
+      "detect_ms": 799.5968,
+      "recover_ms": 1660.0797
+    },
+    {
+      "worker_id": "w0-g2",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.1584377Z",
+      "task": {
+        "task_id": 618499,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "302a48a937a498968a0f02226a331288",
+        "workflow_id": "agent-00123",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g2",
+        "lease_expires_at": "2026-11-17T05:07:56.1272096Z"
+      },
+      "detect_ms": 1002.5241,
+      "recover_ms": 1996.3523
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 337920,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "fe79ad180638327ebc5fbb071fe87485",
+        "workflow_id": "agent-00166",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:57.1228033Z"
+      },
+      "recover_ms": 2120.6631
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 608256,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "b1d01a691b741a5a9fe36f611125c27a",
+        "workflow_id": "agent-00135",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.0570412Z"
+      },
+      "detect_ms": 949.9235,
+      "recover_ms": 1817.561
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 398337,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "eb0753c3be4787d17a3a657cd448034f",
+        "workflow_id": "agent-00280",
+        "scheduled_event_id": 4,
+        "seq": 1,
+        "attempt": 2,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.1207153Z"
+      },
+      "detect_ms": 985.0974,
+      "recover_ms": 2128.3597
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 612353,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "e2250b4576a2fcc5e70013de8820c30a",
+        "workflow_id": "agent-00129",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.0654642Z"
+      },
+      "detect_ms": 985.0974,
+      "recover_ms": 7521.7241
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 618498,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "c4aa04383841d387c9e22f19c7d6bcb7",
+        "workflow_id": "agent-00133",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.0917716Z"
+      },
+      "detect_ms": 1011.1787,
+      "recover_ms": 1985.7155
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 324611,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "53dfca0125fcd400954d4f0fc67bbc10",
+        "workflow_id": "agent-00156",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:57.0533672Z"
+      },
+      "recover_ms": 1995.1163
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 586755,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "9c10449e9de0ead487ba7b0d40fcb870",
+        "workflow_id": "agent-00112",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.9096674Z"
+      },
+      "detect_ms": 813.6895,
+      "recover_ms": 1741.9714
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 594947,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "5d9a006dc6518a78ce0adeff87e02357",
+        "workflow_id": "agent-00008",
+        "scheduled_event_id": 14,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:55.9395148Z"
+      },
+      "detect_ms": 813.6895,
+      "recover_ms": 1679.4537
+    },
+    {
+      "worker_id": "w3-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.144345Z",
+      "task": {
+        "task_id": 615427,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d804ca6405a9e338d307cdc442047f3f",
+        "workflow_id": "agent-00130",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.1022931Z"
+      },
+      "detect_ms": 1016.6168,
+      "recover_ms": 1988.6858
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 630784,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "e26b8245a0153f98376fa2e535befed3",
+        "workflow_id": "agent-00148",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.2062082Z"
+      },
+      "detect_ms": 1011.6172,
+      "recover_ms": 1980.8364
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 634880,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "2283c958160b9bf5be3431802eb119f2",
+        "workflow_id": "agent-00153",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.2363287Z"
+      },
+      "detect_ms": 1011.6172,
+      "recover_ms": 7484.0539
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 635904,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "2283c958160b9bf5be3431802eb119f2",
+        "workflow_id": "agent-00153",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.2417467Z"
+      },
+      "detect_ms": 1011.6172,
+      "recover_ms": 1988.9116
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 620545,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "f9ecb8ed44d281ca253f27311c20f091",
+        "workflow_id": "agent-00143",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.1438245Z"
+      },
+      "detect_ms": 1066.0562,
+      "recover_ms": 2080.6455
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 628737,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "19e49e97aaa94fa5572a8f2a7562e63b",
+        "workflow_id": "agent-00147",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.1985372Z"
+      },
+      "detect_ms": 1066.0562,
+      "recover_ms": 7802.2308
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 634881,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "fb9ddffcd5acd0f3c552df1ad2ced627",
+        "workflow_id": "agent-00136",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.2036387Z"
+      },
+      "detect_ms": 1066.0562,
+      "recover_ms": 2066.7148
+    },
+    {
+      "worker_id": "w1-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.2562981Z",
+      "task": {
+        "task_id": 611331,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b1295a142fee990b0f47ca064bf1f7bd",
+        "workflow_id": "agent-00138",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g7",
+        "lease_expires_at": "2026-11-17T05:07:56.1724381Z"
+      },
+      "detect_ms": 1078.1688,
+      "recover_ms": 2189.1309
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 354305,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "80044317144ff00cb64d3add948b7cfe",
+        "workflow_id": "agent-00190",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:57.3086633Z"
+      },
+      "recover_ms": 2112.9057
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 641025,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bf92ade91122783df0a5925f6f1e41b8",
+        "workflow_id": "agent-00158",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2799917Z"
+      },
+      "detect_ms": 989.831,
+      "recover_ms": 1968.5447
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 646145,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "cecda62ae3081f333c41ca36326afae7",
+        "workflow_id": "agent-00154",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2605578Z"
+      },
+      "detect_ms": 989.831,
+      "recover_ms": 2127.9691
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 650241,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "d16db35553475cbfd871ec0bc14324fb",
+        "workflow_id": "agent-00165",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.3006657Z"
+      },
+      "detect_ms": 989.831,
+      "recover_ms": 2181.931
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 638978,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "1c85a8e3365318c7b03d4538aceaf4bd",
+        "workflow_id": "agent-00142",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2470966Z"
+      },
+      "detect_ms": 1000.3532,
+      "recover_ms": 1968.0318
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 634883,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d439486d947f8cebee33b7dd93834424",
+        "workflow_id": "agent-00134",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.3033073Z"
+      },
+      "detect_ms": 1001.9436,
+      "recover_ms": 2104.706
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 635907,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d439486d947f8cebee33b7dd93834424",
+        "workflow_id": "agent-00134",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.3038385Z"
+      },
+      "detect_ms": 1001.9436,
+      "recover_ms": 2069.8924
+    },
+    {
+      "worker_id": "w2-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3325233Z",
+      "task": {
+        "task_id": 642051,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d8cffbf49f9750823e48b47df545715b",
+        "workflow_id": "agent-00053",
+        "scheduled_event_id": 18,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w2-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2963919Z"
+      },
+      "detect_ms": 1001.9436,
+      "recover_ms": 2189.9056
+    },
+    {
+      "worker_id": "w3-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3521852Z",
+      "task": {
+        "task_id": 642049,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bf92ade91122783df0a5925f6f1e41b8",
+        "workflow_id": "agent-00158",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.289971Z"
+      },
+      "detect_ms": 970.1691,
+      "recover_ms": 7640.3761
+    },
+    {
+      "worker_id": "w3-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3521852Z",
+      "task": {
+        "task_id": 643073,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bf92ade91122783df0a5925f6f1e41b8",
+        "workflow_id": "agent-00158",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2904978Z"
+      },
+      "detect_ms": 970.1691,
+      "recover_ms": 2055.8915
+    },
+    {
+      "worker_id": "w3-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3521852Z",
+      "task": {
+        "task_id": 649217,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "d16db35553475cbfd871ec0bc14324fb",
+        "workflow_id": "agent-00165",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.298514Z"
+      },
+      "detect_ms": 970.1691,
+      "recover_ms": 7319.1398
+    },
+    {
+      "worker_id": "w3-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3521852Z",
+      "task": {
+        "task_id": 632835,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "7f17f433f1abc2d798871700e0888f63",
+        "workflow_id": "agent-00145",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.2758694Z"
+      },
+      "detect_ms": 982.2817,
+      "recover_ms": 1971.8622
+    },
+    {
+      "worker_id": "w3-g4",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.3521852Z",
+      "task": {
+        "task_id": 653315,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "76fae1d5fd2f164b63f03f38ce410047",
+        "workflow_id": "agent-00149",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g4",
+        "lease_expires_at": "2026-11-17T05:07:56.3230779Z"
+      },
+      "detect_ms": 982.2817,
+      "recover_ms": 7690.0686
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 653312,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 8,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3730692Z"
+      },
+      "detect_ms": 1032.6141,
+      "recover_ms": 2829.5837
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 655360,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 10,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3730692Z"
+      },
+      "detect_ms": 1032.6141,
+      "recover_ms": 2929.2181
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 656384,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 11,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3730692Z"
+      },
+      "detect_ms": 1032.6141,
+      "recover_ms": 10166.4387
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 660481,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "0b721e198e77bd4f613ad7b9be64cece",
+        "workflow_id": "agent-00020",
+        "scheduled_event_id": 16,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3730692Z"
+      },
+      "detect_ms": 1059.3238,
+      "recover_ms": 7719.406
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 663553,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7579ef69cfde65fa42d983c5eb0d8090",
+        "workflow_id": "agent-00169",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3730692Z"
+      },
+      "detect_ms": 1059.3238,
+      "recover_ms": 8632.2271
+    },
+    {
+      "worker_id": "w2-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.4205472Z",
+      "task": {
+        "task_id": 664577,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7579ef69cfde65fa42d983c5eb0d8090",
+        "workflow_id": "agent-00169",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g5",
+        "lease_expires_at": "2026-11-17T05:07:56.3736147Z"
+      },
+      "detect_ms": 1059.3238,
+      "recover_ms": 2953.4451
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 662528,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "6899e91c0719dbdc29bd1151cf9f5034",
+        "workflow_id": "agent-00157",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.3993732Z"
+      },
+      "detect_ms": 937.9619,
+      "recover_ms": 2854.7338
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 664576,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "6899e91c0719dbdc29bd1151cf9f5034",
+        "workflow_id": "agent-00157",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.4176326Z"
+      },
+      "detect_ms": 937.9619,
+      "recover_ms": 8299.1124
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 673793,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7744e1ab8e8f49e878b6b3579de02401",
+        "workflow_id": "agent-00176",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.4887556Z"
+      },
+      "detect_ms": 1174.6304,
+      "recover_ms": 3253.577
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 674817,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7744e1ab8e8f49e878b6b3579de02401",
+        "workflow_id": "agent-00176",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.4920752Z"
+      },
+      "detect_ms": 1174.6304,
+      "recover_ms": 3166.1037
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 675841,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7744e1ab8e8f49e878b6b3579de02401",
+        "workflow_id": "agent-00176",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.4947812Z"
+      },
+      "detect_ms": 1174.6304,
+      "recover_ms": 3104.2342
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 380930,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "5fde6d0043c81db6a72ac2ffb94bf60d",
+        "workflow_id": "agent-00007",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:57.4388489Z"
+      },
+      "recover_ms": 2701.7777
+    },
+    {
+      "worker_id": "w1-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:55.5151994Z",
+      "task": {
+        "task_id": 661507,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "705f58ca4671dc8245e7bade146edb93",
+        "workflow_id": "agent-00167",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g8",
+        "lease_expires_at": "2026-11-17T05:07:56.4224817Z"
+      },
+      "detect_ms": 1040.2153,
+      "recover_ms": 11055.8023
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 697344,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "d0f9a6cc1601453418a52f7fb14b647b",
+        "workflow_id": "agent-00188",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.5578711Z"
+      },
+      "detect_ms": 1077.411,
+      "recover_ms": 2977.1686
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 679937,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "2e2b62a2b9a10163b480a419ff5d3b9e",
+        "workflow_id": "agent-00077",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.4807383Z"
+      },
+      "detect_ms": 1080.0371,
+      "recover_ms": 3062.5272
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 686081,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "8fb9d7627d34cc04415112a8f2b2d559",
+        "workflow_id": "agent-00183",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.5498458Z"
+      },
+      "detect_ms": 1080.0371,
+      "recover_ms": 3097.4202
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 688129,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "82cee4aabe51d44013de4734a1aa616b",
+        "workflow_id": "agent-00187",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.5223748Z"
+      },
+      "detect_ms": 1080.0371,
+      "recover_ms": 3032.3301
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 690177,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "82cee4aabe51d44013de4734a1aa616b",
+        "workflow_id": "agent-00187",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.534829Z"
+      },
+      "detect_ms": 1080.0371,
+      "recover_ms": 2955.6638
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 695297,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "da1aa02175d42967d7b448fc67ecc0ff",
+        "workflow_id": "agent-00198",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.5677358Z"
+      },
+      "detect_ms": 1080.0371,
+      "recover_ms": 3083.5527
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 673794,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "174eb8f14690acc8cdb0eb392c34cb1e",
+        "workflow_id": "agent-00173",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:56.4732509Z"
+      },
+      "detect_ms": 880.1471,
+      "recover_ms": 2824.9537
+    },
+    {
+      "worker_id": "w0-g3",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:55.6097927Z",
+      "task": {
+        "task_id": 375811,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "ef9ab1ec590bb3c0490f06c4a31471a8",
+        "workflow_id": "agent-00233",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g3",
+        "lease_expires_at": "2026-11-17T05:07:57.6003352Z"
+      },
+      "recover_ms": 2611.6196
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 432128,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "eff1bb6340a1cdb990aa9c96b76f1686",
+        "workflow_id": "agent-00319",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:58.1890875Z"
+      },
+      "recover_ms": 2000.4408
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 425985,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "06be7a3e4c6489d19031685f9c4d26d6",
+        "workflow_id": "agent-00327",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:58.207185Z"
+      },
+      "recover_ms": 2001.526
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 752641,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "cc419a3caf9f119b1f55a207bfe7aefe",
+        "workflow_id": "agent-00253",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.1724395Z"
+      },
+      "detect_ms": 1008.2213,
+      "recover_ms": 8199.3909
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 765953,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "dbf75bbbed9670dc929a02775f42c018",
+        "workflow_id": "agent-00248",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.2106554Z"
+      },
+      "detect_ms": 1008.2213,
+      "recover_ms": 4900.1272
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 743426,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "b9ec6efe1c653bb72f97165ef01b8bbd",
+        "workflow_id": "agent-00238",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.1423836Z"
+      },
+      "detect_ms": 1032.0573,
+      "recover_ms": 8177.0513
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 752642,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "f9162a087907898761d2612b4673a61c",
+        "workflow_id": "agent-00216",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.1651471Z"
+      },
+      "detect_ms": 1032.0573,
+      "recover_ms": 8152.5019
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 758786,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "1ed6debd664dc490531e9e7c48b256c4",
+        "workflow_id": "agent-00234",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.1880445Z"
+      },
+      "detect_ms": 1032.0573,
+      "recover_ms": 8244.55
+    },
+    {
+      "worker_id": "w1-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.2313591Z",
+      "task": {
+        "task_id": 759810,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "1ed6debd664dc490531e9e7c48b256c4",
+        "workflow_id": "agent-00234",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g9",
+        "lease_expires_at": "2026-11-17T05:07:57.1890875Z"
+      },
+      "detect_ms": 1032.0573,
+      "recover_ms": 5035.6411
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 446464,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "e935ab462f68c30e83e58aaf1e20c1c1",
+        "workflow_id": "agent-00351",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:58.4350975Z"
+      },
+      "recover_ms": 2034.2178
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 768000,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "4b7abff1b8b67c3c7799b7ddfc9fd3c1",
+        "workflow_id": "agent-00250",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.2758052Z"
+      },
+      "detect_ms": 919.5008,
+      "recover_ms": 8417.9342
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 783360,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "69ef6e04bfc2e8d84b90b314ed489482",
+        "workflow_id": "agent-00265",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.3006625Z"
+      },
+      "detect_ms": 919.5008,
+      "recover_ms": 8264.4764
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 794624,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec7bd3512232d243b3c39cc8d3edaae2",
+        "workflow_id": "agent-00269",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.368939Z"
+      },
+      "detect_ms": 919.5008,
+      "recover_ms": 6100.0135
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 795648,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "a8bfb57821834962185ba1f8b564bb3d",
+        "workflow_id": "agent-00272",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.4291019Z"
+      },
+      "detect_ms": 1640.0347,
+      "recover_ms": 8309.9748
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 776195,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "270c5703eb5ecc66ca581bdbedab6804",
+        "workflow_id": "agent-00268",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.416192Z"
+      },
+      "detect_ms": 1651.647,
+      "recover_ms": 5791.6107
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 782339,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "9623977341aa8c8a2a4d23cd69c4fae7",
+        "workflow_id": "agent-00260",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.4256531Z"
+      },
+      "detect_ms": 1651.647,
+      "recover_ms": 5744.3028
+    },
+    {
+      "worker_id": "w3-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.4611511Z",
+      "task": {
+        "task_id": 788483,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "601d197b19721c3f769545fe5543d623",
+        "workflow_id": "agent-00277",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g5",
+        "lease_expires_at": "2026-11-17T05:07:57.4358111Z"
+      },
+      "detect_ms": 1651.647,
+      "recover_ms": 5993.8671
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 470017,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "d90a49abc1a80190de679d7d07747727",
+        "workflow_id": "agent-00389",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:58.6700985Z"
+      },
+      "recover_ms": 2088.2312
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 822273,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "eb055b384f034469b9eb0b3ffee7e760",
+        "workflow_id": "agent-00297",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.5842112Z"
+      },
+      "detect_ms": 1425.7208,
+      "recover_ms": 5823.3819
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 472066,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "bd7df12d41f251729230d3e3beab5c31",
+        "workflow_id": "agent-00362",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:58.5300691Z"
+      },
+      "recover_ms": 2915.003
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 816130,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "284fd0d84af60b86c3c6fb1b9ee3c066",
+        "workflow_id": "agent-00278",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.5863923Z"
+      },
+      "detect_ms": 1425.7208,
+      "recover_ms": 5515.2563
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 819202,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "284fd0d84af60b86c3c6fb1b9ee3c066",
+        "workflow_id": "agent-00278",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.5944064Z"
+      },
+      "detect_ms": 1425.7208,
+      "recover_ms": 5599.2865
+    },
+    {
+      "worker_id": "w3-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:56.6787318Z",
+      "task": {
+        "task_id": 801795,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "9d8b4891f8d03adfff443e3fc4bc6df6",
+        "workflow_id": "agent-00286",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.6041923Z"
+      },
+      "detect_ms": 1434.0663,
+      "recover_ms": 5602.934
+    },
+    {
+      "worker_id": "w2-g6",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:56.7667623Z",
+      "task": {
+        "task_id": 481280,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "304d85a30e53edc9cc0293b2fc167da9",
+        "workflow_id": "agent-00030",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g6",
+        "lease_expires_at": "2026-11-17T05:07:58.7432598Z"
+      },
+      "recover_ms": 2849.4101
+    },
+    {
+      "worker_id": "w2-g6",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:56.7667623Z",
+      "task": {
+        "task_id": 551936,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "403f603d028e7c260f5d021aa934ce6a",
+        "workflow_id": "agent-00001",
+        "scheduled_event_id": 8,
+        "seq": 2,
+        "attempt": 2,
+        "lease_owner": "w2-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.6603742Z"
+      },
+      "detect_ms": 1334.4235,
+      "recover_ms": 5753.6083
+    },
+    {
+      "worker_id": "w2-g6",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:56.7667623Z",
+      "task": {
+        "task_id": 845824,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "09c952647a0959864e12a74b1a06bc29",
+        "workflow_id": "agent-00298",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.7081295Z"
+      },
+      "detect_ms": 1334.4235,
+      "recover_ms": 5514.3893
+    },
+    {
+      "worker_id": "w2-g6",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:56.7667623Z",
+      "task": {
+        "task_id": 844801,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "83b501145979fd22c06cbf97f9ace2ee",
+        "workflow_id": "agent-00305",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.7134162Z"
+      },
+      "detect_ms": 1337.6903,
+      "recover_ms": 5801.4451
+    },
+    {
+      "worker_id": "w2-g6",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:56.7667623Z",
+      "task": {
+        "task_id": 849921,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "c2390a2c0181a32c430df754b3317640",
+        "workflow_id": "agent-00312",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g6",
+        "lease_expires_at": "2026-11-17T05:07:57.742755Z"
+      },
+      "detect_ms": 1337.6903,
+      "recover_ms": 5453.3468
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 612353,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "e2250b4576a2fcc5e70013de8820c30a",
+        "workflow_id": "agent-00129",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:58.0494332Z"
+      },
+      "detect_ms": 1026.867,
+      "recover_ms": 5588.4835
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 884737,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bfab58f0f939e3130cc0d9902fdec3f6",
+        "workflow_id": "agent-00338",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:57.9895452Z"
+      },
+      "detect_ms": 1026.867,
+      "recover_ms": 7675.8286
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 885761,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bfab58f0f939e3130cc0d9902fdec3f6",
+        "workflow_id": "agent-00338",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:57.9915314Z"
+      },
+      "detect_ms": 1026.867,
+      "recover_ms": 5137.8613
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 842755,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "63c632c9bf082cfabe931d543c4c06de",
+        "workflow_id": "agent-00325",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:57.8612685Z"
+      },
+      "detect_ms": 1035.2125,
+      "recover_ms": 5280.021
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 861187,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b0c1b67c4a96ee32e58101c5e6f87166",
+        "workflow_id": "agent-00075",
+        "scheduled_event_id": 8,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:57.9953576Z"
+      },
+      "detect_ms": 1035.2125,
+      "recover_ms": 5234.4578
+    },
+    {
+      "worker_id": "w1-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.0775856Z",
+      "task": {
+        "task_id": 866307,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d6a3b24af1e489f20a11135006e2ea1b",
+        "workflow_id": "agent-00347",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g10",
+        "lease_expires_at": "2026-11-17T05:07:58.008189Z"
+      },
+      "detect_ms": 1035.2125,
+      "recover_ms": 5497.4044
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 517120,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "b4735f02d4cdd2ded5e975cd50f3efdd",
+        "workflow_id": "agent-00467",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.1736989Z"
+      },
+      "recover_ms": 2432.0419
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 634880,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "2283c958160b9bf5be3431802eb119f2",
+        "workflow_id": "agent-00153",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.1726458Z"
+      },
+      "detect_ms": 990.8105,
+      "recover_ms": 5515.887
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 902144,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "f41202cb5f5f5d64e7b6282d5f0419b0",
+        "workflow_id": "agent-00337",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.1707935Z"
+      },
+      "detect_ms": 990.8105,
+      "recover_ms": 5136.3221
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 535554,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "b3d7d8db116c11333c2870538f9278d6",
+        "workflow_id": "agent-00461",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.2147463Z"
+      },
+      "recover_ms": 5022.0079
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 903170,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "c5c65b4c8decdea980fb2c83ec8f8793",
+        "workflow_id": "agent-00340",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.1481106Z"
+      },
+      "detect_ms": 997.4635,
+      "recover_ms": 5277.1355
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 905218,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "11f219cad0b8ad24badd1d309d818d8d",
+        "workflow_id": "agent-00348",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.1496866Z"
+      },
+      "detect_ms": 997.4635,
+      "recover_ms": 5227.9135
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 874499,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "fc554757281168de97a59b4568370cf1",
+        "workflow_id": "agent-00336",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.078849Z"
+      },
+      "detect_ms": 888.3331,
+      "recover_ms": 5032.4831
+    },
+    {
+      "worker_id": "w3-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.224465Z",
+      "task": {
+        "task_id": 880643,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "97d42d0228a475a82a9d5035d3c2dfdf",
+        "workflow_id": "agent-00181",
+        "scheduled_event_id": 8,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.0823701Z"
+      },
+      "detect_ms": 888.3331,
+      "recover_ms": 5478.0877
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 521217,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "a0052f531a64f135a603036ce4ab3c4d",
+        "workflow_id": "agent-00477",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:59.2623213Z"
+      },
+      "recover_ms": 2529.7638
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 524289,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "fc90c011ec0a63d547fa941fccc9d292",
+        "workflow_id": "agent-00046",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:59.273231Z"
+      },
+      "recover_ms": 2489.103
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 628737,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "19e49e97aaa94fa5572a8f2a7562e63b",
+        "workflow_id": "agent-00147",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.2623213Z"
+      },
+      "detect_ms": 1023.3954,
+      "recover_ms": 5730.1543
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 642049,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "bf92ade91122783df0a5925f6f1e41b8",
+        "workflow_id": "agent-00158",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 2,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.2623213Z"
+      },
+      "detect_ms": 1023.3954,
+      "recover_ms": 5664.1867
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 649217,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "d16db35553475cbfd871ec0bc14324fb",
+        "workflow_id": "agent-00165",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 2,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.3038624Z"
+      },
+      "detect_ms": 1023.3954,
+      "recover_ms": 5342.9504
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 653315,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "76fae1d5fd2f164b63f03f38ce410047",
+        "workflow_id": "agent-00149",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 2,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.2623213Z"
+      },
+      "detect_ms": 1041.5586,
+      "recover_ms": 5713.8792
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 899075,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b242813f6c9db481e1a786416b025572",
+        "workflow_id": "agent-00361",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.2615376Z"
+      },
+      "detect_ms": 1041.5586,
+      "recover_ms": 5271.3325
+    },
+    {
+      "worker_id": "w3-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:57.3283746Z",
+      "task": {
+        "task_id": 900099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b242813f6c9db481e1a786416b025572",
+        "workflow_id": "agent-00361",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w3-g8",
+        "lease_expires_at": "2026-11-17T05:07:58.2615376Z"
+      },
+      "detect_ms": 1041.5586,
+      "recover_ms": 5448.1175
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 572416,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "f888f6ff3e6b3265e65044425684b232",
+        "workflow_id": "agent-00092",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:59.5356775Z"
+      },
+      "recover_ms": 2372.5371
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 927744,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ab73d97e25bc36c79bc7e8fbdb30c359",
+        "workflow_id": "agent-00368",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.4210598Z"
+      },
+      "detect_ms": 303.7465,
+      "recover_ms": 4525.3568
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 945152,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "7fbd911bfdb7a11faf81729ac655f54b",
+        "workflow_id": "agent-00078",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.4979025Z"
+      },
+      "detect_ms": 495.1206,
+      "recover_ms": 5138.3622
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 946176,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "7fbd911bfdb7a11faf81729ac655f54b",
+        "workflow_id": "agent-00078",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.4988871Z"
+      },
+      "detect_ms": 495.1206,
+      "recover_ms": 5091.4056
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 952320,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "576515ff1551fe93ab9bcb1b618cc498",
+        "workflow_id": "agent-00391",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.5372381Z"
+      },
+      "detect_ms": 495.1206,
+      "recover_ms": 4808.456
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 660481,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "0b721e198e77bd4f613ad7b9be64cece",
+        "workflow_id": "agent-00020",
+        "scheduled_event_id": 16,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.5825794Z"
+      },
+      "detect_ms": 517.1882,
+      "recover_ms": 4963.796
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 956417,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "d69bc7dbc596f4c788d3a4b80247cb49",
+        "workflow_id": "agent-00381",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.5942741Z"
+      },
+      "detect_ms": 517.1882,
+      "recover_ms": 4979.5372
+    },
+    {
+      "worker_id": "w0-g4",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:07:58.1761572Z",
+      "task": {
+        "task_id": 935939,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "7982aa2e0bd5e7c58fae77328e702d65",
+        "workflow_id": "agent-00387",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g4",
+        "lease_expires_at": "2026-11-17T05:07:58.5673863Z"
+      },
+      "detect_ms": 1091.034,
+      "recover_ms": 5106.8622
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 617472,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "b87a74710c141b2bd23196ee592db10e",
+        "workflow_id": "agent-00122",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:08:00.2767485Z"
+      },
+      "recover_ms": 2580.6375
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 656384,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 11,
+        "seq": 5,
+        "attempt": 2,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2121472Z"
+      },
+      "detect_ms": 1125.7692,
+      "recover_ms": 7305.0935
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 664576,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "6899e91c0719dbdc29bd1151cf9f5034",
+        "workflow_id": "agent-00157",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 2,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2121472Z"
+      },
+      "detect_ms": 1125.7692,
+      "recover_ms": 5532.4194
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 954368,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "576515ff1551fe93ab9bcb1b618cc498",
+        "workflow_id": "agent-00391",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2116115Z"
+      },
+      "detect_ms": 1125.7692,
+      "recover_ms": 5297.7809
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 614401,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "94ff60812395c756896045fad383959a",
+        "workflow_id": "agent-00118",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:08:00.2648497Z"
+      },
+      "recover_ms": 2603.5759
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 957441,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "d69bc7dbc596f4c788d3a4b80247cb49",
+        "workflow_id": "agent-00381",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2126811Z"
+      },
+      "detect_ms": 1308.1811,
+      "recover_ms": 7180.5131
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 958465,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2470391Z"
+      },
+      "detect_ms": 1308.1811,
+      "recover_ms": 5361.2922
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 959489,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2516725Z"
+      },
+      "detect_ms": 1308.1811,
+      "recover_ms": 5338.8997
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 960513,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2534282Z"
+      },
+      "detect_ms": 1308.1811,
+      "recover_ms": 5210.0285
+    },
+    {
+      "worker_id": "w0-g5",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.2818924Z",
+      "task": {
+        "task_id": 961537,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g5",
+        "lease_expires_at": "2026-11-17T05:07:59.2740866Z"
+      },
+      "detect_ms": 1308.1811,
+      "recover_ms": 7154.2377
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 947200,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "7fbd911bfdb7a11faf81729ac655f54b",
+        "workflow_id": "agent-00078",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.5009751Z"
+      },
+      "detect_ms": 302.746,
+      "recover_ms": 5027.1757
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 950272,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "1c5b433e58823b63c6947c392156208f",
+        "workflow_id": "agent-00386",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.5361912Z"
+      },
+      "detect_ms": 302.746,
+      "recover_ms": 4843.2521
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 963584,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "8d99a6b8e7a84ea8a2393c499291fb64",
+        "workflow_id": "agent-00395",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3144339Z"
+      },
+      "detect_ms": 1039.1298,
+      "recover_ms": 5062.7353
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 974848,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "6ccc2dcbb2c2136a683e35e5ad7affcc",
+        "workflow_id": "agent-00096",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3537088Z"
+      },
+      "detect_ms": 1039.1298,
+      "recover_ms": 6986.5562
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 663553,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "7579ef69cfde65fa42d983c5eb0d8090",
+        "workflow_id": "agent-00169",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3425548Z"
+      },
+      "detect_ms": 1221.5417,
+      "recover_ms": 5684.2425
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 598018,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "a7d0089ce650013c0d68982ce981ee2e",
+        "workflow_id": "agent-00111",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.6037281Z"
+      },
+      "recover_ms": 3966.6017
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 628738,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "ba5974f5adc68a058306c2243a64d1c0",
+        "workflow_id": "agent-00069",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:08:00.3214753Z"
+      },
+      "recover_ms": 4593.0618
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 949250,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "cdab1de666eaf8ec4b30dd301951694f",
+        "workflow_id": "agent-00371",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.5748587Z"
+      },
+      "detect_ms": 371.1824,
+      "recover_ms": 4724.7085
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 955394,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "679f6531392a8bc0be70e2ebe556f875",
+        "workflow_id": "agent-00375",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3325495Z"
+      },
+      "detect_ms": 1306.0419,
+      "recover_ms": 7094.8963
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 956418,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "679f6531392a8bc0be70e2ebe556f875",
+        "workflow_id": "agent-00375",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3366538Z"
+      },
+      "detect_ms": 1306.0419,
+      "recover_ms": 6828.5993
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 934915,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "7982aa2e0bd5e7c58fae77328e702d65",
+        "workflow_id": "agent-00387",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:58.5606039Z"
+      },
+      "detect_ms": 898.6594,
+      "recover_ms": 4823.1794
+    },
+    {
+      "worker_id": "w2-g7",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.3685318Z",
+      "task": {
+        "task_id": 951299,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "030194365f352a8fa451a0b79f95c6c3",
+        "workflow_id": "agent-00400",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g7",
+        "lease_expires_at": "2026-11-17T05:07:59.3174679Z"
+      },
+      "detect_ms": 1534.8657,
+      "recover_ms": 5593.2101
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 986112,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "8d6933c93147dc0f9e19c68a250fb8d4",
+        "workflow_id": "agent-00409",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.4239074Z"
+      },
+      "detect_ms": 1562.5885,
+      "recover_ms": 5746.6354
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 987136,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "8d6933c93147dc0f9e19c68a250fb8d4",
+        "workflow_id": "agent-00409",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.427937Z"
+      },
+      "detect_ms": 1562.5885,
+      "recover_ms": 5767.7573
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 983041,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "04140736f452e38c7d0079f4407c3551",
+        "workflow_id": "agent-00415",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.4642112Z"
+      },
+      "detect_ms": 1107.6088,
+      "recover_ms": 5182.1525
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 674818,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "e5e2691901eaadceded5cdc10e1b4ef1",
+        "workflow_id": "agent-00128",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:08:00.4161678Z"
+      },
+      "recover_ms": 5137.994
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 661507,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "705f58ca4671dc8245e7bade146edb93",
+        "workflow_id": "agent-00167",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 2,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.3832243Z"
+      },
+      "detect_ms": 1420.9328,
+      "recover_ms": 8088.537
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 960515,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "ce8884f5c333f1a243b362d86a88b198",
+        "workflow_id": "agent-00398",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.4014465Z"
+      },
+      "detect_ms": 1420.9328,
+      "recover_ms": 5423.4512
+    },
+    {
+      "worker_id": "w0-g6",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:07:58.4824647Z",
+      "task": {
+        "task_id": 971779,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "31497e7906150da005069fecb7dbfd82",
+        "workflow_id": "agent-00413",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g6",
+        "lease_expires_at": "2026-11-17T05:07:59.4493683Z"
+      },
+      "detect_ms": 1420.9328,
+      "recover_ms": 5415.9218
+    },
+    {
+      "worker_id": "w0-g7",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:00.1042788Z",
+      "task": {
+        "task_id": 1087488,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "cde5e7596c20aa5576a8802dc14dc94f",
+        "workflow_id": "agent-00485",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g7",
+        "lease_expires_at": "2026-11-17T05:08:01.0074994Z"
+      },
+      "detect_ms": 1738.4635,
+      "recover_ms": 4122.6969
+    },
+    {
+      "worker_id": "w0-g7",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:00.1042788Z",
+      "task": {
+        "task_id": 1088512,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "b8cc1e36f6265fcd3dc6e1fb95b2387a",
+        "workflow_id": "agent-00489",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g7",
+        "lease_expires_at": "2026-11-17T05:08:01.0728659Z"
+      },
+      "detect_ms": 1738.4635,
+      "recover_ms": 3954.3982
+    },
+    {
+      "worker_id": "w0-g7",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:00.1042788Z",
+      "task": {
+        "task_id": 1085442,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "7b8cbf451ad74c0a30c652c1cfa4a22e",
+        "workflow_id": "agent-00465",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g7",
+        "lease_expires_at": "2026-11-17T05:08:00.7827958Z"
+      },
+      "detect_ms": 1760.1335,
+      "recover_ms": 5392.1152
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 752641,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "cc419a3caf9f119b1f55a207bfe7aefe",
+        "workflow_id": "agent-00253",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.0371934Z"
+      },
+      "detect_ms": 1623.041,
+      "recover_ms": 3351.7581
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 1093633,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "2fc2e04bcf21e31eeec0e6d50abb6e4d",
+        "workflow_id": "agent-00060",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.7201041Z"
+      },
+      "detect_ms": 769.5708,
+      "recover_ms": 4384.4362
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 1104897,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "cd8e55f2895544ea77de4f8e18c47b5c",
+        "workflow_id": "agent-00491",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.8024893Z"
+      },
+      "detect_ms": 769.5708,
+      "recover_ms": 2947.9581
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 1111041,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "da753a5cdcdc90b09831c1a3cfe7be01",
+        "workflow_id": "agent-00499",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.9636897Z"
+      },
+      "detect_ms": 902.0178,
+      "recover_ms": 3045.892
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 1101826,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "8d98c71db23a67929344cedab30281b8",
+        "workflow_id": "agent-00483",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.2161048Z"
+      },
+      "detect_ms": 785.4204,
+      "recover_ms": 3061.1684
+    },
+    {
+      "worker_id": "w2-g8",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:01.0789919Z",
+      "task": {
+        "task_id": 1112066,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "ad31b2b0c3fe1a09b3f7e05b28b36a0e",
+        "workflow_id": "agent-00498",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w2-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.5767543Z"
+      },
+      "detect_ms": 785.4204,
+      "recover_ms": 2836.7852
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 1119232,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "cf59bdc294a071aeacc6261262a28ec9",
+        "workflow_id": "agent-00005",
+        "scheduled_event_id": 23,
+        "seq": 8,
+        "attempt": 1,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.3011003Z"
+      },
+      "detect_ms": 1807.863,
+      "recover_ms": 3068.6775
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 1107969,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "da753a5cdcdc90b09831c1a3cfe7be01",
+        "workflow_id": "agent-00499",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.1314863Z"
+      },
+      "detect_ms": 1354.2015,
+      "recover_ms": 2883.4698
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 758786,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "1ed6debd664dc490531e9e7c48b256c4",
+        "workflow_id": "agent-00234",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 2,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.1736143Z"
+      },
+      "detect_ms": 1531.2365,
+      "recover_ms": 3128.0777
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 1118210,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "7b33b34e22147d91196063f8ed57e3b8",
+        "workflow_id": "agent-00490",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:01.8362647Z"
+      },
+      "detect_ms": 516.5809,
+      "recover_ms": 2851.3972
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 1113091,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "1bb1c053e6e972336473429485c15a97",
+        "workflow_id": "agent-00493",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.2706335Z"
+      },
+      "detect_ms": 1590.588,
+      "recover_ms": 3004.6201
+    },
+    {
+      "worker_id": "w0-g8",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:01.3478314Z",
+      "task": {
+        "task_id": 1114115,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "1bb1c053e6e972336473429485c15a97",
+        "workflow_id": "agent-00493",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g8",
+        "lease_expires_at": "2026-11-17T05:08:02.2852652Z"
+      },
+      "detect_ms": 1590.588,
+      "recover_ms": 3046.4341
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 1075200,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "9ae7d90559e0ae0bbfbf46a785e2f0f3",
+        "workflow_id": "agent-00474",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:00.8287463Z"
+      },
+      "detect_ms": 1436.2556,
+      "recover_ms": 3743.9163
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 1083393,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "07665d7c892b15771614f0ee53c117fa",
+        "workflow_id": "agent-00495",
+        "scheduled_event_id": 6,
+        "seq": 2,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:01.3222759Z"
+      },
+      "detect_ms": 1442.076,
+      "recover_ms": 3545.3115
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 1085441,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "07665d7c892b15771614f0ee53c117fa",
+        "workflow_id": "agent-00495",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:01.3448805Z"
+      },
+      "detect_ms": 1442.076,
+      "recover_ms": 3690.6513
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 1086465,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "07665d7c892b15771614f0ee53c117fa",
+        "workflow_id": "agent-00495",
+        "scheduled_event_id": 9,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:01.355631Z"
+      },
+      "detect_ms": 1442.076,
+      "recover_ms": 3648.4364
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 794626,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "351f7f251eaae0fe76174e8ad1f88256",
+        "workflow_id": "agent-00199",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:01.7943016Z"
+      },
+      "recover_ms": 1715.4859
+    },
+    {
+      "worker_id": "w1-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:00.4064867Z",
+      "task": {
+        "task_id": 1083394,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "7b8cbf451ad74c0a30c652c1cfa4a22e",
+        "workflow_id": "agent-00465",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w1-g11",
+        "lease_expires_at": "2026-11-17T05:08:00.7329545Z"
+      },
+      "detect_ms": 1457.9256,
+      "recover_ms": 3861.598
+    },
+    {
+      "worker_id": "w2-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.3046752Z",
+      "task": {
+        "task_id": 1221632,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "71298b301f8a917ed85cec36d19e1f3b",
+        "workflow_id": "agent-00175",
+        "scheduled_event_id": 7,
+        "seq": 3,
+        "attempt": 1,
+        "lease_owner": "w2-g9",
+        "lease_expires_at": "2026-11-17T05:08:03.7891685Z"
+      },
+      "detect_ms": 533.6719,
+      "recover_ms": 1951.569
+    },
+    {
+      "worker_id": "w2-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.3046752Z",
+      "task": {
+        "task_id": 1245186,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "bd7df12d41f251729230d3e3beab5c31",
+        "workflow_id": "agent-00362",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w2-g9",
+        "lease_expires_at": "2026-11-17T05:08:04.2461302Z"
+      },
+      "detect_ms": 1379.1643,
+      "recover_ms": 1756.9585
+    },
+    {
+      "worker_id": "w3-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.7678252Z",
+      "task": {
+        "task_id": 656384,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "46c65b3a471e755e4c63856306b3b732",
+        "workflow_id": "agent-00074",
+        "scheduled_event_id": 11,
+        "seq": 5,
+        "attempt": 3,
+        "lease_owner": "w3-g10",
+        "lease_expires_at": "2026-11-17T05:08:04.7219351Z"
+      },
+      "detect_ms": 1048.7419,
+      "recover_ms": 1819.1607
+    },
+    {
+      "worker_id": "w3-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.7678252Z",
+      "task": {
+        "task_id": 1267713,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "a0052f531a64f135a603036ce4ab3c4d",
+        "workflow_id": "agent-00477",
+        "scheduled_event_id": 8,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w3-g10",
+        "lease_expires_at": "2026-11-17T05:08:04.7219351Z"
+      },
+      "detect_ms": 1252.9274,
+      "recover_ms": 1599.5322
+    },
+    {
+      "worker_id": "w3-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.7678252Z",
+      "task": {
+        "task_id": 955394,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "679f6531392a8bc0be70e2ebe556f875",
+        "workflow_id": "agent-00375",
+        "scheduled_event_id": 8,
+        "seq": 3,
+        "attempt": 2,
+        "lease_owner": "w3-g10",
+        "lease_expires_at": "2026-11-17T05:08:04.7219351Z"
+      },
+      "detect_ms": 1265.5154,
+      "recover_ms": 1695.6029
+    },
+    {
+      "worker_id": "w3-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:03.7678252Z",
+      "task": {
+        "task_id": 868355,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "c44cbbcdee821069cfe714ad633e262a",
+        "workflow_id": "agent-00259",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g10",
+        "lease_expires_at": "2026-11-17T05:08:05.720718Z"
+      },
+      "recover_ms": 4307.8356
+    },
+    {
+      "worker_id": "w0-g9",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:03.6845547Z",
+      "task": {
+        "task_id": 949248,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "1c5b433e58823b63c6947c392156208f",
+        "workflow_id": "agent-00386",
+        "scheduled_event_id": 7,
+        "seq": 2,
+        "attempt": 2,
+        "lease_owner": "w0-g9",
+        "lease_expires_at": "2026-11-17T05:08:03.9316776Z"
+      },
+      "detect_ms": 689.4425,
+      "recover_ms": 1280.8846
+    },
+    {
+      "worker_id": "w0-g9",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:03.6845547Z",
+      "task": {
+        "task_id": 1260544,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "b4735f02d4cdd2ded5e975cd50f3efdd",
+        "workflow_id": "agent-00467",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 1,
+        "lease_owner": "w0-g9",
+        "lease_expires_at": "2026-11-17T05:08:04.4280635Z"
+      },
+      "detect_ms": 1132.0124,
+      "recover_ms": 1413.4509
+    },
+    {
+      "worker_id": "w0-g9",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:03.6845547Z",
+      "task": {
+        "task_id": 961537,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 10,
+        "seq": 5,
+        "attempt": 2,
+        "lease_owner": "w0-g9",
+        "lease_expires_at": "2026-11-17T05:08:04.5037174Z"
+      },
+      "detect_ms": 1336.1979,
+      "recover_ms": 1751.5754
+    },
+    {
+      "worker_id": "w0-g9",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:03.6845547Z",
+      "task": {
+        "task_id": 956418,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "679f6531392a8bc0be70e2ebe556f875",
+        "workflow_id": "agent-00375",
+        "scheduled_event_id": 9,
+        "seq": 4,
+        "attempt": 2,
+        "lease_owner": "w0-g9",
+        "lease_expires_at": "2026-11-17T05:08:04.6137535Z"
+      },
+      "detect_ms": 999.2848,
+      "recover_ms": 1512.5764
+    },
+    {
+      "worker_id": "w3-g9",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:02.4251412Z",
+      "task": {
+        "task_id": 826368,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "0dc7c525f78480db866df81844340f6b",
+        "workflow_id": "agent-00218",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g9",
+        "lease_expires_at": "2026-11-17T05:08:04.3083635Z"
+      },
+      "recover_ms": 2077.9894
+    },
+    {
+      "worker_id": "w0-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:04.0544072Z",
+      "task": {
+        "task_id": 1289216,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "1d7b0b862b93f07bd048d3ead6d6e2cf",
+        "workflow_id": "agent-00027",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g10",
+        "lease_expires_at": "2026-11-17T05:08:04.8483132Z"
+      },
+      "detect_ms": 1177.5454,
+      "recover_ms": 1382.7503
+    },
+    {
+      "worker_id": "w0-g10",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:04.0544072Z",
+      "task": {
+        "task_id": 896002,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "6ac9a1aad00087a93812c74fb678f7ec",
+        "workflow_id": "agent-00249",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g10",
+        "lease_expires_at": "2026-11-17T05:08:05.8488414Z"
+      },
+      "recover_ms": 2500.6019
+    },
+    {
+      "worker_id": "w1-g14",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:09.806243Z",
+      "task": {
+        "task_id": 1245184,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "def50d8a3482e2b6a62f345349d97fcd",
+        "workflow_id": "agent-00463",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g14",
+        "lease_expires_at": "2026-11-17T05:08:11.7030924Z"
+      },
+      "recover_ms": 2130.9723
+    },
+    {
+      "worker_id": "w1-g14",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:09.806243Z",
+      "task": {
+        "task_id": 1459200,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "fa3f07e9b37331503e0ae8b5c674e8e4",
+        "workflow_id": "agent-00140",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g14",
+        "lease_expires_at": "2026-11-17T05:08:10.7030924Z"
+      },
+      "detect_ms": 1014.3345,
+      "recover_ms": 1277.5257
+    },
+    {
+      "worker_id": "w1-g14",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:09.806243Z",
+      "task": {
+        "task_id": 1460224,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "400c409f7be701149beaca5e726cafa8",
+        "workflow_id": "agent-00179",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g14",
+        "lease_expires_at": "2026-11-17T05:08:10.719393Z"
+      },
+      "detect_ms": 1014.3345,
+      "recover_ms": 1336.8871
+    },
+    {
+      "worker_id": "w1-g14",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:09.806243Z",
+      "task": {
+        "task_id": 1452035,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "b8cab2de01e161537d1b07824af80e95",
+        "workflow_id": "agent-00152",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w1-g14",
+        "lease_expires_at": "2026-11-17T05:08:10.7632616Z"
+      },
+      "detect_ms": 1220.2327,
+      "recover_ms": 1518.3267
+    },
+    {
+      "worker_id": "w2-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:11.1431301Z",
+      "task": {
+        "task_id": 1482752,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "e887409ced21f3fdedd79c302c1c60fe",
+        "workflow_id": "agent-00171",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g11",
+        "lease_expires_at": "2026-11-17T05:08:12.056875Z"
+      },
+      "detect_ms": 1081.3379,
+      "recover_ms": 2013.477
+    },
+    {
+      "worker_id": "w2-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:11.1431301Z",
+      "task": {
+        "task_id": 1285121,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "257c8227ab75469a11dc4ae898d88dc0",
+        "workflow_id": "agent-00208",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g11",
+        "lease_expires_at": "2026-11-17T05:08:13.0685264Z"
+      },
+      "recover_ms": 2005.1491
+    },
+    {
+      "worker_id": "w0-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:12.3192053Z",
+      "task": {
+        "task_id": 1326080,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "e935ab462f68c30e83e58aaf1e20c1c1",
+        "workflow_id": "agent-00351",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g11",
+        "lease_expires_at": "2026-11-17T05:08:14.2732119Z"
+      },
+      "recover_ms": 2310.9785
+    },
+    {
+      "worker_id": "w0-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:12.3192053Z",
+      "task": {
+        "task_id": 1520641,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "c2c3a2c99ee21e7a76d879d422fe1aaa",
+        "workflow_id": "agent-00064",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g11",
+        "lease_expires_at": "2026-11-17T05:08:13.2322987Z"
+      },
+      "detect_ms": 1141.6963,
+      "recover_ms": 1387.914
+    },
+    {
+      "worker_id": "w0-g11",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:12.3192053Z",
+      "task": {
+        "task_id": 1518594,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "a734dd72f6231a25efd2501f28370069",
+        "workflow_id": "agent-00061",
+        "scheduled_event_id": 21,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g11",
+        "lease_expires_at": "2026-11-17T05:08:13.2732119Z"
+      },
+      "detect_ms": 984.154,
+      "recover_ms": 1349.2404
+    },
+    {
+      "worker_id": "w2-g12",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:13.8778804Z",
+      "task": {
+        "task_id": 1328128,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "4ac9ca1dbd6ff0ed67e56d125f507b92",
+        "workflow_id": "agent-00214",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g12",
+        "lease_expires_at": "2026-11-17T05:08:14.3617557Z"
+      },
+      "recover_ms": 722.348
+    },
+    {
+      "worker_id": "w2-g12",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:13.8778804Z",
+      "task": {
+        "task_id": 1359872,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g12",
+        "lease_expires_at": "2026-11-17T05:08:15.6032705Z"
+      },
+      "recover_ms": 1799.5171
+    },
+    {
+      "worker_id": "w2-g12",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:13.8778804Z",
+      "task": {
+        "task_id": 1541121,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "29bd1779406c3da5c70eae916ca3ea1b",
+        "workflow_id": "agent-00257",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w2-g12",
+        "lease_expires_at": "2026-11-17T05:08:14.8240618Z"
+      },
+      "detect_ms": 1071.3188,
+      "recover_ms": 1328.2714
+    },
+    {
+      "worker_id": "w2-g12",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:13.8778804Z",
+      "task": {
+        "task_id": 1353730,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "b3d7d8db116c11333c2870538f9278d6",
+        "workflow_id": "agent-00461",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g12",
+        "lease_expires_at": "2026-11-17T05:08:15.7865395Z"
+      },
+      "recover_ms": 2190.5589
+    },
+    {
+      "worker_id": "w0-g12",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.2844159Z",
+      "task": {
+        "task_id": 1380353,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "eb055b384f034469b9eb0b3ffee7e760",
+        "workflow_id": "agent-00297",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g12",
+        "lease_expires_at": "2026-11-17T05:08:16.2068737Z"
+      },
+      "recover_ms": 2252.7181
+    },
+    {
+      "worker_id": "w0-g12",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.2844159Z",
+      "task": {
+        "task_id": 1381377,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "40fbd58ee73f603c02d87f97e218eb7a",
+        "workflow_id": "agent-00271",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g12",
+        "lease_expires_at": "2026-11-17T05:08:16.2400145Z"
+      },
+      "recover_ms": 2388.7456
+    },
+    {
+      "worker_id": "w0-g12",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.2844159Z",
+      "task": {
+        "task_id": 1545218,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "9762fd3f673f3db7a6949e227ec08db2",
+        "workflow_id": "agent-00245",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g12",
+        "lease_expires_at": "2026-11-17T05:08:15.2395053Z"
+      },
+      "detect_ms": 1062.2003,
+      "recover_ms": 1300.2175
+    },
+    {
+      "worker_id": "w0-g12",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.2844159Z",
+      "task": {
+        "task_id": 1534979,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "601d197b19721c3f769545fe5543d623",
+        "workflow_id": "agent-00277",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g12",
+        "lease_expires_at": "2026-11-17T05:08:15.0354462Z"
+      },
+      "detect_ms": 905.7832,
+      "recover_ms": 5002.1611
+    },
+    {
+      "worker_id": "w0-g12",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.2844159Z",
+      "task": {
+        "task_id": 1540099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "5769ad2ec8bbb0ff0e5ef330c78a897f",
+        "workflow_id": "agent-00255",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g12",
+        "lease_expires_at": "2026-11-17T05:08:15.2839011Z"
+      },
+      "detect_ms": 1099.8192,
+      "recover_ms": 3511.8859
+    },
+    {
+      "worker_id": "w3-g14",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.900542Z",
+      "task": {
+        "task_id": 1387520,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "8590df33ba46a98d2ca2f1cd17e1786e",
+        "workflow_id": "agent-00045",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g14",
+        "lease_expires_at": "2026-11-17T05:08:16.4207313Z"
+      },
+      "recover_ms": 1825.0996
+    },
+    {
+      "worker_id": "w3-g14",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:14.900542Z",
+      "task": {
+        "task_id": 1557504,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec7bd3512232d243b3c39cc8d3edaae2",
+        "workflow_id": "agent-00269",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w3-g14",
+        "lease_expires_at": "2026-11-17T05:08:15.8120246Z"
+      },
+      "detect_ms": 1040.6577,
+      "recover_ms": 1308.3518
+    },
+    {
+      "worker_id": "w0-g13",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:15.8879449Z",
+      "task": {
+        "task_id": 1406977,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "2616284b351a5f6dc53ad3e71e09a2b8",
+        "workflow_id": "agent-00002",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g13",
+        "lease_expires_at": "2026-11-17T05:08:17.8660914Z"
+      },
+      "recover_ms": 2341.8397
+    },
+    {
+      "worker_id": "w0-g13",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:15.8879449Z",
+      "task": {
+        "task_id": 1392643,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "d6a3b24af1e489f20a11135006e2ea1b",
+        "workflow_id": "agent-00347",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g13",
+        "lease_expires_at": "2026-11-17T05:08:17.6474216Z"
+      },
+      "recover_ms": 1956.4707
+    },
+    {
+      "worker_id": "w0-g13",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:15.8879449Z",
+      "task": {
+        "task_id": 1534979,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "601d197b19721c3f769545fe5543d623",
+        "workflow_id": "agent-00277",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w0-g13",
+        "lease_expires_at": "2026-11-17T05:08:16.4064788Z"
+      },
+      "detect_ms": 617.3709,
+      "recover_ms": 3398.6321
+    },
+    {
+      "worker_id": "w0-g13",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:15.8879449Z",
+      "task": {
+        "task_id": 1540099,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "5769ad2ec8bbb0ff0e5ef330c78a897f",
+        "workflow_id": "agent-00255",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 2,
+        "lease_owner": "w0-g13",
+        "lease_expires_at": "2026-11-17T05:08:16.5730929Z"
+      },
+      "detect_ms": 872.985,
+      "recover_ms": 1908.3569
+    },
+    {
+      "worker_id": "w0-g13",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:15.8879449Z",
+      "task": {
+        "task_id": 1572867,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "7d7c3c0dc6eb8227a4b37ab3750b2233",
+        "workflow_id": "agent-00273",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g13",
+        "lease_expires_at": "2026-11-17T05:08:16.8655673Z"
+      },
+      "detect_ms": 1503.5737,
+      "recover_ms": 1813.7648
+    },
+    {
+      "worker_id": "w3-g15",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:15.9704748Z",
+      "task": {
+        "task_id": 1595394,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "8ec4ff211fa7173cd09924758b731125",
+        "workflow_id": "agent-00353",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w3-g15",
+        "lease_expires_at": "2026-11-17T05:08:16.8851589Z"
+      },
+      "detect_ms": 1416.6249,
+      "recover_ms": 1759.9559
+    },
+    {
+      "worker_id": "w3-g15",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:15.9704748Z",
+      "task": {
+        "task_id": 1597442,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "6ac9a1aad00087a93812c74fb678f7ec",
+        "workflow_id": "agent-00249",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w3-g15",
+        "lease_expires_at": "2026-11-17T05:08:16.9207286Z"
+      },
+      "detect_ms": 1416.6249,
+      "recover_ms": 1714.357
+    },
+    {
+      "worker_id": "w3-g15",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:15.9704748Z",
+      "task": {
+        "task_id": 1399811,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "d8cffbf49f9750823e48b47df545715b",
+        "workflow_id": "agent-00053",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g15",
+        "lease_expires_at": "2026-11-17T05:08:17.9507087Z"
+      },
+      "recover_ms": 2200.8284
+    },
+    {
+      "worker_id": "w3-g15",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:15.9704748Z",
+      "task": {
+        "task_id": 1571843,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "6a961f33c078028ffc87a582a5b7355f",
+        "workflow_id": "agent-00303",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w3-g15",
+        "lease_expires_at": "2026-11-17T05:08:16.8169863Z"
+      },
+      "detect_ms": 1421.0438,
+      "recover_ms": 1690.0889
+    },
+    {
+      "worker_id": "w1-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:16.7520115Z",
+      "task": {
+        "task_id": 1603585,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "eb055b384f034469b9eb0b3ffee7e760",
+        "workflow_id": "agent-00297",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w1-g15",
+        "lease_expires_at": "2026-11-17T05:08:17.6407522Z"
+      },
+      "detect_ms": 964.9707,
+      "recover_ms": 2958.1088
+    },
+    {
+      "worker_id": "w1-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:16.7520115Z",
+      "task": {
+        "task_id": 1610754,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "7b33b34e22147d91196063f8ed57e3b8",
+        "workflow_id": "agent-00490",
+        "scheduled_event_id": 19,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w1-g15",
+        "lease_expires_at": "2026-11-17T05:08:17.7171922Z"
+      },
+      "detect_ms": 987.874,
+      "recover_ms": 1249.245
+    },
+    {
+      "worker_id": "w1-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:16.7520115Z",
+      "task": {
+        "task_id": 1416195,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "0598458915c252e51ed97311fe42c84a",
+        "workflow_id": "agent-00354",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g15",
+        "lease_expires_at": "2026-11-17T05:08:18.6129063Z"
+      },
+      "recover_ms": 2545.7894
+    },
+    {
+      "worker_id": "w3-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:17.7708591Z",
+      "task": {
+        "task_id": 1421312,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "94b7271b953ed34eba1dd93eb2b8c8c7",
+        "workflow_id": "agent-00470",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g16",
+        "lease_expires_at": "2026-11-17T05:08:18.8206306Z"
+      },
+      "recover_ms": 1543.3857
+    },
+    {
+      "worker_id": "w3-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:17.7708591Z",
+      "task": {
+        "task_id": 1615872,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "4a85d449fdd2819c72340a311d636280",
+        "workflow_id": "agent-00377",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w3-g16",
+        "lease_expires_at": "2026-11-17T05:08:18.7340698Z"
+      },
+      "detect_ms": 1485.2031,
+      "recover_ms": 1746.9673
+    },
+    {
+      "worker_id": "w3-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:17.7708591Z",
+      "task": {
+        "task_id": 1612801,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "2d9e7f45e79e8e76f4bf102f9328fcb6",
+        "workflow_id": "agent-00086",
+        "scheduled_event_id": 21,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w3-g16",
+        "lease_expires_at": "2026-11-17T05:08:18.7206176Z"
+      },
+      "detect_ms": 1508.6264,
+      "recover_ms": 1719.2939
+    },
+    {
+      "worker_id": "w3-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:17.7708591Z",
+      "task": {
+        "task_id": 1426434,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "12cbf8636c2ce4e89d5e5136cdc3b951",
+        "workflow_id": "agent-00083",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g16",
+        "lease_expires_at": "2026-11-17T05:08:19.635006Z"
+      },
+      "recover_ms": 2219.0379
+    },
+    {
+      "worker_id": "w1-g16",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:18.2939348Z",
+      "task": {
+        "task_id": 1436673,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "63714d982d993e25e02f38a04e1e3eb7",
+        "workflow_id": "agent-00125",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g16",
+        "lease_expires_at": "2026-11-17T05:08:20.0012565Z"
+      },
+      "recover_ms": 2008.5214
+    },
+    {
+      "worker_id": "w1-g16",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:18.2939348Z",
+      "task": {
+        "task_id": 1603585,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "eb055b384f034469b9eb0b3ffee7e760",
+        "workflow_id": "agent-00297",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w1-g16",
+        "lease_expires_at": "2026-11-17T05:08:18.9381995Z"
+      },
+      "detect_ms": 985.5507,
+      "recover_ms": 1416.1855
+    },
+    {
+      "worker_id": "w3-g17",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:18.3444582Z",
+      "task": {
+        "task_id": 1433600,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "3645ff06b29d697f0da74198bac58fb2",
+        "workflow_id": "agent-00063",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g17",
+        "lease_expires_at": "2026-11-17T05:08:20.3322161Z"
+      },
+      "recover_ms": 2181.432
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1662976,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "bd66e902b65a2cd5878d74478bbff6ba",
+        "workflow_id": "agent-00333",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:20.5086944Z"
+      },
+      "detect_ms": 1228.1241,
+      "recover_ms": 1450.0388
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1664000,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "29d9754e6b27a171a8b5553d5efa296c",
+        "workflow_id": "agent-00449",
+        "scheduled_event_id": 15,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:20.5230029Z"
+      },
+      "detect_ms": 1228.1241,
+      "recover_ms": 1506.0419
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1461250,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "85177da38216810b5712789fe5d17c9d",
+        "workflow_id": "agent-00160",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:21.5887784Z"
+      },
+      "recover_ms": 2110.4455
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1451011,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "bfcc3ad74f6757b0a28394649715f0d9",
+        "workflow_id": "agent-00022",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:21.4392808Z"
+      },
+      "recover_ms": 2187.1255
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1637379,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "7a1ed786f930e6803b3e29e2e6323c22",
+        "workflow_id": "agent-00439",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:20.3568615Z"
+      },
+      "detect_ms": 822.9806,
+      "recover_ms": 1233.3638
+    },
+    {
+      "worker_id": "w2-g13",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:19.6351351Z",
+      "task": {
+        "task_id": 1646595,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "affabc620eb362f0163dc58c2a949ff5",
+        "workflow_id": "agent-00431",
+        "scheduled_event_id": 19,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w2-g13",
+        "lease_expires_at": "2026-11-17T05:08:20.5271953Z"
+      },
+      "detect_ms": 1312.5082,
+      "recover_ms": 1776.0438
+    },
+    {
+      "worker_id": "w0-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:19.8670545Z",
+      "task": {
+        "task_id": 1671169,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "57dc6f42d80b3fa02876deec9edfc516",
+        "workflow_id": "agent-00107",
+        "scheduled_event_id": 22,
+        "seq": 8,
+        "attempt": 1,
+        "lease_owner": "w0-g15",
+        "lease_expires_at": "2026-11-17T05:08:20.8253785Z"
+      },
+      "detect_ms": 1025.4977,
+      "recover_ms": 1260.4158
+    },
+    {
+      "worker_id": "w0-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:19.8670545Z",
+      "task": {
+        "task_id": 1466370,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "aa487f5408f1af0fe716941f75085d39",
+        "workflow_id": "agent-00072",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g15",
+        "lease_expires_at": "2026-11-17T05:08:21.8258883Z"
+      },
+      "recover_ms": 2091.7081
+    },
+    {
+      "worker_id": "w0-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:19.8670545Z",
+      "task": {
+        "task_id": 1647619,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "31497e7906150da005069fecb7dbfd82",
+        "workflow_id": "agent-00413",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g15",
+        "lease_expires_at": "2026-11-17T05:08:20.5772102Z"
+      },
+      "detect_ms": 1080.5888,
+      "recover_ms": 1710.0892
+    },
+    {
+      "worker_id": "w0-g16",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:20.2116274Z",
+      "task": {
+        "task_id": 1475585,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "aeb34e8e478471cee2514a33bea67dfa",
+        "workflow_id": "agent-00095",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g16",
+        "lease_expires_at": "2026-11-17T05:08:22.1282697Z"
+      },
+      "recover_ms": 2147.0045
+    },
+    {
+      "worker_id": "w0-g16",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:20.2116274Z",
+      "task": {
+        "task_id": 1477633,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "f7211f67962d827e294b2688bdf3271e",
+        "workflow_id": "agent-00455",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g16",
+        "lease_expires_at": "2026-11-17T05:08:22.1782161Z"
+      },
+      "recover_ms": 2179.7788
+    },
+    {
+      "worker_id": "w2-g14",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:21.5674604Z",
+      "task": {
+        "task_id": 1496064,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "38daa4cb78d02180ea4ad9f2797c9368",
+        "workflow_id": "agent-00184",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g14",
+        "lease_expires_at": "2026-11-17T05:08:23.502797Z"
+      },
+      "recover_ms": 2564.7022
+    },
+    {
+      "worker_id": "w2-g14",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:21.5674604Z",
+      "task": {
+        "task_id": 1712128,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "c100138988e5b91a09e52816333b4630",
+        "workflow_id": "agent-00210",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w2-g14",
+        "lease_expires_at": "2026-11-17T05:08:22.4914185Z"
+      },
+      "detect_ms": 1060.3765,
+      "recover_ms": 1303.8138
+    },
+    {
+      "worker_id": "w2-g14",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:21.5674604Z",
+      "task": {
+        "task_id": 1494019,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "08dcdb18c851c4052f6a690839f6a830",
+        "workflow_id": "agent-00202",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g14",
+        "lease_expires_at": "2026-11-17T05:08:23.1829553Z"
+      },
+      "recover_ms": 2558.6467
+    },
+    {
+      "worker_id": "w0-g17",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:21.7724925Z",
+      "task": {
+        "task_id": 1705987,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "53dfca0125fcd400954d4f0fc67bbc10",
+        "workflow_id": "agent-00156",
+        "scheduled_event_id": 17,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g17",
+        "lease_expires_at": "2026-11-17T05:08:22.6048558Z"
+      },
+      "detect_ms": 1058.8754,
+      "recover_ms": 1301.2445
+    },
+    {
+      "worker_id": "w3-g18",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:23.1137782Z",
+      "task": {
+        "task_id": 1536000,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "1c5b433e58823b63c6947c392156208f",
+        "workflow_id": "agent-00386",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g18",
+        "lease_expires_at": "2026-11-17T05:08:24.8634023Z"
+      },
+      "recover_ms": 1817.048
+    },
+    {
+      "worker_id": "w3-g18",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:23.1137782Z",
+      "task": {
+        "task_id": 1539072,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "7cca9cf4b5cb831f894bc13869d98631",
+        "workflow_id": "agent-00225",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g18",
+        "lease_expires_at": "2026-11-17T05:08:24.8095415Z"
+      },
+      "recover_ms": 1797.2409
+    },
+    {
+      "worker_id": "w3-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.4819583Z",
+      "task": {
+        "task_id": 1557507,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "9d8b4891f8d03adfff443e3fc4bc6df6",
+        "workflow_id": "agent-00286",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w3-g19",
+        "lease_expires_at": "2026-11-17T05:08:26.3376204Z"
+      },
+      "recover_ms": 2592.359
+    },
+    {
+      "worker_id": "w3-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.4819583Z",
+      "task": {
+        "task_id": 1764355,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "d1ebb97282a888b293aad5d4cec55f6a",
+        "workflow_id": "agent-00242",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w3-g19",
+        "lease_expires_at": "2026-11-17T05:08:25.374486Z"
+      },
+      "detect_ms": 998.1603,
+      "recover_ms": 1387.9761
+    },
+    {
+      "worker_id": "w1-g17",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:24.6844604Z",
+      "task": {
+        "task_id": 1574914,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "fcd6b3f709e430efc5c4bf9c1e64359a",
+        "workflow_id": "agent-00289",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g17",
+        "lease_expires_at": "2026-11-17T05:08:26.541048Z"
+      },
+      "recover_ms": 2420.368
+    },
+    {
+      "worker_id": "w1-g17",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:24.6844604Z",
+      "task": {
+        "task_id": 1779714,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "82f1ef349f5ba7bf60f94634a6c83e7d",
+        "workflow_id": "agent-00270",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g17",
+        "lease_expires_at": "2026-11-17T05:08:25.5542294Z"
+      },
+      "detect_ms": 1383.294,
+      "recover_ms": 2445.8386
+    },
+    {
+      "worker_id": "w1-g17",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:24.6844604Z",
+      "task": {
+        "task_id": 1781762,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "bd7df12d41f251729230d3e3beab5c31",
+        "workflow_id": "agent-00362",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w1-g17",
+        "lease_expires_at": "2026-11-17T05:08:25.6362276Z"
+      },
+      "detect_ms": 1383.294,
+      "recover_ms": 3374.6329
+    },
+    {
+      "worker_id": "w1-g17",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:24.6844604Z",
+      "task": {
+        "task_id": 1767427,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "270c5703eb5ecc66ca581bdbedab6804",
+        "workflow_id": "agent-00268",
+        "scheduled_event_id": 21,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g17",
+        "lease_expires_at": "2026-11-17T05:08:25.4672557Z"
+      },
+      "detect_ms": 795.6582,
+      "recover_ms": 1165.5941
+    },
+    {
+      "worker_id": "w2-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.830579Z",
+      "task": {
+        "task_id": 1772545,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "88af01fcb20e95f397ddb108dd49e939",
+        "workflow_id": "agent-00392",
+        "scheduled_event_id": 24,
+        "seq": 7,
+        "attempt": 2,
+        "lease_owner": "w2-g15",
+        "lease_expires_at": "2026-11-17T05:08:25.7695217Z"
+      },
+      "detect_ms": 1015.8172,
+      "recover_ms": 3561.026
+    },
+    {
+      "worker_id": "w2-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.830579Z",
+      "task": {
+        "task_id": 1773569,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "fe1cd66a50824bd2e14b4e700be8a9b5",
+        "workflow_id": "agent-00288",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w2-g15",
+        "lease_expires_at": "2026-11-17T05:08:25.7869564Z"
+      },
+      "detect_ms": 1015.8172,
+      "recover_ms": 3819.725
+    },
+    {
+      "worker_id": "w2-g15",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.830579Z",
+      "task": {
+        "task_id": 1582082,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "b256689e9b28f6f9e128e8d6c4a0844d",
+        "workflow_id": "agent-00274",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g15",
+        "lease_expires_at": "2026-11-17T05:08:26.7772618Z"
+      },
+      "recover_ms": 2389.6026
+    },
+    {
+      "worker_id": "w0-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.7316236Z",
+      "task": {
+        "task_id": 1557506,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "2ace079c1312e31332d66ad2dccedac1",
+        "workflow_id": "agent-00285",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g18",
+        "lease_expires_at": "2026-11-17T05:08:25.3054612Z"
+      },
+      "recover_ms": 779.9638
+    },
+    {
+      "worker_id": "w0-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.7316236Z",
+      "task": {
+        "task_id": 1585154,
+        "shard": 2,
+        "kind": "WORKFLOW",
+        "run_id": "1c477ed52a7a2fb915317f135a0d8a68",
+        "workflow_id": "agent-00263",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g18",
+        "lease_expires_at": "2026-11-17T05:08:26.7012937Z"
+      },
+      "recover_ms": 2393.4998
+    },
+    {
+      "worker_id": "w0-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.7316236Z",
+      "task": {
+        "task_id": 1780738,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "074a5eab52b7b74b50cf48971f93dbba",
+        "workflow_id": "agent-00322",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g18",
+        "lease_expires_at": "2026-11-17T05:08:25.6176289Z"
+      },
+      "detect_ms": 1336.1308,
+      "recover_ms": 2343.2472
+    },
+    {
+      "worker_id": "w0-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.7316236Z",
+      "task": {
+        "task_id": 1783810,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "a2736e6522fb1c05f936b16dd2e3d037",
+        "workflow_id": "agent-00335",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g18",
+        "lease_expires_at": "2026-11-17T05:08:25.7034255Z"
+      },
+      "detect_ms": 1336.1308,
+      "recover_ms": 2349.0134
+    },
+    {
+      "worker_id": "w0-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.7316236Z",
+      "task": {
+        "task_id": 1774595,
+        "shard": 3,
+        "kind": "ACTIVITY",
+        "run_id": "f90dbdc9bcd52e097ac56786302713c8",
+        "workflow_id": "agent-00497",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g18",
+        "lease_expires_at": "2026-11-17T05:08:25.6383468Z"
+      },
+      "detect_ms": 1406.8876,
+      "recover_ms": 2372.6926
+    },
+    {
+      "worker_id": "w0-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.9666889Z",
+      "task": {
+        "task_id": 1580032,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "85f93841a768fbcc2214cc1e6b0bcce1",
+        "workflow_id": "agent-00342",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g19",
+        "lease_expires_at": "2026-11-17T05:08:26.9177489Z"
+      },
+      "recover_ms": 2136.0767
+    },
+    {
+      "worker_id": "w0-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.9666889Z",
+      "task": {
+        "task_id": 1797120,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "7cca9cf4b5cb831f894bc13869d98631",
+        "workflow_id": "agent-00225",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g19",
+        "lease_expires_at": "2026-11-17T05:08:25.9440879Z"
+      },
+      "detect_ms": 1288.144,
+      "recover_ms": 2121.254
+    },
+    {
+      "worker_id": "w0-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.9666889Z",
+      "task": {
+        "task_id": 1591297,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "b4bfd164c54f41b6b366bf3bcd9bdb1f",
+        "workflow_id": "agent-00349",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g19",
+        "lease_expires_at": "2026-11-17T05:08:26.9447779Z"
+      },
+      "recover_ms": 2156.3127
+    },
+    {
+      "worker_id": "w0-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.9666889Z",
+      "task": {
+        "task_id": 1808385,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "b5e8a803da9d9ed0d1da8035c836b89d",
+        "workflow_id": "agent-00309",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g19",
+        "lease_expires_at": "2026-11-17T05:08:25.9250411Z"
+      },
+      "detect_ms": 1310.929,
+      "recover_ms": 2132.9484
+    },
+    {
+      "worker_id": "w0-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:24.9666889Z",
+      "task": {
+        "task_id": 1789954,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "b9ec6efe1c653bb72f97165ef01b8bbd",
+        "workflow_id": "agent-00238",
+        "scheduled_event_id": 18,
+        "seq": 5,
+        "attempt": 1,
+        "lease_owner": "w0-g19",
+        "lease_expires_at": "2026-11-17T05:08:25.9474114Z"
+      },
+      "detect_ms": 1101.0655,
+      "recover_ms": 2118.107
+    },
+    {
+      "worker_id": "w0-g20",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:25.3686756Z",
+      "task": {
+        "task_id": 1603584,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "4d2f318110305e48a64d32b14b594ee5",
+        "workflow_id": "agent-00100",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g20",
+        "lease_expires_at": "2026-11-17T05:08:27.3212609Z"
+      },
+      "recover_ms": 2201.4804
+    },
+    {
+      "worker_id": "w0-g20",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:25.3686756Z",
+      "task": {
+        "task_id": 1809408,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "5c137da2d91be21df447d6d4c3e66388",
+        "workflow_id": "agent-00315",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g20",
+        "lease_expires_at": "2026-11-17T05:08:26.2814742Z"
+      },
+      "detect_ms": 1450.4987,
+      "recover_ms": 1718.7544
+    },
+    {
+      "worker_id": "w0-g20",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:25.3686756Z",
+      "task": {
+        "task_id": 1800194,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "9b2c11a9d1b469fa5922b3fb82abb8bb",
+        "workflow_id": "agent-00339",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w0-g20",
+        "lease_expires_at": "2026-11-17T05:08:26.1872968Z"
+      },
+      "detect_ms": 943.3922,
+      "recover_ms": 1751.1922
+    },
+    {
+      "worker_id": "w0-g20",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:25.3686756Z",
+      "task": {
+        "task_id": 1591299,
+        "shard": 3,
+        "kind": "WORKFLOW",
+        "run_id": "9ff203b1c7b14ecae58a90333220761d",
+        "workflow_id": "agent-00079",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g20",
+        "lease_expires_at": "2026-11-17T05:08:27.3399726Z"
+      },
+      "recover_ms": 2504.5339
+    },
+    {
+      "worker_id": "w0-g21",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:26.3449483Z",
+      "task": {
+        "task_id": 1638400,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "779545377be39b1131e5991e6b0cc3e7",
+        "workflow_id": "agent-00441",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g21",
+        "lease_expires_at": "2026-11-17T05:08:28.343646Z"
+      },
+      "recover_ms": 2167.0029
+    },
+    {
+      "worker_id": "w0-g21",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:26.3449483Z",
+      "task": {
+        "task_id": 1643521,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "65dbc3bb5066aa7f9c85b6bc96975b53",
+        "workflow_id": "agent-00110",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g21",
+        "lease_expires_at": "2026-11-17T05:08:28.2423139Z"
+      },
+      "recover_ms": 2269.8467
+    },
+    {
+      "worker_id": "w0-g21",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:26.3449483Z",
+      "task": {
+        "task_id": 1836033,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "04140736f452e38c7d0079f4407c3551",
+        "workflow_id": "agent-00415",
+        "scheduled_event_id": 21,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w0-g21",
+        "lease_expires_at": "2026-11-17T05:08:27.2339782Z"
+      },
+      "detect_ms": 1212.1617,
+      "recover_ms": 1445.7079
+    },
+    {
+      "worker_id": "w1-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:26.1865784Z",
+      "task": {
+        "task_id": 1627136,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "8d6933c93147dc0f9e19c68a250fb8d4",
+        "workflow_id": "agent-00409",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g18",
+        "lease_expires_at": "2026-11-17T05:08:28.0322303Z"
+      },
+      "recover_ms": 2020.9249
+    },
+    {
+      "worker_id": "w1-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:26.1865784Z",
+      "task": {
+        "task_id": 1628160,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "86130b7eb4e2f56f056d4f4b3f7a76e5",
+        "workflow_id": "agent-00089",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g18",
+        "lease_expires_at": "2026-11-17T05:08:28.0610273Z"
+      },
+      "recover_ms": 2050.3991
+    },
+    {
+      "worker_id": "w1-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:26.1865784Z",
+      "task": {
+        "task_id": 1829888,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "493f93bf942c35c48fc3fe0aba2b7292",
+        "workflow_id": "agent-00427",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 1,
+        "lease_owner": "w1-g18",
+        "lease_expires_at": "2026-11-17T05:08:27.010237Z"
+      },
+      "detect_ms": 854.3575,
+      "recover_ms": 1089.7359
+    },
+    {
+      "worker_id": "w1-g18",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:26.1865784Z",
+      "task": {
+        "task_id": 1830912,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "ec8a83f5b42abb080a3a4674cd18144b",
+        "workflow_id": "agent-00056",
+        "scheduled_event_id": 26,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w1-g18",
+        "lease_expires_at": "2026-11-17T05:08:27.0358743Z"
+      },
+      "detect_ms": 854.3575,
+      "recover_ms": 1111.5573
+    },
+    {
+      "worker_id": "w2-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:27.4046947Z",
+      "task": {
+        "task_id": 1773569,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "fe1cd66a50824bd2e14b4e700be8a9b5",
+        "workflow_id": "agent-00288",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 3,
+        "lease_owner": "w2-g16",
+        "lease_expires_at": "2026-11-17T05:08:27.287211Z"
+      },
+      "detect_ms": 152.4153,
+      "recover_ms": 1245.6093
+    },
+    {
+      "worker_id": "w2-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:27.4046947Z",
+      "task": {
+        "task_id": 1856513,
+        "shard": 1,
+        "kind": "ACTIVITY",
+        "run_id": "9e39081732a21c417325eb3a6a13fb7e",
+        "workflow_id": "agent-00374",
+        "scheduled_event_id": 20,
+        "seq": 7,
+        "attempt": 1,
+        "lease_owner": "w2-g16",
+        "lease_expires_at": "2026-11-17T05:08:28.3756733Z"
+      },
+      "detect_ms": 1072.4658,
+      "recover_ms": 1320.1166
+    },
+    {
+      "worker_id": "w2-g16",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:27.4046947Z",
+      "task": {
+        "task_id": 1781762,
+        "shard": 2,
+        "kind": "ACTIVITY",
+        "run_id": "bd7df12d41f251729230d3e3beab5c31",
+        "workflow_id": "agent-00362",
+        "scheduled_event_id": 18,
+        "seq": 6,
+        "attempt": 2,
+        "lease_owner": "w2-g16",
+        "lease_expires_at": "2026-11-17T05:08:27.2584886Z"
+      },
+      "detect_ms": 165.4613,
+      "recover_ms": 654.3986
+    },
+    {
+      "worker_id": "w0-g22",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:27.9894816Z",
+      "task": {
+        "task_id": 1871872,
+        "shard": 0,
+        "kind": "ACTIVITY",
+        "run_id": "5c155d7b65c26cb9a5e20e37d1f365ed",
+        "workflow_id": "agent-00412",
+        "scheduled_event_id": 22,
+        "seq": 8,
+        "attempt": 1,
+        "lease_owner": "w0-g22",
+        "lease_expires_at": "2026-11-17T05:08:28.875294Z"
+      },
+      "detect_ms": 1082.8742,
+      "recover_ms": 1262.4373
+    },
+    {
+      "worker_id": "w0-g23",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:28.6866043Z",
+      "task": {
+        "task_id": 1707009,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "57dc6f42d80b3fa02876deec9edfc516",
+        "workflow_id": "agent-00107",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g23",
+        "lease_expires_at": "2026-11-17T05:08:30.5306706Z"
+      },
+      "recover_ms": 1985.9491
+    },
+    {
+      "worker_id": "w0-g24",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:30.2755467Z",
+      "task": {
+        "task_id": 1833984,
+        "shard": 0,
+        "kind": "WORKFLOW",
+        "run_id": "260be50cc99485b045f9e2af18813814",
+        "workflow_id": "agent-00324",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g24",
+        "lease_expires_at": "2026-11-17T05:08:32.2512328Z"
+      },
+      "recover_ms": 2017.205
+    },
+    {
+      "worker_id": "w2-g19",
+      "cause": "external_kill",
+      "kill_at": "2026-11-17T05:08:30.8224155Z",
+      "task": {
+        "task_id": 1880065,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "968cbdab2ca9348155561774b3a1cb56",
+        "workflow_id": "agent-00486",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w2-g19",
+        "lease_expires_at": "2026-11-17T05:08:32.8173758Z"
+      },
+      "recover_ms": 2645.4454
+    },
+    {
+      "worker_id": "w0-g25",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:31.1131748Z",
+      "task": {
+        "task_id": 1898497,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "d9faeb5b36f8f63f4b0cddb034302674",
+        "workflow_id": "agent-00464",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w0-g25",
+        "lease_expires_at": "2026-11-17T05:08:33.019369Z"
+      },
+      "recover_ms": 2369.4156
+    },
+    {
+      "worker_id": "w1-g19",
+      "cause": "self_crash",
+      "kill_at": "2026-11-17T05:08:31.2334284Z",
+      "task": {
+        "task_id": 1910785,
+        "shard": 1,
+        "kind": "WORKFLOW",
+        "run_id": "a0052f531a64f135a603036ce4ab3c4d",
+        "workflow_id": "agent-00477",
+        "scheduled_event_id": 0,
+        "attempt": 1,
+        "lease_owner": "w1-g19",
+        "lease_expires_at": "2026-11-17T05:08:33.2099571Z"
+      },
+      "recover_ms": 2239.0818
+    }
+  ]
+}

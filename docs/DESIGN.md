@@ -128,18 +128,22 @@ appends `ActivityCompleted` and schedules a new workflow task — again one tran
 
 ## 5. Data model
 
-All tables live behind `store.Store` (Go interface). SQLite schema for M1:
+All tables live behind `store.Store` (Go interface). **Each shard is a separate SQLite
+file** (`<data-dir>/shard-NNNN.db`) with this schema; `cluster.json` fixes the shard count
+(ADR-0007). The shard of a workflow is `FNV-1a-32(workflow_id) mod N`, so there is no
+`shard_id` column: placement is implied by which file a row is in. Schema as built (M3,
+`PRAGMA user_version = 3`):
 
 ```sql
 workflows(
-  run_id        TEXT PRIMARY KEY,          -- UUIDv7
+  run_id        TEXT PRIMARY KEY,          -- random 128-bit hex
   workflow_id   TEXT NOT NULL,             -- user-chosen, unique among open runs
-  tenant        TEXT NOT NULL DEFAULT 'default',
+  tenant        TEXT NOT NULL,
   type          TEXT NOT NULL,
   task_queue    TEXT NOT NULL,
-  status        TEXT NOT NULL,             -- RUNNING|COMPLETED|FAILED|TIMED_OUT|CANCELED
+  status        TEXT NOT NULL,             -- RUNNING|COMPLETED|FAILED
   next_event_id INTEGER NOT NULL,          -- CAS guard for appends
-  shard_id      INTEGER NOT NULL,          -- hash(workflow_id) % num_shards
+  result, failure, last_task_failure BLOB,
   created_at, updated_at, closed_at
 )
 UNIQUE (workflow_id) WHERE status = 'RUNNING'
@@ -150,21 +154,27 @@ events(
 )
 
 tasks(                                     -- both workflow and activity tasks
-  task_id     INTEGER PRIMARY KEY,
+  task_id     INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused; wire ID = task_id<<10 | shard
   kind        TEXT,                        -- WORKFLOW|ACTIVITY
-  task_queue  TEXT, tenant TEXT, shard_id INTEGER,
-  run_id      TEXT, scheduled_event_id INTEGER,   -- which ActivityScheduled / which WF task
+  task_queue  TEXT, tenant TEXT,
+  run_id      TEXT, workflow_id TEXT, scheduled_event_id INTEGER,
   attempt     INTEGER,
-  visible_at  TIMESTAMP,                   -- backoff: not pollable before this
-  lease_owner TEXT NULL, lease_token INTEGER NULL, lease_expires_at TIMESTAMP NULL
+  visible_at  INTEGER,                     -- backoff: not dispatchable before this
+  lease_owner TEXT NULL, lease_token INTEGER, lease_expires_at INTEGER NULL,
+  started_at  INTEGER NULL,                -- current attempt start (caps heartbeat extension)
+  payload     BLOB                         -- activity schedule (name, input, key, policy, timeouts)
 )
+UNIQUE (run_id) WHERE kind = 'WORKFLOW'    -- I9
 
-timers(                                    -- (M3) time-bucketed
-  shard_id INTEGER, bucket INTEGER,        -- bucket = fire_at truncated to 1s
-  fire_at TIMESTAMP, run_id TEXT, timer_seq INTEGER,
-  PRIMARY KEY (shard_id, bucket, run_id, timer_seq)
+timers(                                    -- ADR-0009: B-tree on fire_at, nothing in memory
+  run_id TEXT, seq INTEGER, fire_at INTEGER,
+  PRIMARY KEY (run_id, seq)
 )
+INDEX (fire_at)
 ```
+
+In memory (not durable, rebuilt from the tables): the matcher's dispatch index of unleased
+tasks per (kind, queue, tenant) (ADR-0008).
 
 ### 5.1 Event types
 
@@ -176,8 +186,8 @@ timers(                                    -- (M3) time-bucketed
 | `ActivityAttemptFailed` | seq, attempt, error, retryable, usage | non-final failure (kept so budgets/debugger see every paid attempt) |
 | `ActivityCompleted` | seq, attempt, result, usage | success |
 | `ActivityFailed` | seq, attempt, error | final failure (retries exhausted / non-retryable) |
-| `TimerStarted` / `TimerFired` | seq, fire_at | command / timer service |
-| `SignalReceived` | name, payload | external signal |
+| `TimerStarted` / `TimerFired` | seq, timer_duration, fire_at | command / per-shard timer loop |
+| `SignalReceived` | signal_name, payload (in `input`) | external signal |
 | `MarkerRecorded` | seq, name, value | `SideEffect`, `GetVersion`, `Now` |
 | `WorkflowCompleted` / `WorkflowFailed` | result / error | terminal command |
 
@@ -221,6 +231,12 @@ that scans the store.
   The `next_event_id` CAS inside `AppendEvents` is a second, storage-level guard against
   concurrent appends. It does **not** fence workers: they don't send an expected event ID,
   because results may legitimately be appended while their task is in flight.
+* **I10 Placement.** Every run is stored in shard `FNV-1a(workflow_id) mod N`, N never
+  changes for a data dir, and at most one open run per workflow ID exists across all shards.
+* **Timers (part of I2/I3).** Each `TimerStarted(seq)` has at most one `TimerFired(seq)`; a
+  pending timer row exists iff started and not fired; closed runs have no timer rows.
+* **Signals.** A signal acknowledged to the client (2xx) is in history and is delivered to
+  workflow code before the workflow can close (ADR-0010).
 
 ## 7. Failure modes
 
@@ -239,6 +255,11 @@ that scans the store.
 | F11 | Network partition / message loss (M4) | simulation | Raft safety under partitions; shard owner without quorum lease stops serving. |
 | F12 | Poison payload / workflow panics | recover() in worker | workflow task fails with the panic; retried with backoff; surfaced in `describe`. Unlike F6, a panic in user code is retried because it may be transient (e.g. OOM). |
 | F13 | Budget exhausted (M5) | pre-flight check against durable spend | activity not dispatched; `BudgetExceeded` error delivered to workflow code, which may degrade or fail. |
+| F14 | Dispatch index loses or misses a task reference (restart, failed lease attempt, bug) | startup + periodic `ScanTasks` (the task stays unleased in the shard) | reference re-added; the cost is latency of up to one scan interval, never lost work (ADR-0008). Failed lease attempts re-add their reference immediately (found by chaos, E9 context). |
+| F15 | Stale dispatch reference (task already leased, deleted, or not yet visible) | `LeaseTask(id)` condition fails | skipped, or re-queued at its real `visible_at`. |
+| F16 | Signal arrives while the workflow's last task decides to complete | `HasEventsAfter(seen_event_id)` at completion | completion rejected (`unhandled_events`), nothing appended, task re-dispatched (ADR-0010). |
+| F17 | Long O(n) query on a shard (COUNT, full scan) | latency spike on that shard | avoided on hot paths: a shard has one connection, so the query blocks it (E10). |
+| F18 | Server killed with timers due during the outage | timer loop on restart reads the earliest `fire_at` | due timers fire immediately after restart (measured 0.1–0.4 s late in E9); none lost or doubled. |
 
 ## 8. Metric definitions
 
@@ -305,9 +326,16 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] found and fixed: recovered workflow tasks queued behind the backlog (E7)
   - Not covered: server crashes at scale (only the n=1 demo, E3), effector crashes,
     non-key-native effectors (ADR-0003 classes 2–3).
-- [ ] **M3 Sharding, multiple workers, timers**: shard-by-workflow-ID; per-tenant fair
-  scheduling (deficit round-robin); durable time-bucketed timers; 1M-pending-timer test;
-  signals.
+- [x] **M3 Sharding, multiple workers, timers** (done 2026-11-17 at `ef6c6d3`; EVIDENCE
+  E8–E11, ADR-0007…0010)
+  - [x] one store per shard, hash routing, fixed shard count (I10), global task IDs
+  - [x] matching: in-memory dispatch index over durable tasks, weighted round-robin across
+    tenants (FIFO baseline), repair scan; fairness experiment
+  - [x] durable timers (`Sleep`/`NewTimer`), per-shard timer loops; 1M-pending benchmark
+  - [x] signals, `Await`/`AwaitWithTimeout`, unhandled-event rejection
+  - [x] chaos v2: server hard-kills + timers + approval signals on 4 shards
+  - Deferred: `CancelTimer`, signal request-ID dedup, paged repair scan, multiple server
+    nodes (M4), throughput-vs-shards benchmark (M6).
 - [ ] **M4 Raft metadata**: own Raft (election, log replication, snapshots minimal), shard
   ownership with fencing epochs, deterministic simulation harness, Porcupine linearizability.
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,

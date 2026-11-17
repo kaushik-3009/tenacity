@@ -4,16 +4,17 @@ A durable execution engine for long-running AI-agent workflows, written from scr
 Workflow code is ordinary Go. Every decision it makes is recorded in an append-only event
 log, and a crashed workflow resumes on any worker by deterministically replaying that log.
 
-**Status: Milestones 1 (single-node engine) and 2 (crash safety) complete.** See [docs/DESIGN.md](docs/DESIGN.md)
-for the full plan, [docs/ADR/](docs/ADR/) for the design decisions, and
+**Status: Milestones 1–3 complete** (single-node engine; crash safety; sharding, fair
+matching, durable timers and signals). See [docs/DESIGN.md](docs/DESIGN.md) for the full
+plan, [docs/ADR/](docs/ADR/) for the design decisions, and
 [docs/EVIDENCE.md](docs/EVIDENCE.md) for every measured number.
 
-## Quick start (M1)
+## Quick start
 
 ```bash
 go build -o bin/tenacity ./cmd/tenacity
-./bin/tenacity server -db tenacity.db          # terminal 1
-./bin/tenacity worker                          # terminal 2
+./bin/tenacity server -data-dir tenacity-data -shards 4   # terminal 1 (shard count fixed at creation)
+./bin/tenacity worker                                     # terminal 2
 ./bin/tenacity start -type Greeting -input '"Ada"' -wait
 ./bin/tenacity start -type Flaky -id f1 -input '{"fail_times":2}' -wait
 ./bin/tenacity history f1
@@ -65,31 +66,54 @@ go test -count=1 ./test/chaos/                             # crash harness + neg
 go test -run '^$' -bench . -benchmem -count=5 ./sdk/workflow/ ./internal/server/
 ```
 
-## Crash test (M2)
+## Timers, signals, human approval
 
-One command starts 500 agent workflows, keeps 4 worker processes alive while killing one
-about every second (plus crash hooks, including after a side effect but before its result
-is recorded), and checks that every workflow completed, every side effect was applied
-exactly once, and every history passes the invariant and replay checks:
+```go
+// Wait up to 3 days for a human; the wait survives worker and server restarts.
+ch := workflow.GetSignalChannel(ctx, "approve")
+approved, err := workflow.AwaitWithTimeout(ctx, 72*time.Hour, func() bool { return ch.Len() > 0 })
+```
+
+```bash
+./bin/tenacity signal <workflow-id> -name approve -input '"ada"'
+```
+
+## Crash test
+
+One command starts 500 agent workflows on 4 shards and runs this fault mix:
+
+- 4 worker processes kept alive, one killed about every second;
+- crash hooks, including after a side effect but before its result is recorded;
+- the **server** hard-killed about every 5 s and restarted on the same data;
+- workflows that sleep on durable timers and wait for approval signals.
+
+It then checks that every workflow completed, every side effect was applied exactly once
+(and a charge only if approved), and every history passes the invariant and replay checks:
 
 ```bash
 go build -o bin/chaos ./cmd/chaos
-./bin/chaos -workflows 500 -workers 4 -kill-every 1s -seed 1      # exit 0 = pass, report.json in -dir
-./bin/chaos -workflows 500 -workers 4 -kill-every 1s -seed 1 -no-dedup   # negative control: must FAIL
-./bin/tenacity verify -db <dir>/chaos.db -quiescent                # re-check any database offline
+./bin/chaos -workflows 500 -workers 4 -kill-every 1s -server-kill-every 5s -sleep-max 2s -approval-timeout 60s -seed 1
+./bin/chaos ... -no-dedup                                     # negative control: must FAIL
+./bin/tenacity verify -data-dir <dir>/data -quiescent         # re-check any data dir offline
 ```
 
-Measured results are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (E6, E6b, E7).
+Other benchmarks: `go run ./cmd/fairbench` (tenant fairness, FIFO vs fair) and
+`go run ./cmd/timerbench -pending 1000000` (timer firing with 1M pending). Measured results
+are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `api/` | wire types: events, commands, requests |
-| `internal/store/` | `Store` interface + SQLite (pure Go) implementation |
-| `internal/server/` | history + matching service, leases, retries, reaper, HTTP |
+| `internal/store/` | `Store` interface + SQLite (pure Go) implementation, one file per shard |
+| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP |
+| `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
+| `internal/verify/` | offline invariant checker (`tenacity verify`) |
+| `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
+| `cmd/fairbench/`, `cmd/timerbench/` | fairness and timer benchmarks |
 | `sdk/workflow/` | coroutine dispatcher, replay engine, non-determinism detection |
 | `sdk/worker/`, `sdk/activity/`, `sdk/client/` | worker runtime, activity API, HTTP client |
 | `cmd/tenacity/` | CLI |
 | `examples/` | demo workflows |
-| `test/integration/`, `test/property/` | end-to-end and property-based tests |
+| `test/integration/`, `test/property/`, `test/chaos/` | end-to-end, property-based and crash tests |

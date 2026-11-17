@@ -1,0 +1,24 @@
+chaos: dir=C:/Users/91914/AppData/Local/Temp/claude/04075ed3a25e96a5/5bf98f05-162e-47cd-813b-2c46c4db0ff5/scratchpad/m3-neg workflows=500 workers=4 shards=4 kill-every=1s server-kill-every=5s seed=1 dedup=false
+  t= 12.8s running=326 worker_kills=8 self_crashes=52 server_kills=1
+
+==== chaos report ====
+duration            17.5s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=13 self_crashes=59 map[after_activity:39 before_activity:12 before_wf_complete:8] (worker processes started=76)
+server kills        2
+signals             sent=500 not_running=0 failed=0
+side effects        dedup=false requests=1061 applied=1061 dedup_hits=0 expected=1000 duplicates=56 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=303 activity=226 workflow=77 unresolved=0
+recovery (all)      n=303 p50=1446ms p90=2174ms p99=4045ms max=5080ms mean=1652ms
+recovery (activity) n=226 p50=1344ms p90=1848ms p99=3284ms max=5080ms mean=1493ms
+recovery (wf task)  n=77 p50=2090ms p90=2346ms p99=4239ms max=4239ms mean=2119ms
+detect (activity)   n=226 p50=1040ms p90=1256ms p99=1515ms max=1580ms mean=1046ms
+server downtime     n=2 p50=408ms p90=415ms p99=415ms max=415ms mean=411ms
+server resume       n=2 p50=2ms p90=94ms p99=94ms max=94ms mean=48ms
+timer lag           n=500 p50=1ms p90=46ms p99=284ms max=465ms mean=20ms
+timer lag (outage)  n=20 p50=184ms p90=344ms p99=376ms max=376ms mean=203ms
+backlog             activity p50=0 p90=57 max=188 | workflow p50=350 p90=422 max=432  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=11946 replayed=500 violations=0
+RESULT              FAIL
+  - 56 logical side effects applied more than once
+report              C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\m3-neg\report.json
