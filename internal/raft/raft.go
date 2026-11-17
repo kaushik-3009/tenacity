@@ -185,11 +185,24 @@ func (n *Node) resetTimers() {
 }
 
 func (n *Node) becomeFollower(term uint64, lead NodeID) {
+	n.stepDown(term, lead, true)
+}
+
+// stepDown moves to follower in term. resetTimer=false keeps the election
+// timer running: per Figure 2 a follower resets it only when it hears from
+// the current leader or grants a vote. Resetting on every higher-term
+// message lets a node that can never win (stale log, fast clock) keep
+// re-arming the timers of the nodes that could, forever (found by the
+// simulator: seed 74, EVIDENCE E12).
+func (n *Node) stepDown(term uint64, lead NodeID, resetTimer bool) {
 	if term > n.term {
 		n.term, n.vote = term, 0
 	}
+	wasFollower := n.state == Follower
 	n.state, n.lead = Follower, lead
-	n.resetTimers()
+	if resetTimer || !wasFollower {
+		n.resetTimers()
+	}
 	n.persist()
 }
 
@@ -314,7 +327,10 @@ func (n *Node) Step(m Message) {
 		if m.Type == MsgApp {
 			lead = m.From
 		}
-		n.becomeFollower(m.Term, lead)
+		// A vote request alone must not re-arm our election timer: if we
+		// grant it, handleVote resets the timer; if we reject it, the
+		// candidate can't win and we may need to campaign ourselves.
+		n.stepDown(m.Term, lead, m.Type != MsgVote)
 	case m.Term < n.term:
 		// Tell a stale leader or candidate about the newer term so it
 		// steps down; otherwise drop.
