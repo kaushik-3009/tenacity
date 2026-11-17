@@ -1,0 +1,7 @@
+=== RUN   TestSimIsDeterministic
+--- PASS: TestSimIsDeterministic (2.03s)
+=== RUN   TestRegressionSeed74NoElectionLivelock
+    sim_test.go:59: converged 11 steps after healing
+--- PASS: TestRegressionSeed74NoElectionLivelock (0.03s)
+PASS
+ok  	tenacity/internal/raftsim	2.602s

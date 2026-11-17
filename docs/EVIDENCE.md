@@ -636,6 +636,44 @@ heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
 
 ---
 
+## E12 — Raft liveness bug found by the simulator (seed 74) · measured
+
+* Date: 2026-11-17 · SHA: 8afb332 · Windows 11, 8 logical CPUs, go1.27.4
+* Command: `go test ./internal/raftsim -run 'TestRegressionSeed74|TestSimIsDeterministic' -v -count=1`
+* Raw: `docs/evidence/m4/seed74-regression.txt` (PASS, converged 11 steps after healing)
+* What happened: `DefaultConfig(74)` reported a Liveness violation (no leader after
+  healing). Cause: a stale-log node with a fast clock sent higher-term vote requests; the
+  up-to-date followers rejected the vote but still reset their election timers, so none
+  of them ever campaigned. Fix: adopt the term without resetting the timer unless the vote
+  is granted (Raft Figure 2). The regression test fails before the fix and passes after.
+* Limitations: one seed, one bug; liveness is checked only within a bounded heal window
+  (`HealSteps`).
+
+## E13 — Mutation testing of the Raft simulator (swarm mode) · measured
+
+* Date: 2026-11-17 · SHA: 8afb332 (mutations applied to a temporary copy, file restored,
+  verified with `git diff --stat`) · Windows 11, 8 logical CPUs, go1.27.4
+* Command: `PARALLEL=2 bash scripts/mutate-raft.sh 1000` (1,000 `SwarmConfig` seeds per mutation)
+* Raw: `docs/evidence/m4/mutation-swarm-1000.txt`
+
+| planted bug | seeds that fail (of 1,000) | first violation kind |
+|---|---|---|
+| leader commits old-term entries by counting (Figure 8) | 7 | LeaderCompleteness |
+| vote ignores "candidate log up to date" | 903 | LeaderCompleteness |
+| follower commits past last new entry | 39 | StateMachineSafety |
+| vote not persisted before reply | 4 | ElectionSafety (+ LogMatching) |
+| truncate log on every append | 893 | Panic / LeaderCompleteness / Liveness |
+
+* Result: **5 of 5 caught.** The real code (same SHA, same runner) reported 0 violations
+  on 2,000 swarm seeds earlier the same day
+  (console output only, not saved; the 10k-seed run planned for M4 will be saved as raw).
+* Context: the first round, using one fixed fault profile (`DefaultConfig`, 2,000 seeds),
+  caught 1 of 5. Swarm configs, leader-targeted crashes and recording panics as violations
+  were added in response.
+* Limitations: two bugs are rare-hit (Figure 8: 0.7% of seeds; unpersisted vote: 0.4%),
+  so runs of fewer than ~1,000 seeds may miss them. Five mutations are a sample of
+  known Raft bugs, not proof of correctness.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
