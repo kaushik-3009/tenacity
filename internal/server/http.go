@@ -1,0 +1,94 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"tenacity/api"
+)
+
+// Handler exposes the service over HTTP/JSON (ADR-0005).
+func (s *Service) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/workflows", rpc(s.StartWorkflow))
+	mux.HandleFunc("GET /v1/workflows", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		resp, err := s.List(r.Context(), api.Status(r.URL.Query().Get("status")), limit)
+		reply(w, resp, err)
+	})
+	mux.HandleFunc("GET /v1/workflows/{id}", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.Describe(r.Context(), r.PathValue("id"))
+		reply(w, resp, err)
+	})
+	mux.HandleFunc("GET /v1/workflows/{id}/history", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.History(r.Context(), r.PathValue("id"))
+		reply(w, resp, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/workflow/poll", rpc(s.PollWorkflowTask))
+	mux.HandleFunc("POST /v1/tasks/workflow/complete", rpc(noResp(s.CompleteWorkflowTask)))
+	mux.HandleFunc("POST /v1/tasks/workflow/fail", rpc(noResp(s.FailWorkflowTask)))
+	mux.HandleFunc("POST /v1/tasks/activity/poll", rpc(s.PollActivityTask))
+	mux.HandleFunc("POST /v1/tasks/activity/complete", rpc(noResp(s.CompleteActivityTask)))
+	mux.HandleFunc("POST /v1/tasks/activity/fail", rpc(noResp(s.FailActivityTask)))
+	return mux
+}
+
+type empty struct{}
+
+func noResp[Req any](fn func(context.Context, Req) error) func(context.Context, Req) (*empty, error) {
+	return func(ctx context.Context, r Req) (*empty, error) { return &empty{}, fn(ctx, r) }
+}
+
+func rpc[Req, Resp any](fn func(context.Context, Req) (Resp, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req Req
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil {
+			reply[any](w, nil, api.Errorf(api.CodeBadRequest, "decode request: %v", err))
+			return
+		}
+		resp, err := fn(r.Context(), req)
+		reply(w, resp, err)
+	}
+}
+
+func reply[T any](w http.ResponseWriter, resp T, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		var ae *api.Error
+		if !errors.As(err, &ae) {
+			ae = &api.Error{Code: api.CodeInternal, Message: err.Error()}
+		}
+		w.WriteHeader(statusFor(ae.Code))
+		_ = json.NewEncoder(w).Encode(ae)
+		return
+	}
+	// Typed nil pointer (e.g. empty poll) => 204 No Content.
+	b, mErr := json.Marshal(resp)
+	if mErr != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(&api.Error{Code: api.CodeInternal, Message: mErr.Error()})
+		return
+	}
+	if string(b) == "null" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	_, _ = w.Write(b)
+}
+
+func statusFor(code string) int {
+	switch code {
+	case api.CodeNotFound:
+		return http.StatusNotFound
+	case api.CodeAlreadyStarted, api.CodeStaleLease, api.CodeConflict:
+		return http.StatusConflict
+	case api.CodeBadRequest:
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}

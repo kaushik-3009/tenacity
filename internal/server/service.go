@@ -1,0 +1,707 @@
+// Package server implements the history and matching services (single node).
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	mrand "math/rand"
+	"sync"
+	"time"
+
+	"tenacity/api"
+	"tenacity/internal/clock"
+	"tenacity/internal/store"
+)
+
+// Config holds server tunables. Zero values take defaults (see withDefaults).
+type Config struct {
+	// PollTimeout is how long a long poll waits for a task. 0 in tests means
+	// "try once, don't wait"; the default is applied only via DefaultConfig.
+	PollTimeout time.Duration
+	// WorkflowTaskTimeout is the lease duration of a workflow task.
+	WorkflowTaskTimeout time.Duration
+	// DefaultStartToClose is used when an activity specifies no timeout.
+	DefaultStartToClose time.Duration
+	// DefaultRetry fills unset fields of an activity's retry policy.
+	DefaultRetry api.RetryPolicy
+	// WorkflowTaskRetry governs backoff after a failed workflow task
+	// (panic / non-determinism). Workflow tasks retry forever.
+	WorkflowTaskRetry api.RetryPolicy
+	// ReaperInterval is how often expired leases are scanned.
+	ReaperInterval time.Duration
+	// Seed seeds backoff jitter so tests are reproducible.
+	Seed int64
+	Logger *slog.Logger
+}
+
+// DefaultConfig returns production-ish defaults.
+func DefaultConfig() Config {
+	return Config{
+		PollTimeout:         20 * time.Second,
+		WorkflowTaskTimeout: 10 * time.Second,
+		DefaultStartToClose: 30 * time.Second,
+		DefaultRetry: api.RetryPolicy{
+			InitialInterval: time.Second, BackoffCoefficient: 2,
+			MaximumInterval: 100 * time.Second, MaximumAttempts: 10,
+		},
+		WorkflowTaskRetry: api.RetryPolicy{
+			InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: time.Minute,
+		},
+		ReaperInterval: 100 * time.Millisecond,
+		Seed:           time.Now().UnixNano(),
+	}
+}
+
+func (c Config) withDefaults() Config {
+	d := DefaultConfig()
+	if c.WorkflowTaskTimeout == 0 {
+		c.WorkflowTaskTimeout = d.WorkflowTaskTimeout
+	}
+	if c.DefaultStartToClose == 0 {
+		c.DefaultStartToClose = d.DefaultStartToClose
+	}
+	c.DefaultRetry = MergeRetry(c.DefaultRetry, d.DefaultRetry)
+	c.WorkflowTaskRetry = MergeRetry(c.WorkflowTaskRetry, d.WorkflowTaskRetry)
+	if c.ReaperInterval == 0 {
+		c.ReaperInterval = d.ReaperInterval
+	}
+	if c.Logger == nil {
+		c.Logger = slog.Default()
+	}
+	return c
+}
+
+// MergeRetry fills zero fields of p from def.
+func MergeRetry(p, def api.RetryPolicy) api.RetryPolicy {
+	if p.InitialInterval <= 0 {
+		p.InitialInterval = def.InitialInterval
+	}
+	if p.BackoffCoefficient < 1 {
+		p.BackoffCoefficient = def.BackoffCoefficient
+	}
+	if p.MaximumInterval <= 0 {
+		p.MaximumInterval = def.MaximumInterval
+	}
+	if p.MaximumAttempts == 0 {
+		p.MaximumAttempts = def.MaximumAttempts
+	}
+	return p
+}
+
+// Backoff returns the delay before attempt+1 after `attempt` failed:
+// min(initial * coef^(attempt-1), max), scaled by jitter in [0.8, 1.2).
+func Backoff(p api.RetryPolicy, attempt int, jitter float64) time.Duration {
+	if attempt < 1 {
+		attempt = 1
+	}
+	d := float64(p.InitialInterval) * math.Pow(p.BackoffCoefficient, float64(attempt-1))
+	if d > float64(p.MaximumInterval) || math.IsInf(d, 0) {
+		d = float64(p.MaximumInterval)
+	}
+	return time.Duration(d * (0.8 + 0.4*jitter))
+}
+
+// Service is the single-node history + matching service.
+type Service struct {
+	st  store.Store
+	clk clock.Clock
+	cfg Config
+	log *slog.Logger
+
+	rngMu sync.Mutex
+	rng   *mrand.Rand
+
+	notify notifier
+}
+
+// New builds a Service.
+func New(st store.Store, clk clock.Clock, cfg Config) *Service {
+	cfg = cfg.withDefaults()
+	return &Service{
+		st: st, clk: clk, cfg: cfg, log: cfg.Logger,
+		rng:    mrand.New(mrand.NewSource(cfg.Seed)),
+		notify: notifier{chans: map[string]chan struct{}{}},
+	}
+}
+
+func (s *Service) jitter() float64 {
+	s.rngMu.Lock()
+	defer s.rngMu.Unlock()
+	return s.rng.Float64()
+}
+
+// activitySchedule is stored as the activity task payload.
+type activitySchedule struct {
+	Seq                 int64           `json:"seq"`
+	ActivityName        string          `json:"activity_name"`
+	Input               json.RawMessage `json:"input,omitempty"`
+	IdempotencyKey      string          `json:"idempotency_key"`
+	RetryPolicy         api.RetryPolicy `json:"retry_policy"`
+	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout"`
+}
+
+func newRunID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// ---- client-facing API ----
+
+// StartWorkflow creates a run, its WorkflowStarted event and first workflow
+// task in one transaction.
+func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowRequest) (api.StartWorkflowResponse, error) {
+	if req.WorkflowID == "" || req.WorkflowType == "" || req.TaskQueue == "" {
+		return api.StartWorkflowResponse{}, api.Errorf(api.CodeBadRequest, "workflow_id, workflow_type and task_queue are required")
+	}
+	if req.Tenant == "" {
+		req.Tenant = "default"
+	}
+	now := s.clk.Now()
+	run := store.Run{
+		RunID: newRunID(), WorkflowID: req.WorkflowID, Tenant: req.Tenant,
+		WorkflowType: req.WorkflowType, TaskQueue: req.TaskQueue,
+		Status: api.StatusRunning, NextEventID: 1, CreatedAt: now,
+	}
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		if err := tx.InsertRun(run); err != nil {
+			return err
+		}
+		if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
+			Type: api.EventWorkflowStarted, WorkflowType: req.WorkflowType,
+			TaskQueue: req.TaskQueue, Input: req.Input,
+		}}); err != nil {
+			return err
+		}
+		return tx.EnsureWorkflowTask(run, now)
+	})
+	if err != nil {
+		return api.StartWorkflowResponse{}, mapErr(err)
+	}
+	s.notify.signal(store.KindWorkflow, req.TaskQueue)
+	return api.StartWorkflowResponse{RunID: run.RunID}, nil
+}
+
+// Describe returns the latest run for a workflow ID.
+func (s *Service) Describe(ctx context.Context, workflowID string) (api.RunInfo, error) {
+	r, err := s.st.GetRunByWorkflowID(ctx, workflowID)
+	if err != nil {
+		return api.RunInfo{}, mapErr(err)
+	}
+	return r.Info(), nil
+}
+
+// History returns the full history of the latest run for a workflow ID.
+func (s *Service) History(ctx context.Context, workflowID string) (api.HistoryResponse, error) {
+	r, err := s.st.GetRunByWorkflowID(ctx, workflowID)
+	if err != nil {
+		return api.HistoryResponse{}, mapErr(err)
+	}
+	evs, err := s.st.ReadHistory(ctx, r.RunID)
+	if err != nil {
+		return api.HistoryResponse{}, mapErr(err)
+	}
+	return api.HistoryResponse{RunID: r.RunID, Events: evs}, nil
+}
+
+// List lists runs, newest first.
+func (s *Service) List(ctx context.Context, status api.Status, limit int) (api.ListRunsResponse, error) {
+	runs, err := s.st.ListRuns(ctx, store.ListFilter{Status: status, Limit: limit})
+	if err != nil {
+		return api.ListRunsResponse{}, mapErr(err)
+	}
+	out := api.ListRunsResponse{Runs: make([]api.RunInfo, 0, len(runs))}
+	for _, r := range runs {
+		out.Runs = append(out.Runs, r.Info())
+	}
+	return out, nil
+}
+
+// ---- worker-facing API ----
+
+// PollWorkflowTask leases a workflow task, waiting up to PollTimeout.
+// Returns (nil, nil) when no task arrived.
+func (s *Service) PollWorkflowTask(ctx context.Context, req api.PollRequest) (*api.WorkflowTask, error) {
+	var out *api.WorkflowTask
+	err := s.poll(ctx, store.KindWorkflow, req.TaskQueue, func(now time.Time) error {
+		return s.st.Tx(ctx, func(tx store.Tx) error {
+			t, err := tx.LeaseNextTask(store.KindWorkflow, req.TaskQueue, req.WorkerID, now, now.Add(s.cfg.WorkflowTaskTimeout))
+			if err != nil || t == nil {
+				return err
+			}
+			run, err := tx.GetRun(t.RunID)
+			if err != nil {
+				return err
+			}
+			h, err := tx.ReadHistory(t.RunID)
+			if err != nil {
+				return err
+			}
+			out = &api.WorkflowTask{
+				TaskID: t.ID, LeaseToken: t.LeaseToken, RunID: t.RunID, WorkflowID: t.WorkflowID,
+				WorkflowType: run.WorkflowType, TaskQueue: run.TaskQueue, Attempt: t.Attempt, History: h,
+			}
+			return nil
+		})
+	}, func() bool { return out != nil })
+	return out, mapErr(err)
+}
+
+// PollActivityTask leases an activity task, waiting up to PollTimeout.
+func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*api.ActivityTask, error) {
+	var out *api.ActivityTask
+	err := s.poll(ctx, store.KindActivity, req.TaskQueue, func(now time.Time) error {
+		return s.st.Tx(ctx, func(tx store.Tx) error {
+			// The lease must not outlive start-to-close, but we only know the
+			// timeout after reading the payload; lease with the default first
+			// and fix it up in the same transaction.
+			t, err := tx.LeaseNextTask(store.KindActivity, req.TaskQueue, req.WorkerID, now, now.Add(s.cfg.DefaultStartToClose))
+			if err != nil || t == nil {
+				return err
+			}
+			var sch activitySchedule
+			if err := json.Unmarshal(t.Payload, &sch); err != nil {
+				return fmt.Errorf("corrupt activity payload for task %d: %w", t.ID, err)
+			}
+			t.LeaseExpiresAt = now.Add(sch.StartToCloseTimeout)
+			if err := tx.UpdateTask(*t); err != nil {
+				return err
+			}
+			out = &api.ActivityTask{
+				TaskID: t.ID, LeaseToken: t.LeaseToken, RunID: t.RunID, WorkflowID: t.WorkflowID,
+				Seq: sch.Seq, ActivityName: sch.ActivityName, Input: sch.Input, Attempt: t.Attempt,
+				IdempotencyKey: sch.IdempotencyKey, StartToCloseTimeout: sch.StartToCloseTimeout,
+			}
+			return nil
+		})
+	}, func() bool { return out != nil })
+	return out, mapErr(err)
+}
+
+// poll retries try() until it yields a task, the poll timeout elapses or ctx
+// is done. It subscribes to the queue's notifier *before* each attempt so a
+// task inserted between the attempt and the wait is never missed.
+func (s *Service) poll(ctx context.Context, kind store.TaskKind, queue string, try func(time.Time) error, got func() bool) error {
+	deadline := s.clk.Now().Add(s.cfg.PollTimeout)
+	for {
+		wake := s.notify.wait(kind, queue)
+		if err := try(s.clk.Now()); err != nil || got() {
+			return err
+		}
+		now := s.clk.Now()
+		if !now.Before(deadline) {
+			return nil
+		}
+		wait := deadline.Sub(now)
+		if next, ok, err := s.st.NextVisibleAt(ctx, kind, queue); err == nil && ok {
+			if d := next.Sub(now); d < wait {
+				wait = max(d, time.Millisecond)
+			}
+		}
+		select {
+		case <-wake:
+		case <-s.clk.After(wait):
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+// leasedTask loads a task and checks the fencing token (invariant I5).
+func leasedTask(tx store.Tx, kind store.TaskKind, id, token int64) (store.Task, error) {
+	t, err := tx.GetTask(id)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Task{}, api.Errorf(api.CodeStaleLease, "task %d no longer exists", id)
+	}
+	if err != nil {
+		return store.Task{}, err
+	}
+	if t.Kind != kind {
+		return store.Task{}, api.Errorf(api.CodeBadRequest, "task %d is a %s task", id, t.Kind)
+	}
+	if !t.Leased() || t.LeaseToken != token {
+		return store.Task{}, api.Errorf(api.CodeStaleLease, "task %d: lease token %d is not current (current=%d, leased=%v)", id, token, t.LeaseToken, t.Leased())
+	}
+	return t, nil
+}
+
+// CompleteWorkflowTask records the commands produced by a workflow task.
+func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
+	now := s.clk.Now()
+	var activityQueues []string
+	var wfQueue string
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		task, err := leasedTask(tx, store.KindWorkflow, req.TaskID, req.LeaseToken)
+		if err != nil {
+			return err
+		}
+		run, err := tx.GetRun(task.RunID)
+		if err != nil {
+			return err
+		}
+		wfQueue = run.TaskQueue
+		if run.Status != api.StatusRunning {
+			return tx.DeleteTask(task.ID)
+		}
+		if req.SeenEventID < 1 || req.SeenEventID >= run.NextEventID {
+			return api.Errorf(api.CodeBadRequest, "seen_event_id %d out of range [1,%d)", req.SeenEventID, run.NextEventID)
+		}
+
+		events := []api.Event{{Type: api.EventWorkflowTaskCompleted, SeenEventID: req.SeenEventID, WorkerID: req.WorkerID}}
+		var schedules []activitySchedule
+		var terminal *api.Command
+		for i, cmd := range req.Commands {
+			if terminal != nil {
+				return api.Errorf(api.CodeBadRequest, "command %d follows a terminal command", i)
+			}
+			switch cmd.Type {
+			case api.CommandScheduleActivity:
+				if cmd.ActivityName == "" || cmd.Seq < 1 {
+					return api.Errorf(api.CodeBadRequest, "command %d: activity name and seq required", i)
+				}
+				timeout := cmd.StartToCloseTimeout
+				if timeout <= 0 {
+					timeout = s.cfg.DefaultStartToClose
+				}
+				var rp api.RetryPolicy
+				if cmd.RetryPolicy != nil {
+					rp = *cmd.RetryPolicy
+				}
+				rp = MergeRetry(rp, s.cfg.DefaultRetry)
+				sch := activitySchedule{
+					Seq: cmd.Seq, ActivityName: cmd.ActivityName, Input: cmd.Input,
+					IdempotencyKey:      api.IdempotencyKey(run.WorkflowID, run.RunID, cmd.Seq),
+					RetryPolicy:         rp,
+					StartToCloseTimeout: timeout,
+				}
+				schedules = append(schedules, sch)
+				events = append(events, api.Event{
+					Type: api.EventActivityScheduled, Seq: sch.Seq, ActivityName: sch.ActivityName,
+					Input: sch.Input, IdempotencyKey: sch.IdempotencyKey, RetryPolicy: &rp,
+					StartToCloseTimeout: timeout,
+				})
+			case api.CommandCompleteWorkflow:
+				terminal = &req.Commands[i]
+				events = append(events, api.Event{Type: api.EventWorkflowCompleted, Result: cmd.Result})
+			case api.CommandFailWorkflow:
+				terminal = &req.Commands[i]
+				events = append(events, api.Event{Type: api.EventWorkflowFailed, Failure: cmd.Failure})
+			default:
+				return api.Errorf(api.CodeBadRequest, "command %d: unknown type %q", i, cmd.Type)
+			}
+		}
+
+		// Must be checked before appending (our own events are never results).
+		newResults, err := tx.HasEventsAfter(run.RunID, req.SeenEventID, api.ResultEventTypes)
+		if err != nil {
+			return err
+		}
+		appended, err := tx.AppendEvents(run.RunID, now, events)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetLastTaskFailure(run.RunID, nil, now); err != nil {
+			return err
+		}
+
+		if terminal != nil {
+			status := api.StatusCompleted
+			if terminal.Type == api.CommandFailWorkflow {
+				status = api.StatusFailed
+			}
+			if err := tx.CloseRun(run.RunID, status, terminal.Result, terminal.Failure, now); err != nil {
+				return err
+			}
+			// Outstanding activities of a closed run are abandoned (I2).
+			return tx.DeleteRunTasks(run.RunID)
+		}
+
+		scheduledIdx := 0
+		for _, ev := range appended {
+			if ev.Type != api.EventActivityScheduled {
+				continue
+			}
+			sch := schedules[scheduledIdx]
+			scheduledIdx++
+			payload, err := json.Marshal(sch)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.InsertTask(store.Task{
+				Kind: store.KindActivity, TaskQueue: run.TaskQueue, Tenant: run.Tenant,
+				RunID: run.RunID, WorkflowID: run.WorkflowID, ScheduledEventID: ev.ID,
+				Attempt: 1, VisibleAt: now, Payload: payload, CreatedAt: now,
+			}); err != nil {
+				return err
+			}
+			activityQueues = append(activityQueues, run.TaskQueue)
+		}
+
+		if newResults {
+			// Results arrived while this task was in flight; the workflow must
+			// see them, so release the task for immediate re-dispatch.
+			task.LeaseOwner, task.LeaseExpiresAt, task.Attempt, task.VisibleAt = "", time.Time{}, 1, now
+			return tx.UpdateTask(task)
+		}
+		return tx.DeleteTask(task.ID)
+	})
+	if err != nil {
+		return mapErr(err)
+	}
+	for _, q := range activityQueues {
+		s.notify.signal(store.KindActivity, q)
+	}
+	if wfQueue != "" {
+		s.notify.signal(store.KindWorkflow, wfQueue)
+	}
+	return nil
+}
+
+// FailWorkflowTask records a workflow task failure (panic, non-determinism).
+// The run is NOT failed; the task is retried with backoff so a fixed deploy
+// can un-stick it (ADR-0004).
+func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTaskRequest) error {
+	now := s.clk.Now()
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		task, err := leasedTask(tx, store.KindWorkflow, req.TaskID, req.LeaseToken)
+		if err != nil {
+			return err
+		}
+		f := req.Failure
+		if err := tx.SetLastTaskFailure(task.RunID, &f, now); err != nil {
+			return err
+		}
+		delay := Backoff(s.cfg.WorkflowTaskRetry, task.Attempt, s.jitter())
+		task.Attempt++
+		task.LeaseOwner, task.LeaseExpiresAt, task.VisibleAt = "", time.Time{}, now.Add(delay)
+		return tx.UpdateTask(task)
+	})
+	return mapErr(err)
+}
+
+// CompleteActivityTask records an activity result.
+func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActivityTaskRequest) error {
+	now := s.clk.Now()
+	var wfQueue string
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		task, err := leasedTask(tx, store.KindActivity, req.TaskID, req.LeaseToken)
+		if err != nil {
+			return err
+		}
+		run, err := tx.GetRun(task.RunID)
+		if err != nil {
+			return err
+		}
+		if run.Status != api.StatusRunning {
+			return tx.DeleteTask(task.ID)
+		}
+		var sch activitySchedule
+		if err := json.Unmarshal(task.Payload, &sch); err != nil {
+			return err
+		}
+		if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
+			Type: api.EventActivityCompleted, Seq: sch.Seq, ActivityName: sch.ActivityName,
+			Attempt: task.Attempt, Result: req.Result,
+		}}); err != nil {
+			return err
+		}
+		if err := tx.DeleteTask(task.ID); err != nil {
+			return err
+		}
+		wfQueue = run.TaskQueue
+		return tx.EnsureWorkflowTask(run, now)
+	})
+	if err != nil {
+		return mapErr(err)
+	}
+	if wfQueue != "" {
+		s.notify.signal(store.KindWorkflow, wfQueue)
+	}
+	return nil
+}
+
+// FailActivityTask records a failed activity attempt and retries or gives up.
+func (s *Service) FailActivityTask(ctx context.Context, req api.FailActivityTaskRequest) error {
+	now := s.clk.Now()
+	var notifyWF, notifyAct string
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		task, err := leasedTask(tx, store.KindActivity, req.TaskID, req.LeaseToken)
+		if err != nil {
+			return err
+		}
+		notifyWF, notifyAct, err = s.applyActivityFailure(tx, task, req.Failure, now)
+		return err
+	})
+	if err != nil {
+		return mapErr(err)
+	}
+	s.signalAfterFailure(notifyWF, notifyAct)
+	return nil
+}
+
+func (s *Service) signalAfterFailure(wf, act string) {
+	if wf != "" {
+		s.notify.signal(store.KindWorkflow, wf)
+	}
+	if act != "" {
+		s.notify.signal(store.KindActivity, act)
+	}
+}
+
+// applyActivityFailure is shared by explicit failures and lease expiry.
+// Returns the queues to notify.
+func (s *Service) applyActivityFailure(tx store.Tx, task store.Task, f api.Failure, now time.Time) (wfQueue, actQueue string, err error) {
+	run, err := tx.GetRun(task.RunID)
+	if err != nil {
+		return "", "", err
+	}
+	if run.Status != api.StatusRunning {
+		return "", "", tx.DeleteTask(task.ID)
+	}
+	var sch activitySchedule
+	if err := json.Unmarshal(task.Payload, &sch); err != nil {
+		return "", "", err
+	}
+	p := sch.RetryPolicy
+	canRetry := !f.NonRetryable && (p.MaximumAttempts < 0 || task.Attempt < p.MaximumAttempts)
+	if canRetry {
+		// Record the paid-for attempt durably (budgets and the debugger
+		// need every attempt, not only the last one).
+		if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
+			Type: api.EventActivityAttemptFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
+			Attempt: task.Attempt, Failure: &f,
+		}}); err != nil {
+			return "", "", err
+		}
+		delay := Backoff(p, task.Attempt, s.jitter())
+		task.Attempt++
+		task.LeaseOwner, task.LeaseExpiresAt, task.VisibleAt = "", time.Time{}, now.Add(delay)
+		return "", run.TaskQueue, tx.UpdateTask(task)
+	}
+	if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
+		Type: api.EventActivityFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
+		Attempt: task.Attempt, Failure: &f,
+	}}); err != nil {
+		return "", "", err
+	}
+	if err := tx.DeleteTask(task.ID); err != nil {
+		return "", "", err
+	}
+	return run.TaskQueue, "", tx.EnsureWorkflowTask(run, now)
+}
+
+// ReapExpiredLeases handles tasks whose lease expired (worker died or is too
+// slow). Workflow tasks are released; activity tasks count as a timed-out
+// attempt and go through the normal retry path. Returns how many it handled.
+func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
+	now := s.clk.Now()
+	type note struct{ wf, act string }
+	var notes []note
+	var n int
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		expired, err := tx.ExpiredLeases(now, 256)
+		if err != nil {
+			return err
+		}
+		n = len(expired)
+		for _, t := range expired {
+			switch t.Kind {
+			case store.KindWorkflow:
+				t.LeaseOwner, t.LeaseExpiresAt, t.VisibleAt = "", time.Time{}, now
+				if err := tx.UpdateTask(t); err != nil {
+					return err
+				}
+				notes = append(notes, note{wf: t.TaskQueue})
+			case store.KindActivity:
+				wf, act, err := s.applyActivityFailure(tx, t, api.Failure{
+					Type: api.FailureTimeout, Message: fmt.Sprintf("lease held by %q expired", t.LeaseOwner),
+				}, now)
+				if err != nil {
+					return err
+				}
+				notes = append(notes, note{wf, act})
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, nt := range notes {
+		s.signalAfterFailure(nt.wf, nt.act)
+	}
+	return n, nil
+}
+
+// RunReaper calls ReapExpiredLeases every ReaperInterval until ctx is done.
+func (s *Service) RunReaper(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.clk.After(s.cfg.ReaperInterval):
+		}
+		if n, err := s.ReapExpiredLeases(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("reaper", "err", err)
+		} else if n > 0 {
+			s.log.Debug("reaped expired leases", "count", n)
+		}
+	}
+}
+
+func mapErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ae *api.Error
+	switch {
+	case errors.As(err, &ae):
+		return ae
+	case errors.Is(err, store.ErrNotFound):
+		return api.Errorf(api.CodeNotFound, "%v", err)
+	case errors.Is(err, store.ErrAlreadyStarted):
+		return api.Errorf(api.CodeAlreadyStarted, "%v", err)
+	case errors.Is(err, store.ErrConflict):
+		return api.Errorf(api.CodeConflict, "%v", err)
+	}
+	return err
+}
+
+// ---- notifier: wakes long polls when tasks are added ----
+
+type notifier struct {
+	mu    sync.Mutex
+	chans map[string]chan struct{}
+}
+
+func key(kind store.TaskKind, queue string) string { return string(kind) + "/" + queue }
+
+func (n *notifier) wait(kind store.TaskKind, queue string) <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	k := key(kind, queue)
+	ch, ok := n.chans[k]
+	if !ok {
+		ch = make(chan struct{})
+		n.chans[k] = ch
+	}
+	return ch
+}
+
+func (n *notifier) signal(kind store.TaskKind, queue string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	k := key(kind, queue)
+	if ch, ok := n.chans[k]; ok {
+		close(ch)
+		delete(n.chans, k)
+	}
+}

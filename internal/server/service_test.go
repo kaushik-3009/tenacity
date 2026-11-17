@@ -1,0 +1,357 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"tenacity/api"
+	"tenacity/internal/clock"
+	"tenacity/internal/store"
+)
+
+type fixture struct {
+	t   *testing.T
+	svc *Service
+	st  *store.SQLite
+	clk *clock.Fake
+	ctx context.Context
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	st, err := store.OpenSQLite(filepath.Join(t.TempDir(), "s.db"), store.SQLiteOptions{Synchronous: "OFF"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
+	svc := New(st, clk, Config{
+		Seed: 1,
+		DefaultRetry: api.RetryPolicy{
+			InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 10 * time.Second, MaximumAttempts: 3,
+		},
+	})
+	return &fixture{t: t, svc: svc, st: st, clk: clk, ctx: context.Background()}
+}
+
+func (f *fixture) start(id string) string {
+	f.t.Helper()
+	resp, err := f.svc.StartWorkflow(f.ctx, api.StartWorkflowRequest{WorkflowID: id, WorkflowType: "T", TaskQueue: "q", Input: json.RawMessage(`1`)})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return resp.RunID
+}
+
+func (f *fixture) pollWF() *api.WorkflowTask {
+	f.t.Helper()
+	wt, err := f.svc.PollWorkflowTask(f.ctx, api.PollRequest{TaskQueue: "q", WorkerID: "w"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return wt
+}
+
+func (f *fixture) pollAct() *api.ActivityTask {
+	f.t.Helper()
+	at, err := f.svc.PollActivityTask(f.ctx, api.PollRequest{TaskQueue: "q", WorkerID: "w"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return at
+}
+
+func (f *fixture) scheduleOne(wt *api.WorkflowTask, seq int64) {
+	f.t.Helper()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: wt.History[len(wt.History)-1].ID,
+		Commands: []api.Command{{Type: api.CommandScheduleActivity, Seq: seq, ActivityName: "A", Input: json.RawMessage(`"x"`)}},
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) history(id string) []api.Event {
+	f.t.Helper()
+	h, err := f.svc.History(f.ctx, id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return h.Events
+}
+
+func types(evs []api.Event) []api.EventType {
+	out := make([]api.EventType, len(evs))
+	for i, e := range evs {
+		out[i] = e.Type
+	}
+	return out
+}
+
+func eq(a, b []api.EventType) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestHappyPathAndIdempotencyKey(t *testing.T) {
+	f := newFixture(t)
+	runID := f.start("wf1")
+	f.scheduleOne(f.pollWF(), 1)
+	at := f.pollAct()
+	if at == nil || at.Attempt != 1 {
+		t.Fatalf("activity task = %+v", at)
+	}
+	if want := api.IdempotencyKey("wf1", runID, 1); at.IdempotencyKey != want {
+		t.Fatalf("key = %q want %q", at.IdempotencyKey, want)
+	}
+	if err := f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken, Result: json.RawMessage(`"ok"`)}); err != nil {
+		t.Fatal(err)
+	}
+	wt := f.pollWF()
+	if wt == nil {
+		t.Fatal("expected workflow task after activity completion")
+	}
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: wt.History[len(wt.History)-1].ID,
+		Commands: []api.Command{{Type: api.CommandCompleteWorkflow, Result: json.RawMessage(`"done"`)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []api.EventType{api.EventWorkflowStarted, api.EventWorkflowTaskCompleted, api.EventActivityScheduled,
+		api.EventActivityCompleted, api.EventWorkflowTaskCompleted, api.EventWorkflowCompleted}
+	if got := types(f.history("wf1")); !eq(got, want) {
+		t.Fatalf("history = %v", got)
+	}
+	info, _ := f.svc.Describe(f.ctx, "wf1")
+	if info.Status != api.StatusCompleted || string(info.Result) != `"done"` {
+		t.Fatalf("describe = %+v", info)
+	}
+}
+
+func TestStaleLeaseRejected(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleOne(f.pollWF(), 1)
+	at := f.pollAct()
+	// Worker 1 stalls past start-to-close (default 30s); lease is reaped.
+	f.clk.Advance(31 * time.Second)
+	if n, err := f.svc.ReapExpiredLeases(f.ctx); err != nil || n != 1 {
+		t.Fatalf("reap = %d, %v", n, err)
+	}
+	// Late completion from worker 1 must be fenced off (I5).
+	err := f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken, Result: json.RawMessage(`1`)})
+	if !api.IsCode(err, api.CodeStaleLease) {
+		t.Fatalf("want stale_lease, got %v", err)
+	}
+	// After backoff, worker 2 gets attempt 2 with a new token.
+	f.clk.Advance(2 * time.Second)
+	at2 := f.pollAct()
+	if at2 == nil || at2.Attempt != 2 || at2.LeaseToken <= at.LeaseToken || at2.IdempotencyKey != at.IdempotencyKey {
+		t.Fatalf("retry task = %+v (first %+v)", at2, at)
+	}
+	// Old token still rejected even though the task is leased again.
+	err = f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken})
+	if !api.IsCode(err, api.CodeStaleLease) {
+		t.Fatalf("want stale_lease for old token, got %v", err)
+	}
+	if err := f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: at2.TaskID, LeaseToken: at2.LeaseToken, Result: json.RawMessage(`2`)}); err != nil {
+		t.Fatal(err)
+	}
+	completed := 0
+	for _, e := range f.history("wf1") {
+		if e.Type == api.EventActivityCompleted {
+			completed++
+		}
+	}
+	if completed != 1 {
+		t.Fatalf("ActivityCompleted count = %d (I3)", completed)
+	}
+}
+
+func TestRetryBackoffAndExhaustion(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleOne(f.pollWF(), 1)
+	for attempt := 1; attempt <= 3; attempt++ {
+		at := f.pollAct()
+		if at == nil || at.Attempt != attempt {
+			t.Fatalf("attempt %d: task = %+v", attempt, at)
+		}
+		if err := f.svc.FailActivityTask(f.ctx, api.FailActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken, Failure: api.Failure{Message: "boom"}}); err != nil {
+			t.Fatal(err)
+		}
+		if attempt < 3 {
+			// Not visible before the backoff elapses.
+			if f.pollAct() != nil {
+				t.Fatalf("attempt %d: task visible before backoff", attempt)
+			}
+			f.clk.Advance(Backoff(f.svc.cfg.DefaultRetry, attempt, 1))
+		}
+	}
+	want := []api.EventType{api.EventWorkflowStarted, api.EventWorkflowTaskCompleted, api.EventActivityScheduled,
+		api.EventActivityAttemptFailed, api.EventActivityAttemptFailed, api.EventActivityFailed}
+	if got := types(f.history("wf1")); !eq(got, want) {
+		t.Fatalf("history = %v", got)
+	}
+	if f.pollWF() == nil {
+		t.Fatal("final failure must schedule a workflow task")
+	}
+}
+
+func TestNonRetryableFailsImmediately(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleOne(f.pollWF(), 1)
+	at := f.pollAct()
+	if err := f.svc.FailActivityTask(f.ctx, api.FailActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken, Failure: api.Failure{Message: "bad input", NonRetryable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	h := f.history("wf1")
+	if h[len(h)-1].Type != api.EventActivityFailed {
+		t.Fatalf("history = %v", types(h))
+	}
+}
+
+func TestBackoffMath(t *testing.T) {
+	p := api.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 5 * time.Second}
+	cases := []struct {
+		attempt int
+		jitter  float64
+		want    time.Duration
+	}{
+		{1, 0.5, time.Second},
+		{2, 0.5, 2 * time.Second},
+		{3, 0.5, 4 * time.Second},
+		{4, 0.5, 5 * time.Second}, // capped
+		{1000, 0.5, 5 * time.Second},
+		{1, 0, 800 * time.Millisecond},
+		{1, 1, 1200 * time.Millisecond},
+	}
+	for _, c := range cases {
+		if got := Backoff(p, c.attempt, c.jitter); got != c.want {
+			t.Errorf("Backoff(attempt=%d, jitter=%v) = %v want %v", c.attempt, c.jitter, got, c.want)
+		}
+	}
+}
+
+// A result that arrives while a workflow task is in flight must cause the
+// task to be re-dispatched, otherwise the workflow would never see it.
+func TestResultDuringInflightWorkflowTaskRedispatches(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+		Commands: []api.Command{
+			{Type: api.CommandScheduleActivity, Seq: 1, ActivityName: "A"},
+			{Type: api.CommandScheduleActivity, Seq: 2, ActivityName: "B"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a1, a2 := f.pollAct(), f.pollAct()
+	_ = f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: a1.TaskID, LeaseToken: a1.LeaseToken})
+	wt2 := f.pollWF() // sees A's result
+	seen := wt2.History[len(wt2.History)-1].ID
+	// B completes while wt2 is in flight.
+	_ = f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: a2.TaskID, LeaseToken: a2.LeaseToken})
+	if err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{TaskID: wt2.TaskID, LeaseToken: wt2.LeaseToken, SeenEventID: seen}); err != nil {
+		t.Fatal(err)
+	}
+	wt3 := f.pollWF()
+	if wt3 == nil {
+		t.Fatal("workflow task was not re-dispatched for the result that arrived in flight")
+	}
+	if wt3.History[len(wt3.History)-1].Type != api.EventWorkflowTaskCompleted {
+		t.Fatalf("unexpected tail %v", types(wt3.History))
+	}
+}
+
+func TestWorkflowTaskLeaseExpiryRedispatches(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF()
+	if f.pollWF() != nil {
+		t.Fatal("workflow task leased twice")
+	}
+	f.clk.Advance(11 * time.Second)
+	if _, err := f.svc.ReapExpiredLeases(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wt2 := f.pollWF()
+	if wt2 == nil || wt2.TaskID != wt.TaskID || wt2.LeaseToken == wt.LeaseToken {
+		t.Fatalf("re-lease = %+v", wt2)
+	}
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1})
+	if !api.IsCode(err, api.CodeStaleLease) {
+		t.Fatalf("stale workflow completion accepted: %v", err)
+	}
+}
+
+func TestTerminalClosesRunAndDropsTasks(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+		Commands: []api.Command{
+			{Type: api.CommandScheduleActivity, Seq: 1, ActivityName: "A"},
+			{Type: api.CommandCompleteWorkflow, Result: json.RawMessage(`0`)},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.pollAct() != nil {
+		t.Fatal("activity task survived workflow completion")
+	}
+	h := f.history("wf1")
+	if !api.IsTerminal(h[len(h)-1].Type) {
+		t.Fatalf("terminal event not last: %v (I2)", types(h))
+	}
+	// Starting again with the same workflow ID now succeeds (new run).
+	if _, err := f.svc.StartWorkflow(f.ctx, api.StartWorkflowRequest{WorkflowID: "wf1", WorkflowType: "T", TaskQueue: "q"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCommandsAfterTerminalRejected(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+		Commands: []api.Command{
+			{Type: api.CommandCompleteWorkflow},
+			{Type: api.CommandScheduleActivity, Seq: 1, ActivityName: "A"},
+		},
+	})
+	if !api.IsCode(err, api.CodeBadRequest) {
+		t.Fatalf("want bad_request, got %v", err)
+	}
+	if len(f.history("wf1")) != 1 {
+		t.Fatal("rejected completion must not append anything")
+	}
+}
+
+func TestDuplicateStartRejected(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	_, err := f.svc.StartWorkflow(f.ctx, api.StartWorkflowRequest{WorkflowID: "wf1", WorkflowType: "T", TaskQueue: "q"})
+	if !api.IsCode(err, api.CodeAlreadyStarted) {
+		t.Fatalf("want already_started, got %v", err)
+	}
+}
