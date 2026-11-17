@@ -1,0 +1,243 @@
+package workflow
+
+import (
+	"encoding/json"
+	"errors"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"tenacity/api"
+)
+
+// hb builds histories with contiguous IDs.
+type hb struct{ evs []api.Event }
+
+func (h *hb) add(ev api.Event) *hb {
+	ev.ID = int64(len(h.evs) + 1)
+	ev.Time = time.Unix(1_700_000_000+ev.ID, 0).UTC()
+	h.evs = append(h.evs, ev)
+	return h
+}
+func (h *hb) started(input string) *hb {
+	return h.add(api.Event{Type: api.EventWorkflowStarted, Input: json.RawMessage(input)})
+}
+func (h *hb) wtc(seen int64) *hb {
+	return h.add(api.Event{Type: api.EventWorkflowTaskCompleted, SeenEventID: seen})
+}
+func (h *hb) sched(seq int64, name, input string) *hb {
+	return h.add(api.Event{Type: api.EventActivityScheduled, Seq: seq, ActivityName: name, Input: json.RawMessage(input)})
+}
+func (h *hb) done(seq int64, result string) *hb {
+	return h.add(api.Event{Type: api.EventActivityCompleted, Seq: seq, Result: json.RawMessage(result)})
+}
+func (h *hb) failed(seq int64, msg string) *hb {
+	return h.add(api.Event{Type: api.EventActivityFailed, Seq: seq, Attempt: 3, Failure: &api.Failure{Message: msg}})
+}
+func (h *hb) last() int64 { return int64(len(h.evs)) }
+
+var info = Info{WorkflowID: "wf", RunID: "run"}
+
+// seqWF: a := Greet(name); return Shout(a)
+func seqWF(ctx Context, raw json.RawMessage) (any, error) {
+	var name string
+	_ = json.Unmarshal(raw, &name)
+	var g, s string
+	if err := ExecuteActivity(ctx, "Greet", name).Get(ctx, &g); err != nil {
+		return nil, err
+	}
+	if err := ExecuteActivity(ctx, "Shout", g).Get(ctx, &s); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func mustReplay(t *testing.T, fn Func, h *hb) *Result {
+	t.Helper()
+	res, err := Replay(fn, info, h.evs)
+	if err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	return res
+}
+
+func TestReplayFreshSchedulesFirstActivity(t *testing.T) {
+	h := (&hb{}).started(`"bob"`)
+	res := mustReplay(t, seqWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].ActivityName != "Greet" || res.Commands[0].Seq != 1 || string(res.Commands[0].Input) != `"bob"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+	if res.SeenEventID != 1 {
+		t.Fatalf("seen = %d", res.SeenEventID)
+	}
+}
+
+func TestReplayUsesRecordedResults(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"bob"`).done(1, `"Hello bob"`)
+	res := mustReplay(t, seqWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].ActivityName != "Shout" || string(res.Commands[0].Input) != `"Hello bob"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+	h.wtc(h.last()).sched(2, "Shout", `"Hello bob"`).done(2, `"HELLO BOB"`)
+	res = mustReplay(t, seqWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].Type != api.CommandCompleteWorkflow || string(res.Commands[0].Result) != `"HELLO BOB"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}
+
+func TestReplayActivityFailureSurfacesToWorkflow(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"bob"`).failed(1, "boom")
+	res := mustReplay(t, seqWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].Type != api.CommandFailWorkflow {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+	if !strings.Contains(res.Commands[0].Failure.Message, "boom") {
+		t.Fatalf("failure = %+v", res.Commands[0].Failure)
+	}
+}
+
+func TestReplayClosedHistory(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"bob"`).done(1, `"a"`).
+		wtc(4).sched(2, "Shout", `"a"`).done(2, `"A"`)
+	h.wtc(h.last()).add(api.Event{Type: api.EventWorkflowCompleted, Result: json.RawMessage(`"A"`)})
+	res := mustReplay(t, seqWF, h)
+	if !res.Closed || len(res.Commands) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	// Changing the recorded result is detected even on a closed history.
+	h.evs[len(h.evs)-1].Result = json.RawMessage(`"B"`)
+	if _, err := Replay(seqWF, info, h.evs); err == nil {
+		t.Fatal("expected non-determinism on changed workflow result")
+	}
+}
+
+func asND(t *testing.T, err error) *NonDeterminismError {
+	t.Helper()
+	var nd *NonDeterminismError
+	if !errors.As(err, &nd) {
+		t.Fatalf("want NonDeterminismError, got %v", err)
+	}
+	return nd
+}
+
+func TestNonDeterminismActivityNameDiff(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet_v2", `"bob"`)
+	_, err := Replay(seqWF, info, h.evs)
+	nd := asND(t, err)
+	msg := nd.Error()
+	for _, want := range []string{"activity name differs", `name="Greet_v2"`, `name="Greet"`, "event 3", "seq=1"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("diff missing %q:\n%s", want, msg)
+		}
+	}
+	t.Logf("example diff:\n%s", msg)
+}
+
+func TestNonDeterminismInputDiff(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"alice"`)
+	nd := asND(t, func() error { _, err := Replay(seqWF, info, h.evs); return err }())
+	if nd.Reason != "activity input differs" {
+		t.Fatalf("reason = %q", nd.Reason)
+	}
+}
+
+func TestNonDeterminismMissingAndExtraCommands(t *testing.T) {
+	// History has two commands in the first task; code issues one.
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"bob"`).sched(2, "Other", `1`)
+	nd := asND(t, func() error { _, err := Replay(seqWF, info, h.evs); return err }())
+	if !strings.Contains(nd.Reason, "did not issue") {
+		t.Fatalf("reason = %q", nd.Reason)
+	}
+	// History has no command in the first task; code issues one.
+	h2 := (&hb{}).started(`"bob"`).wtc(1)
+	nd = asND(t, func() error { _, err := Replay(seqWF, info, h2.evs); return err }())
+	if !strings.Contains(nd.Reason, "not in history") {
+		t.Fatalf("reason = %q", nd.Reason)
+	}
+}
+
+func TestNonDeterminismResultForUnscheduledActivity(t *testing.T) {
+	h := (&hb{}).started(`"bob"`).wtc(1).sched(1, "Greet", `"bob"`).done(7, `"x"`)
+	asND(t, func() error { _, err := Replay(seqWF, info, h.evs); return err }())
+}
+
+// raceWF starts A and B; whichever result the workflow sees first wins and is
+// passed to C. Correct replay depends on delivering results in the same
+// batches the original execution saw.
+func raceWF(ctx Context, _ json.RawMessage) (any, error) {
+	first, setFirst := NewFuture(ctx)
+	won := false
+	for _, name := range []string{"A", "B"} {
+		f := ExecuteActivity(ctx, name, name)
+		Go(ctx, func(ctx Context) {
+			_ = f.Get(ctx, nil)
+			if !won {
+				won = true
+				setFirst.Set(name, nil)
+			}
+		})
+	}
+	var winner string
+	if err := first.Get(ctx, &winner); err != nil {
+		return nil, err
+	}
+	var out string
+	if err := ExecuteActivity(ctx, "C", winner).Get(ctx, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func TestReplayRespectsWorkflowTaskBatches(t *testing.T) {
+	// Original execution: B completed first (event 5) and the second workflow
+	// task saw only that (seen=5), so it scheduled C("B"). A's result
+	// (event 8) arrived later. Delivering all results before running would
+	// run A's coroutine first and schedule C("A") -> false non-determinism.
+	h := (&hb{}).started(`null`).wtc(1).sched(1, "A", `"A"`).sched(2, "B", `"B"`).
+		done(2, `"b"`).wtc(5).sched(3, "C", `"B"`).done(1, `"a"`)
+	res := mustReplay(t, raceWF, h)
+	if len(res.Commands) != 0 {
+		t.Fatalf("unexpected commands %+v", res.Commands)
+	}
+	h.done(3, `"c"`)
+	res = mustReplay(t, raceWF, h)
+	if len(res.Commands) != 1 || string(res.Commands[0].Result) != `"c"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}
+
+func TestPanicIsReported(t *testing.T) {
+	fn := func(ctx Context, _ json.RawMessage) (any, error) { panic("kaboom") }
+	_, err := Replay(fn, info, (&hb{}).started(`null`).evs)
+	var pe *PanicError
+	if !errors.As(err, &pe) || !strings.Contains(pe.Error(), "kaboom") || pe.Stack == "" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNoGoroutineLeak(t *testing.T) {
+	before := runtime.NumGoroutine()
+	h := (&hb{}).started(`null`).wtc(1).sched(1, "A", `"A"`).sched(2, "B", `"B"`)
+	for i := 0; i < 200; i++ {
+		mustReplay(t, raceWF, h) // leaves 3 blocked coroutines each time
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for runtime.NumGoroutine() > before+2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := runtime.NumGoroutine(); n > before+2 {
+		t.Fatalf("goroutines: before=%d after=%d", before, n)
+	}
+}
+
+func TestMalformedHistoryRejected(t *testing.T) {
+	h := (&hb{}).started(`null`)
+	h.evs[0].ID = 2
+	if _, err := Replay(seqWF, info, h.evs); err == nil {
+		t.Fatal("non-contiguous history accepted")
+	}
+	if _, err := Replay(seqWF, info, nil); err == nil {
+		t.Fatal("empty history accepted")
+	}
+}

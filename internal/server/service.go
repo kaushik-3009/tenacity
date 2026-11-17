@@ -36,7 +36,7 @@ type Config struct {
 	// ReaperInterval is how often expired leases are scanned.
 	ReaperInterval time.Duration
 	// Seed seeds backoff jitter so tests are reproducible.
-	Seed int64
+	Seed   int64
 	Logger *slog.Logger
 }
 
