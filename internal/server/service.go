@@ -442,8 +442,17 @@ func (s *Service) poll(ctx context.Context, kind store.TaskKind, queue string, t
 			if !ok {
 				break
 			}
-			if got, err := try(ref, s.clk.Now()); err != nil || got {
+			got, err := try(ref, s.clk.Now())
+			if err != nil {
+				// The lease transaction failed (e.g. the poller's context was
+				// cancelled because the worker died), so it rolled back and the
+				// task is still unleased: put the ref back or it would sit
+				// undispatched until the next repair scan.
+				s.match.Add(string(kind), queue, ref)
 				return err
+			}
+			if got {
+				return nil
 			}
 		}
 		now := s.clk.Now()

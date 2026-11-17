@@ -604,3 +604,20 @@ func TestFIFOModeBaseline(t *testing.T) {
 		t.Fatalf("fifo dispatch order = %q", got)
 	}
 }
+
+// A poll whose lease transaction fails (here: the caller's context is
+// cancelled, as when a worker dies mid-poll) must put the ref back.
+// Otherwise the task stays unleased in the shard but invisible to the
+// matcher until the next repair scan (found in chaos: a ~9s recovery tail).
+func TestFailedLeaseAttemptKeepsTaskDispatchable(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	dead, cancel := context.WithCancel(f.ctx)
+	cancel()
+	if wt, _ := f.svc.PollWorkflowTask(dead, api.PollRequest{TaskQueue: "q", WorkerID: "dying"}); wt != nil {
+		t.Fatalf("cancelled poll leased a task: %+v", wt)
+	}
+	if wt := f.pollWF(); wt == nil || wt.WorkflowID != "wf1" {
+		t.Fatalf("task lost after a failed lease attempt: %+v", wt)
+	}
+}

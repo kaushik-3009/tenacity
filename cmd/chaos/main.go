@@ -132,6 +132,20 @@ type Dist struct {
 	Mean float64 `json:"mean_ms"`
 }
 
+// CountDist is a distribution of counts (no unit).
+type CountDist struct {
+	N    int     `json:"samples"`
+	P50  float64 `json:"p50"`
+	P90  float64 `json:"p90"`
+	Max  float64 `json:"max"`
+	Mean float64 `json:"mean"`
+}
+
+func countDist(xs []float64) CountDist {
+	d := dist(xs)
+	return CountDist{N: d.N, P50: d.P50, P90: d.P90, Max: d.Max, Mean: d.Mean}
+}
+
 func dist(xs []float64) Dist {
 	if len(xs) == 0 {
 		return Dist{}
@@ -181,7 +195,11 @@ type Report struct {
 		Workflow   int `json:"workflow"`
 		Unresolved int `json:"unresolved"`
 	} `json:"orphans"`
-	RecoveryAll      Dist          `json:"recovery_all"`
+	RecoveryAll Dist `json:"recovery_all"`
+	// Ready (visible, unleased) tasks in the dispatch index, sampled every
+	// 200ms; queue wait after detection grows with this backlog.
+	BacklogActivity  CountDist     `json:"backlog_activity_ready_tasks"`
+	BacklogWorkflow  CountDist     `json:"backlog_workflow_ready_tasks"`
 	RecoveryActivity Dist          `json:"recovery_activity_tasks"`
 	RecoveryWorkflow Dist          `json:"recovery_workflow_tasks"`
 	DetectActivity   Dist          `json:"detection_activity_tasks"`
@@ -350,6 +368,7 @@ func runChaos(args []string) (bool, error) {
 	killC := nextKill()
 	statusT := time.NewTicker(200 * time.Millisecond)
 	defer statusT.Stop()
+	var backlogAct, backlogWF []float64
 	deadline := time.After(*timeout)
 	lastProgress := time.Now()
 	timedOut := false
@@ -389,6 +408,8 @@ loop:
 			}
 			killC = nextKill()
 		case <-statusT.C:
+			backlogAct = append(backlogAct, float64(svc.MatcherStats(store.KindActivity, chaosapp.TaskQueue).Ready))
+			backlogWF = append(backlogWF, float64(svc.MatcherStats(store.KindWorkflow, chaosapp.TaskQueue).Ready))
 			running, err := svc.List(ctx, api.StatusRunning, 1)
 			if err != nil {
 				return false, err
@@ -538,6 +559,7 @@ loop:
 	}
 	rep.RecoveryAll, rep.RecoveryActivity, rep.RecoveryWorkflow, rep.DetectActivity = dist(all), dist(act), dist(wft), dist(det)
 	rep.OrphanDetails = orphans
+	rep.BacklogActivity, rep.BacklogWorkflow = countDist(backlogAct), countDist(backlogWF)
 
 	// Invariants over the whole store, with replay of every history.
 	w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
@@ -645,6 +667,7 @@ func printSummary(r Report, path string) {
 	pd("recovery (activity)", r.RecoveryActivity)
 	pd("recovery (wf task)", r.RecoveryWorkflow)
 	pd("detect (activity)", r.DetectActivity)
+	pf("%-19s activity p50=%.0f p90=%.0f max=%.0f | workflow p50=%.0f p90=%.0f max=%.0f  (ready tasks, sampled every 200ms)", "backlog", r.BacklogActivity.P50, r.BacklogActivity.P90, r.BacklogActivity.Max, r.BacklogWorkflow.P50, r.BacklogWorkflow.P90, r.BacklogWorkflow.Max)
 	pf("invariants          runs=%d events=%d replayed=%d violations=%d", r.Verify.Runs, r.Verify.Events, r.Verify.Replayed, len(r.Verify.Violations))
 	for i, v := range r.Verify.Violations {
 		if i == 10 {
