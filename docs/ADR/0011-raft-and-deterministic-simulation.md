@@ -63,6 +63,10 @@ seeded scheduler, simulated network and clock, reproducible failures.
 * **Mutation testing** (`scripts/mutate-raft.sh`): five known Raft bugs are planted one at a
   time and the simulator must report a violation. With 1,000 swarm seeds per bug, all 5 are caught
   (detection rate per seed: 0.4% to 90%; see EVIDENCE.md E13).
+* **A false positive in the checker** (E17): Leader Completeness was checked against all
+  committed entries, but it only covers entries committed in earlier terms; a stale-term
+  leader elected on a delayed vote reply tripped it once in 10,000 ownership seeds. Fixed
+  and the mutation suite re-run with identical detection.
   A first round with one fixed fault profile caught only 1 of 5; that result is what led
   to swarm configs, leader-targeted crashes and panic capture.
 

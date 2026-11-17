@@ -714,6 +714,53 @@ heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
   liveness bound is close to tight for the worst profiles (no PreVote; batch size 1 makes
   catch-up slow). This is a ticks-based model, not a performance measurement.
 
+## E16 — Shard ownership with fencing epochs · measured
+
+* Date: 2026-11-17 · Windows 11, 8 logical CPUs, go1.27.4 · `bin/raftsim.exe` at 2 parallel
+  simulations, below-normal priority
+* Store fencing (real SQLite, two handles on one file), SHA 74a6c96:
+  * `go test -count=1 -v ./internal/store -run 'Fenc|Acquire|Deposed|Unfenced'` → 4/4 pass
+    (raw `docs/evidence/m4/checks-ownership.txt`, with vet, staticcheck, build and all tests)
+  * Mutant with the in-transaction epoch check removed → both fencing tests fail: the
+    deposed owner's write succeeds, and it commits task 13 after the new owner's task 12
+    (raw `docs/evidence/m4/store-fencing-mutation.txt`; file restored, 0-line diff)
+* Protocol, simulated, SHA a481c1b (clean tree):
+  `raftsim -own -seeds 10000` → raw `docs/evidence/m4/own-swarm-10000.txt` / `.json`
+
+| run | seeds | claims won | takeovers attempted | writes accepted | writes fenced | violations |
+|---|---|---|---|---|---|---|
+| real protocol | 10,000 | 73,117 | 41,723 | 6,076,131 | 1,076,014 | **0** |
+| control: no fencing | 1,000 | 7,587 | 4,432 | 733,634 | (off) | 608 seeds: StaleWriteAccepted |
+| control: claims by put, not CAS | 1,000 | 10,438 | 4,483 | 855,814 | 98,101 | 859 seeds: EpochClaimedTwice, WriteByNonOwner (+271 Liveness) |
+
+* The 10k run also had 245,192 member pauses with 174,870 writes landing after the pause,
+  396,447 Raft node crashes, 200,832 partitions, and 627,395 KV operations (linearizable;
+  123,156 retried requests deduplicated). Every seed converged after healing (every shard
+  owned, acquired and written): p50 82 steps, p99 266, max 1,068.
+* Controls: raw `docs/evidence/m4/own-negative-controls-1000.txt`, run at SHA 74a6c96 (the
+  checker fix in E17 does not touch the ownership checks).
+* Limitations: shard storage is modelled as shared and reliable (delayed, never lost);
+  takeovers are random rather than driven by a failure detector; the server does not use
+  ownership yet; the cost of the per-transaction epoch check is not measured.
+
+## E17 — Simulator false positive found and fixed (Leader Completeness) · measured
+
+* Date: 2026-11-17. First 10k ownership run (SHA 74a6c96): 1 failed seed of 10,000,
+  `seed=9736 LeaderCompleteness: leader 1 (term 24) has a different entry at committed
+  index 8` (raw `docs/evidence/m4/own-swarm-10000-v1-checker-false-positive.txt`).
+* Diagnosis from a trace (`raftsim.DebugTrace`): n2 became leader of term 25 at t=592 and
+  committed index 8; n1 became leader of term 24 at t=594 on a delayed vote reply. Raft's
+  property covers only entries committed in *earlier* terms, so this is legal; the
+  checker compared new leaders against every committed entry.
+* Fix (SHA a481c1b): track the term each index was committed in (lowest term of any node
+  applying it, never below the real commit term) and check only earlier-term entries.
+  Regression test `TestRegressionSeed9736StaleTermLeaderIsNotAViolation`.
+* Did the fix weaken the checker? Raft mutation suite rerun (raw
+  `docs/evidence/m4/mutation-swarm-1000-v2.txt`): the same 5/5 planted bugs caught on the
+  same seeds and seed counts (7, 903, 39, 4, 893).
+* E14 and E15 were run with the stricter (false-positive-prone) checker and found 0
+  violations, so their results stand.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -761,6 +808,13 @@ Only claims fully backed by an entry above:
   checker (Wing & Gong with memoization). 10,000 simulated seeds, 456k client operations and
   2.3M retries: 0 linearizability violations and 116k retried requests deduplicated; with
   dedup disabled the checker flagged 789 of 1,000 seeds." (E14)
+* "Added shard ownership with fencing epochs: CAS claims in the Raft-backed metadata KV and
+  an epoch check inside every SQLite write transaction. Across 10,000 simulated seeds with
+  random takeovers and 245k process pauses (175k writes landing after a pause), 1.08M
+  writes from deposed owners were rejected and 0 safety violations occurred; disabling
+  fencing let stale writes through on 608 of 1,000 seeds." (E16)
+* "Found and fixed a false positive in my own Raft invariant checker by tracing a failing
+  seed, then re-ran mutation testing to show the fix did not weaken it." (E17)
 
 Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
 shard count, multi-node anything, timer *lag* figures. Those come from M4/M6.

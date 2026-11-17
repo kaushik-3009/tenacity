@@ -342,7 +342,7 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] deterministic simulator: swarm profiles, leader-targeted crashes, clock skew,
     safety + liveness checks; found and fixed a liveness bug (E12); 5/5 planted bugs caught (E13)
   - [x] replicated metadata KV with client sessions; linearizability checker (ADR-0012, E14)
-  - [ ] shard ownership with fencing epochs on every shard write
+  - [x] shard ownership with fencing epochs on every shard write (ADR-0013, E16)
   - [ ] multiple server nodes using it
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
   reservation-based), human approval via signals + durable timers, replay debugger CLI,

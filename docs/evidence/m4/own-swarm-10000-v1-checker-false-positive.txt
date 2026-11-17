@@ -1,0 +1,9 @@
+SHA 74a6c96 clean=yes 2026-11-17T07:30:14Z
+$ raftsim -own -seeds 10000
+seeds 1..10000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=87.3s
+totals: map[committed_entries:955325 crashes:396432 delivered:77890473 dropped:19028392 duplicated:4079078 elections:211038 partitions:200821 restarts:387567]
+kv: ops=627381 retries=2220610 redirects=1128927 deduplicated_commits=123152 largest_key_history=894
+ownership: map[acquires_rejected:1042 claims_lost:27665 claims_won:73114 late_writes_sent:174869 pauses:245186 steals_attempted:41723 writes_accepted:6075860 writes_fenced:1076014]
+heal steps to converge: map[max:1068 p50:82 p99:266]
+failed seeds: 1  violations by kind: map[LeaderCompleteness:1]
+   seed=9736 step=594 LeaderCompleteness: leader 1 (term 24) has a different entry at committed index 8
