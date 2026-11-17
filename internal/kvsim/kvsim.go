@@ -29,6 +29,10 @@ type Config struct {
 	OpRate       float64 // per-step probability that an idle client issues its next op
 	Timeout      int     // steps before a client retries (possibly at another node)
 
+	// Workload decides what clients do; nil = random get/put/append/cas
+	// on Keys keys, OpsPerClient each, at OpRate.
+	Workload func(Config) Workload
+
 	// Negative controls (must be caught by the checks):
 	NoDedup          bool // state machine executes retried requests again
 	LeaderLocalReads bool // a node that believes it is leader answers Get from local state
@@ -68,6 +72,8 @@ type Result struct {
 	KV      Stats
 	History []linz.Operation
 	Explain string // linearizability failure report, if any
+	// Workload: counters from workloads that implement Stats() map[string]int.
+	Workload map[string]int
 }
 
 type message struct {
@@ -83,7 +89,6 @@ type message struct {
 type client struct {
 	id       int
 	seq      uint64
-	issued   int
 	pending  *kv.Op
 	hist     int // index into history of the pending op
 	target   raft.NodeID
@@ -102,6 +107,7 @@ type driver struct {
 	clock   int64 // global event counter: real-time order for the history
 	hist    []linz.Operation
 	stats   Stats
+	wl      Workload
 }
 
 // Run executes one simulation and checks linearizability.
@@ -110,6 +116,11 @@ func Run(cfg Config) Result {
 		waiters: map[raft.NodeID]map[uint64]uint64{}}
 	for i := 1; i <= cfg.Clients; i++ {
 		d.clients = append(d.clients, &client{id: i})
+	}
+	if cfg.Workload != nil {
+		d.wl = cfg.Workload(cfg)
+	} else {
+		d.wl = &randomWorkload{cfg: cfg, issued: make([]int, cfg.Clients+1)}
 	}
 	for i := 1; i <= cfg.Sim.Nodes; i++ {
 		d.reset(raft.NodeID(i))
@@ -128,12 +139,16 @@ func Run(cfg Config) Result {
 				Detail: fmt.Sprintf("%d-op history on key %q is not linearizable", len(lr.Bad), lr.Bad[0].Input.(kv.Op).Key)})
 			res.Explain = lr.Explain(m)
 		}
+		res.Violations = append(res.Violations, d.wl.Check()...)
 		// Every committed entry beyond the first copy of a request is a
 		// deduplicated retry (measured on node 1, which has replayed the log).
 		d.stats.DupCommits = d.applied[1] - d.sms[1].Executed
 	}
 	d.stats.Ops = len(d.hist)
 	res.KV = d.stats
+	if st, ok := d.wl.(interface{ Stats() map[string]int }); ok {
+		res.Workload = st.Stats()
+	}
 	return res
 }
 
@@ -184,6 +199,7 @@ func (d *driver) Step(s *raftsim.Sim) {
 			d.receive(s, m)
 		}
 	}
+	d.wl.Step(s)
 	for _, c := range d.clients {
 		switch {
 		case c.pending != nil && s.Now >= c.deadline:
@@ -192,40 +208,22 @@ func (d *driver) Step(s *raftsim.Sim) {
 				c.target = raft.NodeID(1 + s.Rand().IntN(len(s.Peers())))
 			}
 			d.request(s, c)
-		// New requests only during the fault phase; after healing, liveness
-		// means every request already issued completes.
-		case c.pending == nil && s.FaultsActive() && c.issued < d.cfg.OpsPerClient && s.Rand().Float64() < d.cfg.OpRate:
-			d.issue(s, c)
+		case c.pending == nil:
+			if op, ok := d.wl.Next(s, c.id); ok {
+				d.issue(s, c, op)
+			}
 		}
 	}
 }
 
-func (d *driver) issue(s *raftsim.Sim, c *client) {
-	r := s.Rand()
+func (d *driver) issue(s *raftsim.Sim, c *client, op kv.Op) {
 	c.seq++
-	c.issued++
-	op := kv.Op{ClientID: uint64(c.id), Seq: c.seq, Key: fmt.Sprintf("k%d", r.IntN(d.cfg.Keys))}
-	val := fmt.Sprintf("%d.%d,", c.id, c.seq) // unique, so appends identify their origin
-	switch x := r.IntN(10); {
-	case x < 4:
-		op.Type = kv.Get
-	case x < 7:
-		op.Type, op.Value = kv.Append, val
-	case x < 8:
-		op.Type, op.Value = kv.Put, val
-	default:
-		// CAS from the value the client believes is current is unknowable
-		// here; expecting "" or a fresh put makes both outcomes common.
-		op.Type, op.Value = kv.CAS, val
-		if r.IntN(2) == 0 {
-			op.Expect = ""
-		}
-	}
+	op.ClientID, op.Seq = uint64(c.id), c.seq
 	c.pending = &op
 	c.hist = len(d.hist)
 	d.hist = append(d.hist, linz.Operation{ClientID: c.id, Input: op, Call: d.tick()})
 	if c.target == 0 {
-		c.target = raft.NodeID(1 + r.IntN(len(s.Peers())))
+		c.target = raft.NodeID(1 + s.Rand().IntN(len(s.Peers())))
 	}
 	d.request(s, c)
 }
@@ -271,6 +269,7 @@ func (d *driver) receive(s *raftsim.Sim, m message) {
 	h := &d.hist[c.hist]
 	h.Output, h.Return = m.res, d.tick()
 	c.pending = nil
+	d.wl.Completed(s, c.id, m.op, m.res)
 }
 
 func (d *driver) Apply(s *raftsim.Sim, node raft.NodeID, e raft.Entry) {
@@ -299,5 +298,5 @@ func (d *driver) Done(s *raftsim.Sim) bool {
 			return false
 		}
 	}
-	return true
+	return d.wl.Done(s)
 }

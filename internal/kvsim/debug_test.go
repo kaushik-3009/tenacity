@@ -35,7 +35,7 @@ func TestDebugSeed(t *testing.T) {
 			}
 		}
 		for _, c := range d.clients {
-			t.Logf("  client %d issued=%d pending=%v target=%d deadline=%d", c.id, c.issued, c.pending, c.target, c.deadline)
+			t.Logf("  client %d seq=%d pending=%v target=%d deadline=%d", c.id, c.seq, c.pending, c.target, c.deadline)
 		}
 	}
 	defer func() { debugHook = nil }()

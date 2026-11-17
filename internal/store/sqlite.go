@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"tenacity/api"
@@ -77,6 +78,16 @@ CREATE TABLE IF NOT EXISTS timers (
   PRIMARY KEY (run_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS timers_fire_at ON timers(fire_at);
+
+-- Shard ownership fencing (ADR-0013). One row. A node that claims the shard
+-- in the metadata store (epoch from Raft) raises epoch here before serving;
+-- every write transaction of a fenced handle re-checks it, so a deposed
+-- owner's writes fail instead of interleaving with the new owner's.
+CREATE TABLE IF NOT EXISTS shard_meta (
+  id    INTEGER PRIMARY KEY CHECK (id = 0),
+  epoch INTEGER NOT NULL,
+  owner TEXT NOT NULL
+);
 `
 
 // SQLiteOptions configures OpenSQLite.
@@ -89,6 +100,9 @@ type SQLiteOptions struct {
 // SQLite implements Store on a single SQLite file.
 type SQLite struct {
 	db *sql.DB
+	// fence is the ownership epoch this handle holds (0 = unfenced: the
+	// single-node mode, where no other process may open the file).
+	fence atomic.Uint64
 }
 
 // OpenSQLite opens (creating if needed) the database at path.
@@ -132,7 +146,8 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 //	1: M1 schema
 //	2: tasks.started_at (attempt start, caps heartbeat lease extension)
 //	3: timers table (created by the schema script; no data migration)
-const schemaVersion = 3
+//	4: shard_meta table (created by the schema script; no data migration)
+const schemaVersion = 4
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
@@ -166,10 +181,69 @@ func (s *SQLite) Pragma(name string) (string, error) {
 
 func (s *SQLite) Close() error { return s.db.Close() }
 
+// Acquire makes this handle the shard's writer at epoch (from the metadata
+// store's ownership record). It succeeds iff epoch is above the stored epoch,
+// or equal with the same owner (idempotent re-acquire after a restart).
+// From then on every Tx re-checks the stored epoch and fails with ErrFenced
+// once a higher epoch has been acquired by anyone.
+func (s *SQLite) Acquire(ctx context.Context, owner string, epoch uint64) error {
+	if epoch == 0 {
+		return errors.New("store: epoch must be > 0")
+	}
+	tx, err := s.db.BeginTx(ctx, nil) // BEGIN IMMEDIATE: holds the write lock
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var cur uint64
+	var curOwner string
+	switch err := tx.QueryRow(`SELECT epoch, owner FROM shard_meta WHERE id = 0`).Scan(&cur, &curOwner); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	}
+	if epoch < cur || (epoch == cur && owner != curOwner) {
+		return fmt.Errorf("%w: acquire epoch %d by %q, shard is at epoch %d (%q)", ErrFenced, epoch, owner, cur, curOwner)
+	}
+	if _, err := tx.Exec(`INSERT INTO shard_meta(id, epoch, owner) VALUES (0, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET epoch = excluded.epoch, owner = excluded.owner`, epoch, owner); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.fence.Store(epoch)
+	return nil
+}
+
+// Ownership returns the stored epoch and owner (0, "" if never acquired).
+func (s *SQLite) Ownership(ctx context.Context) (uint64, string, error) {
+	var e uint64
+	var o string
+	err := s.db.QueryRowContext(ctx, `SELECT epoch, owner FROM shard_meta WHERE id = 0`).Scan(&e, &o)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", nil
+	}
+	return e, o, err
+}
+
 func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	// The fencing check runs inside the same IMMEDIATE transaction as the
+	// writes, so no Acquire can commit between the check and the writes.
+	if f := s.fence.Load(); f != 0 {
+		var cur uint64
+		if err := tx.QueryRow(`SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("fencing check: %w", err)
+		}
+		if cur != f {
+			_ = tx.Rollback()
+			return fmt.Errorf("%w: handle epoch %d, shard epoch %d", ErrFenced, f, cur)
+		}
 	}
 	if err := fn(&sqliteTx{tx: tx}); err != nil {
 		_ = tx.Rollback()

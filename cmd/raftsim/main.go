@@ -5,6 +5,7 @@
 //	go run ./cmd/raftsim -seeds 10000
 //	go run ./cmd/raftsim -seed 74 -v    # replay one seed
 //	go run ./cmd/raftsim -kv -seeds 1000 # replicated KV + linearizability
+//	go run ./cmd/raftsim -own -seeds 1000 # shard ownership + fencing
 package main
 
 import (
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"tenacity/internal/kvsim"
+	"tenacity/internal/ownership/ownsim"
 	"tenacity/internal/raftsim"
 )
 
@@ -32,6 +34,7 @@ type summary struct {
 	Totals       map[string]int      `json:"totals"`
 	ConvergeP    map[string]int      `json:"heal_steps_to_converge"`
 	KV           *kvsim.Stats        `json:"kv,omitempty"`
+	Ownership    map[string]int      `json:"ownership,omitempty"`
 	WallS        float64             `json:"wall_s"`
 	Parallel     int                 `json:"parallel"`
 	Env          map[string]any      `json:"environment"`
@@ -51,7 +54,13 @@ func main() {
 	kvMode := flag.Bool("kv", false, "run the replicated KV with clients and check linearizability (kvsim)")
 	kvNoDedup := flag.Bool("kv-no-dedup", false, "negative control: disable client-session dedup")
 	kvLocalReads := flag.Bool("kv-local-reads", false, "negative control: leaders answer reads from local state")
+	ownMode := flag.Bool("own", false, "run the shard-ownership protocol (ownsim): KV + fencing checks")
+	ownNoFencing := flag.Bool("own-no-fencing", false, "negative control: shard storage accepts every write")
+	ownBlindClaims := flag.Bool("own-blind-claims", false, "negative control: claim shards with put instead of CAS")
 	flag.Parse()
+	if *ownMode {
+		*kvMode = true // ownsim runs on kvsim; KV stats are reported too
+	}
 	if *nice {
 		if err := lowerPriority(); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not lower priority:", err)
@@ -73,6 +82,7 @@ func main() {
 		seed uint64
 		r    raftsim.Result
 		kv   kvsim.Stats
+		wl   map[string]int
 	}
 	results := make([]res, *n)
 	var wg sync.WaitGroup
@@ -84,6 +94,14 @@ func main() {
 			defer wg.Done()
 			for i := range next {
 				seed := *first + uint64(i)
+				if *ownMode {
+					kc, oc := ownsim.SwarmConfig(seed)
+					kc.Sim = cfgFor(seed)
+					oc.NoFencing, oc.BlindClaims = *ownNoFencing, *ownBlindClaims
+					kr := ownsim.Run(kc, oc)
+					results[i] = res{seed, kr.Result, kr.KV, kr.Workload}
+					continue
+				}
 				if *kvMode {
 					kc := kvsim.SwarmConfig(seed)
 					if !*swarm {
@@ -92,7 +110,7 @@ func main() {
 					kc.Sim = cfgFor(seed)
 					kc.NoDedup, kc.LeaderLocalReads = *kvNoDedup, *kvLocalReads
 					kr := kvsim.Run(kc)
-					results[i] = res{seed, kr.Result, kr.KV}
+					results[i] = res{seed, kr.Result, kr.KV, nil}
 					continue
 				}
 				results[i] = res{seed: seed, r: raftsim.New(cfgFor(seed), nil).Run()}
@@ -110,6 +128,7 @@ func main() {
 		Env: map[string]any{"go": runtime.Version(), "goos": runtime.GOOS, "num_cpu": runtime.NumCPU()}}
 	var conv []int
 	var kvt kvsim.Stats
+	wlt := map[string]int{}
 	for _, r := range results {
 		st := r.r.Stats
 		s.Totals["delivered"] += st.Delivered
@@ -125,6 +144,9 @@ func main() {
 		kvt.Redirects += r.kv.Redirects
 		kvt.DupCommits += r.kv.DupCommits
 		kvt.MaxHistoryOp = max(kvt.MaxHistoryOp, r.kv.MaxHistoryOp)
+		for k, v := range r.wl {
+			wlt[k] += v
+		}
 		if st.HealStepsToConverge >= 0 {
 			conv = append(conv, st.HealStepsToConverge)
 		}
@@ -147,12 +169,20 @@ func main() {
 		s.ConvergeP = map[string]int{"p50": at(.5), "p99": at(.99), "max": conv[len(conv)-1]}
 	}
 
-	fmt.Printf("seeds %d..%d  nodes=%d steps=%d  parallel=%d  wall=%.1fs\n", *first, *first+uint64(*n)-1, *nodes, *steps, *par, s.WallS)
+	profile := "swarm (per-seed nodes/steps/faults)"
+	if !*swarm {
+		profile = fmt.Sprintf("default nodes=%d steps=%d", *nodes, *steps)
+	}
+	fmt.Printf("seeds %d..%d  profile=%s  parallel=%d  wall=%.1fs\n", *first, *first+uint64(*n)-1, profile, *par, s.WallS)
 	fmt.Printf("totals: %v\n", s.Totals)
 	if *kvMode {
 		s.KV = &kvt
 		fmt.Printf("kv: ops=%d retries=%d redirects=%d deduplicated_commits=%d largest_key_history=%d\n",
 			kvt.Ops, kvt.Retries, kvt.Redirects, kvt.DupCommits, kvt.MaxHistoryOp)
+	}
+	if *ownMode {
+		s.Ownership = wlt
+		fmt.Printf("ownership: %v\n", wlt)
 	}
 	fmt.Printf("heal steps to converge: %v\n", s.ConvergeP)
 	fmt.Printf("failed seeds: %d  violations by kind: %v\n", s.Failed, s.ByKind)
