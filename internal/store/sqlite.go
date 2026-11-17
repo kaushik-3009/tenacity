@@ -135,15 +135,47 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
-	if _, err := db.Exec(schema); err != nil {
+	if err := setup(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
-	}
-	if err := migrate(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+		return nil, err
 	}
 	return &SQLite{db: db, requireFence: opts.RequireFence}, nil
+}
+
+// setup applies the schema and migrations in one BEGIN IMMEDIATE transaction.
+// Several processes may open a new file at once (cluster nodes starting
+// together). Auto-commit DDL that upgrades a read lock to a write lock, and
+// the first switch to WAL mode, can fail with SQLITE_BUSY without consulting
+// busy_timeout, so the whole setup is retried on "locked" errors.
+func setup(db *sql.DB) error {
+	var err error
+	for attempt := 0; attempt < 100; attempt++ {
+		if err = setupOnce(db); err == nil || !isLocked(err) {
+			return err
+		}
+		time.Sleep(time.Duration(10+attempt*5) * time.Millisecond)
+	}
+	return err
+}
+
+func setupOnce(db *sql.DB) error {
+	tx, err := db.Begin() // BEGIN IMMEDIATE (_txlock), which honours busy_timeout
+	if err != nil {
+		return fmt.Errorf("apply schema: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil {
+		return fmt.Errorf("apply schema: %w", err)
+	}
+	if err := migrate(tx); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	return tx.Commit()
+}
+
+func isLocked(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "SQLITE_BUSY") || strings.Contains(s, "database is locked")
 }
 
 // schemaVersion is stored in PRAGMA user_version.
@@ -156,7 +188,10 @@ const schemaVersion = 4
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
-func migrate(db *sql.DB) error {
+func migrate(db interface {
+	Exec(string, ...any) (sql.Result, error)
+	QueryRow(string, ...any) *sql.Row
+}) error {
 	var v int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
 		return err
