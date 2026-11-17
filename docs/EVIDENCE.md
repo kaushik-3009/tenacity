@@ -666,13 +666,53 @@ heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
 
 * Result: **5 of 5 caught.** The real code (same SHA, same runner) reported 0 violations
   on 2,000 swarm seeds earlier the same day
-  (console output only, not saved; the 10k-seed run planned for M4 will be saved as raw).
+  (console output only, not saved; superseded by E15, 10,000 seeds with raw output).
 * Context: the first round, using one fixed fault profile (`DefaultConfig`, 2,000 seeds),
   caught 1 of 5. Swarm configs, leader-targeted crashes and recording panics as violations
   were added in response.
 * Limitations: two bugs are rare-hit (Figure 8: 0.7% of seeds; unpersisted vote: 0.4%),
   so runs of fewer than ~1,000 seeds may miss them. Five mutations are a sample of
   known Raft bugs, not proof of correctness.
+
+## E14 — Replicated metadata KV: linearizability and exactly-once under retries · measured
+
+* Date: 2026-11-17 · SHA: de369cf (clean tree) · Windows 11, 8 logical CPUs, go1.27.4
+* Commands (`bin/raftsim.exe` built from that SHA; 2 parallel simulations, below-normal priority):
+  * `raftsim -kv -seeds 10000` → raw `docs/evidence/m4/kv-swarm-10000.txt` / `.json`
+  * `raftsim -kv -seeds 1000 -kv-no-dedup` and `raftsim -kv -seeds 1000 -kv-local-reads -v`
+    → raw `docs/evidence/m4/kv-negative-controls-1000.txt`
+  * checks and tests at the same change: `checks-kv.txt`, `tests-kv.txt`
+* Setup: per-seed swarm profile (3 or 5 nodes, loss up to 30%, duplication up to 10%, crashes,
+  leader crashes, partitions, clock skew) plus 2–6 clients doing get/put/append/cas on 1–4
+  keys, with timeouts, retries at random nodes and leader redirects. All operations go
+  through the Raft log; each client history is checked with `internal/linz`.
+
+| run | seeds | client ops | retries | retried requests deduplicated | violations |
+|---|---|---|---|---|---|
+| real KV | 10,000 | 456,704 | 2,320,728 | 116,267 | **0** |
+| control: no dedup | 1,000 | 48,288 | 234,496 | 0 (disabled) | 789 seeds (Linearizability) |
+| control: leader-local reads | 1,000 | 52,212 | 227,603 | 7,964 | 5 seeds (Linearizability) |
+
+* Faults in the 10k run: 395,870 crashes, 200,604 partitions, 18.6M dropped and 3.7M
+  duplicated Raft messages. After healing, every pending request completed within 306
+  steps (p50 59, p99 148). Largest per-key history checked: 238 operations. Wall time 112 s.
+* Limitations: the stale-read control is caught on only 0.5% of seeds (ADR-0012), so
+  "0 violations" says much more about duplicates than about stale reads. Simulated clients
+  and network, not a deployed cluster. The runner's banner prints `nodes=5 steps=2000`
+  (flag defaults) even in swarm mode, where each seed has its own profile.
+
+## E15 — Raft core on 10,000 swarm seeds · measured
+
+* Date: 2026-11-17 · SHA: de369cf (clean tree) · same machine and settings as E14
+* Command: `raftsim -seeds 10000` → raw `docs/evidence/m4/raft-swarm-10000.txt` / `.json`
+* Result: **0 violations** of Election Safety, Leader Append-Only, Log Matching, Leader
+  Completeness, State Machine Safety or liveness. 391,293 crashes, 382,509 restarts,
+  200,781 partitions, 201,850 elections, 69M dropped and 58M duplicated messages,
+  3.66M committed entries. Heal steps to converge: p50 33, p99 550, max 2,968. Wall time
+  1,636 s at 2 parallel simulations.
+* Limitations: the slowest seed converged at 2,968 of the 3,000 allowed heal steps, so the
+  liveness bound is close to tight for the worst profiles (no PreVote; batch size 1 makes
+  catch-up slow). This is a ticks-based model, not a performance measurement.
 
 ## Resume-ready claims so far
 
@@ -712,6 +752,15 @@ Only claims fully backed by an entry above:
   worker's poll was cancelled (~9 s recovery outlier) and a benchmark artifact (O(n) query
   on a single-connection shard) that falsely showed timers degrading at 1M pending."
   (E9 context, E10, ADR-0008)
+
+* "Wrote a Raft implementation as a pure state machine and a deterministic simulator
+  (seeded network loss, duplication, partitions, crashes, clock skew; swarm fault profiles).
+  0 safety or liveness violations over 10,000 seeds (391k crashes, 201k partitions); the
+  simulator found a real election livelock, and caught 5 of 5 planted Raft bugs." (E12, E13, E15)
+* "Built a replicated metadata KV on it with client sessions and wrote a linearizability
+  checker (Wing & Gong with memoization). 10,000 simulated seeds, 456k client operations and
+  2.3M retries: 0 linearizability violations and 116k retried requests deduplicated; with
+  dedup disabled the checker flagged 789 of 1,000 seeds." (E14)
 
 Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
 shard count, multi-node anything, timer *lag* figures. Those come from M4/M6.

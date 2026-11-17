@@ -1,0 +1,10 @@
+SHA base 9f43b36 + working tree (KV slice)
+2026-11-17T06:34:44Z
+go version go1.27.4 windows/amd64
+== gofmt -l .
+== go vet ./...
+vet ok
+== staticcheck ./...
+staticcheck ok
+== go build ./...
+build ok

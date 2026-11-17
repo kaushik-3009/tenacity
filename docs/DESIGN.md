@@ -296,8 +296,8 @@ Commands are run separately and their raw output is what gets reported.
 | Property-based | replay state machine: random workflow programs (sequences/branches of activities, timers, signals) × random interleavings of event arrival; check I1–I4 and that replay of any prefix reproduces the commands. Uses `pgregory.net/rapid` (shrinking). | `go test ./internal/replay -run Prop` |
 | Integration | in-process server + SQLite file + real worker loop over HTTP; start/complete/retry/timeout/signal/nondeterminism scenarios | `go test ./test/integration/...` |
 | Crash (M2) | spawn worker processes, kill at random points including the F3 window, assert I5/I6/I7 | `go run ./cmd/chaos -seed S -workflows N` |
-| Simulation (M4) | Raft and shard ownership under a seeded scheduler with simulated network/clock; ≥10k seeds; every failing seed is replayable | `go test ./internal/raft -run Sim -seeds 10000` |
-| Linearizability (M4) | Porcupine over metadata-store client histories from simulation | part of the Sim run |
+| Simulation (M4) | Raft and shard ownership under a seeded scheduler with simulated network/clock; ≥10k seeds; every failing seed is replayable | `go run ./cmd/raftsim -seeds 10000` (swarm profiles; `-seed N -v` replays one); `go test ./internal/raftsim` |
+| Linearizability (M4) | own checker (`internal/linz`, Wing & Gong + memoization, per-key) over metadata-KV client histories from simulation; negative controls must fail | `go run ./cmd/raftsim -kv -seeds 10000` |
 | Static | `go vet ./...`, `staticcheck ./...`, `gofmt -l .` | separate commands |
 | Race | `go test -race ./...` (needs cgo on Windows; run in Linux container if unavailable) | separate |
 | Bench | `go run ./cmd/bench ...` with fixed config | separate, results to EVIDENCE.md |
@@ -337,7 +337,13 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - Deferred: `CancelTimer`, signal request-ID dedup, paged repair scan, multiple server
     nodes (M4), throughput-vs-shards benchmark (M6).
 - [ ] **M4 Raft metadata**: own Raft (election, log replication, snapshots minimal), shard
-  ownership with fencing epochs, deterministic simulation harness, Porcupine linearizability.
+  ownership with fencing epochs, deterministic simulation harness, linearizability check.
+  - [x] Raft core as a pure state machine (ADR-0011); no snapshots yet
+  - [x] deterministic simulator: swarm profiles, leader-targeted crashes, clock skew,
+    safety + liveness checks; found and fixed a liveness bug (E12); 5/5 planted bugs caught (E13)
+  - [x] replicated metadata KV with client sessions; linearizability checker (ADR-0012, E14)
+  - [ ] shard ownership with fencing epochs on every shard write
+  - [ ] multiple server nodes using it
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
   reservation-based), human approval via signals + durable timers, replay debugger CLI,
   OpenTelemetry traces, demo research agent.
