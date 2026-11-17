@@ -1,0 +1,223 @@
+// Package integration runs the real server over HTTP with a real worker.
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"tenacity/api"
+	"tenacity/examples"
+	"tenacity/internal/clock"
+	"tenacity/internal/server"
+	"tenacity/internal/store"
+	"tenacity/sdk/client"
+	"tenacity/sdk/worker"
+	"tenacity/sdk/workflow"
+)
+
+type env struct {
+	c      *client.Client
+	ctx    context.Context
+	cancel context.CancelFunc
+	url    string
+}
+
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func setup(t *testing.T, register func(*worker.Worker)) *env {
+	t.Helper()
+	st, err := store.OpenSQLite(filepath.Join(t.TempDir(), "e2e.db"), store.SQLiteOptions{Synchronous: "FULL"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := server.DefaultConfig()
+	cfg.PollTimeout = 2 * time.Second
+	cfg.WorkflowTaskRetry = api.RetryPolicy{InitialInterval: 50 * time.Millisecond, MaximumInterval: 200 * time.Millisecond}
+	cfg.Logger = quiet
+	svc := server.New(st, clock.Real{}, cfg)
+	ts := httptest.NewServer(svc.Handler())
+	ctx, cancel := context.WithCancel(context.Background())
+	go svc.RunReaper(ctx)
+
+	c := client.New(ts.URL)
+	w := worker.New(c, worker.Options{TaskQueue: "default", WorkerID: "it-worker", Logger: quiet})
+	register(w)
+	done := make(chan struct{})
+	go func() { _ = w.Run(ctx); close(done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		ts.Close()
+		st.Close()
+	})
+	return &env{c: c, ctx: ctx, cancel: cancel, url: ts.URL}
+}
+
+func (e *env) run(t *testing.T, id, typ string, input any) api.RunInfo {
+	t.Helper()
+	if _, err := e.c.StartWorkflow(e.ctx, id, typ, "default", input); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
+	defer cancel()
+	info, err := e.c.WaitForClose(ctx, id, 20*time.Millisecond)
+	if err != nil {
+		t.Fatalf("wait %s: %v (last %+v)", id, err, info)
+	}
+	return info
+}
+
+func TestGreetingOverHTTP(t *testing.T) {
+	e := setup(t, examples.Register)
+	info := e.run(t, "greet-1", "Greeting", "Ada")
+	if info.Status != api.StatusCompleted || string(info.Result) != `"HELLO, ADA!"` {
+		t.Fatalf("info = %+v", info)
+	}
+	h, err := e.c.History(e.ctx, "greet-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []api.EventType{
+		api.EventWorkflowStarted,
+		api.EventWorkflowTaskCompleted, api.EventActivityScheduled, api.EventActivityCompleted,
+		api.EventWorkflowTaskCompleted, api.EventActivityScheduled, api.EventActivityCompleted,
+		api.EventWorkflowTaskCompleted, api.EventWorkflowCompleted,
+	}
+	if len(h.Events) != len(want) {
+		t.Fatalf("history has %d events, want %d", len(h.Events), len(want))
+	}
+	for i, ev := range h.Events {
+		if ev.Type != want[i] {
+			t.Fatalf("event %d = %s, want %s", i+1, ev.Type, want[i])
+		}
+	}
+}
+
+func TestRetriesWithBackoff(t *testing.T) {
+	e := setup(t, examples.Register)
+	info := e.run(t, "flaky-1", "Flaky", examples.FlakyInput{FailTimes: 2})
+	if info.Status != api.StatusCompleted || string(info.Result) != `"succeeded on attempt 3"` {
+		t.Fatalf("info = %+v", info)
+	}
+	h, _ := e.c.History(e.ctx, "flaky-1")
+	var attemptFailed []api.Event
+	for _, ev := range h.Events {
+		if ev.Type == api.EventActivityAttemptFailed {
+			attemptFailed = append(attemptFailed, ev)
+		}
+	}
+	if len(attemptFailed) != 2 {
+		t.Fatalf("attempt failures = %d", len(attemptFailed))
+	}
+	// Backoff: second retry waited ~2x the first (100ms, 200ms, ±20% jitter).
+	gap := attemptFailed[1].Time.Sub(attemptFailed[0].Time)
+	if gap < 80*time.Millisecond {
+		t.Fatalf("retry gap %v shorter than minimum backoff", gap)
+	}
+}
+
+func TestRetriesExhaustedFailsWorkflow(t *testing.T) {
+	e := setup(t, examples.Register)
+	info := e.run(t, "flaky-2", "Flaky", examples.FlakyInput{FailTimes: 99})
+	if info.Status != api.StatusFailed || !strings.Contains(info.Failure.Message, "after 5 attempt(s)") {
+		t.Fatalf("info = %+v failure=%+v", info, info.Failure)
+	}
+}
+
+func TestNonRetryableFailsFast(t *testing.T) {
+	e := setup(t, examples.Register)
+	info := e.run(t, "flaky-3", "Flaky", examples.FlakyInput{NonRetrying: true})
+	if info.Status != api.StatusFailed || !strings.Contains(info.Failure.Message, "after 1 attempt(s)") {
+		t.Fatalf("info = %+v failure=%+v", info, info.Failure)
+	}
+}
+
+func TestFanOut(t *testing.T) {
+	e := setup(t, examples.Register)
+	info := e.run(t, "fan-1", "FanOut", 10)
+	if info.Status != api.StatusCompleted || string(info.Result) != "385" {
+		t.Fatalf("info = %+v", info)
+	}
+}
+
+// A deploy changes workflow code under a running workflow: the run must be
+// blocked with a NonDeterminism task failure, not silently corrupted.
+func TestNonDeterminismBlocksRun(t *testing.T) {
+	gate := make(chan struct{})
+	var version atomic.Int32
+	version.Store(1)
+	e := setup(t, func(w *worker.Worker) {
+		worker.RegisterWorkflow(w, "Evolving", func(ctx workflow.Context, _ any) (string, error) {
+			name := "StepV1"
+			if version.Load() == 2 {
+				name = "StepV2"
+			}
+			if err := workflow.ExecuteActivity(ctx, name, nil).Get(ctx, nil); err != nil {
+				return "", err
+			}
+			return "done", nil
+		})
+		worker.RegisterActivity(w, "StepV1", func(ctx context.Context, _ any) (any, error) {
+			<-gate // hold the activity until we have "deployed" v2
+			return nil, nil
+		})
+	})
+	if _, err := e.c.StartWorkflow(e.ctx, "evolve-1", "Evolving", "default", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		h, _ := e.c.History(e.ctx, "evolve-1")
+		return len(h.Events) >= 3
+	})
+	version.Store(2) // "deploy" incompatible code while the run is mid-flight
+	close(gate)
+	var info api.RunInfo
+	waitFor(t, func() bool {
+		info, _ = e.c.Describe(e.ctx, "evolve-1")
+		return info.LastTaskFailure != nil
+	})
+	if info.Status != api.StatusRunning || info.LastTaskFailure.Type != api.FailureNonDeterminism {
+		t.Fatalf("info = %+v", info)
+	}
+	if !strings.Contains(info.LastTaskFailure.Message, `name="StepV1"`) || !strings.Contains(info.LastTaskFailure.Message, `name="StepV2"`) {
+		t.Fatalf("diff missing names:\n%s", info.LastTaskFailure.Message)
+	}
+	fmt.Println("non-determinism surfaced to describe:\n" + info.LastTaskFailure.Message)
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met in time")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAPIErrors(t *testing.T) {
+	e := setup(t, examples.Register)
+	if _, err := e.c.Describe(e.ctx, "nope"); !api.IsCode(err, api.CodeNotFound) {
+		t.Fatalf("want not_found, got %v", err)
+	}
+	if _, err := e.c.StartWorkflow(e.ctx, "", "Greeting", "default", nil); !api.IsCode(err, api.CodeBadRequest) {
+		t.Fatalf("want bad_request, got %v", err)
+	}
+	raw, _ := json.Marshal("x")
+	if _, err := e.c.StartWorkflow(e.ctx, "dup", "Greeting", "nobody-polls-this", json.RawMessage(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.StartWorkflow(e.ctx, "dup", "Greeting", "nobody-polls-this", json.RawMessage(raw)); !api.IsCode(err, api.CodeAlreadyStarted) {
+		t.Fatalf("want already_started, got %v", err)
+	}
+}
