@@ -682,7 +682,11 @@ func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
 		for _, t := range expired {
 			switch t.Kind {
 			case store.KindWorkflow:
-				t.LeaseOwner, t.LeaseExpiresAt, t.VisibleAt = "", time.Time{}, now
+				// Keep the original visible_at: polls serve oldest-visible
+				// first, so work recovered from a dead worker goes ahead of
+				// newer tasks instead of queueing behind the whole backlog.
+				// (Measured: EVIDENCE E7.)
+				t.LeaseOwner, t.LeaseExpiresAt = "", time.Time{}
 				if err := tx.UpdateTask(t); err != nil {
 					return err
 				}

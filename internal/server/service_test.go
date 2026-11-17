@@ -453,3 +453,21 @@ func TestLeasedTasksByOwner(t *testing.T) {
 		t.Fatalf("other owner sees %+v", lt)
 	}
 }
+
+// A workflow task recovered from a dead worker must not queue behind tasks
+// that became visible after it.
+func TestReapedWorkflowTaskKeepsQueuePosition(t *testing.T) {
+	f := newFixture(t)
+	f.start("old")
+	stuck := f.pollWF() // worker dies holding it
+	f.clk.Advance(5 * time.Second)
+	f.start("new") // visible later than "old"
+	f.clk.Advance(6 * time.Second)
+	if f.reap() != 1 {
+		t.Fatal("expected the stuck workflow task to be reaped")
+	}
+	next := f.pollWF()
+	if next == nil || next.WorkflowID != "old" || next.TaskID != stuck.TaskID {
+		t.Fatalf("recovered task lost its place in the queue: got %+v", next)
+	}
+}
