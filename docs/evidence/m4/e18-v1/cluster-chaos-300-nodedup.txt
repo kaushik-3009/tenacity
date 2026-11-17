@@ -1,0 +1,29 @@
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e18-nd workflows=300 workers=4 shards=4 kill-every=1s server-kill-every=3s cluster-nodes=3 seed=7 dedup=false
+  t= 14.4s running=300 worker_kills=5 self_crashes=17 server_kills=3
+  t= 25.7s running=199 worker_kills=11 self_crashes=32 server_kills=6
+  t= 35.9s running=45 worker_kills=20 self_crashes=39 server_kills=8
+
+==== chaos report ====
+duration            41.6s
+workflows           started=300 completed=300 failed=0 lost=0 approved=300 approval_timed_out=0
+worker deaths       external_kills=27 self_crashes=43 map[after_activity:19 before_activity:15 before_wf_complete:9] (worker processes started=74)
+server kills        10
+signals             sent=300 not_running=0 failed=0
+side effects        dedup=false requests=622 applied=622 dedup_hits=0 expected=600 duplicates=22 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=219 activity=141 workflow=78 unresolved=1 finished_by_holder=1
+recovery (all)      n=217 p50=1745ms p90=3640ms p99=4292ms max=6519ms mean=2041ms
+recovery (activity) n=140 p50=1508ms p90=3640ms p99=4165ms max=4721ms mean=1833ms
+recovery (wf task)  n=77 p50=2170ms p90=3474ms p99=6519ms max=6519ms mean=2420ms
+detect (activity)   n=140 p50=1028ms p90=1786ms p99=3565ms max=3621ms mean=1265ms
+server downtime     n=9 p50=3161ms p90=4165ms p99=4165ms max=4165ms mean=3121ms
+server resume       n=9 p50=8ms p90=58ms p99=58ms max=58ms mean=22ms
+shards re-served    n=4 p50=1354ms p90=2598ms p99=2598ms max=2598ms mean=1629ms
+timer lag           n=300 p50=0ms p90=325ms p99=1073ms max=2268ms mean=99ms
+timer lag (outage)  n=232 p50=0ms p90=518ms p99=1076ms max=2268ms mean=122ms
+backlog             activity p50=0 p90=0 max=40 | workflow p50=0 p90=241 max=267  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=300 events=7358 replayed=300 violations=0
+RESULT              FAIL
+  - 22 logical side effects applied more than once
+  - 1 orphaned tasks never finished
+report              C:\Users\91914\AppData\Local\Temp\e18-nd\report.json
+no-dedup exit 1 (1 expected)
