@@ -1,7 +1,8 @@
 // Command tenacity runs the server, a worker, or client operations.
 //
 //	tenacity server   [-data-dir tenacity-data] [-shards 4] [-addr 127.0.0.1:7233]
-//	tenacity worker   [-server URL] [-queue default]
+//	tenacity server   -node-id 1 -peers 1=127.0.0.1:7201,2=127.0.0.1:7202,3=127.0.0.1:7203 [-data-dir D]
+//	tenacity worker   [-server URL[,URL...]] [-queue default]
 //	tenacity start    -type T [-id ID] [-input JSON] [-queue default] [-wait]
 //	tenacity describe ID
 //	tenacity history  ID [-json]
@@ -28,6 +29,8 @@ import (
 	"tenacity/api"
 	"tenacity/examples"
 	"tenacity/internal/clock"
+	"tenacity/internal/cluster"
+	"tenacity/internal/raft"
 	"tenacity/internal/server"
 	"tenacity/internal/store"
 	"tenacity/internal/verify"
@@ -108,6 +111,9 @@ func runServer(args []string) error {
 	wfTimeout := fs.Duration("workflow-task-timeout", 10*time.Second, "workflow task lease")
 	sync := fs.String("synchronous", "FULL", "SQLite synchronous pragma (FULL for durability)")
 	verbose := fs.Bool("v", false, "debug logging")
+	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID in -peers (0 = single-node mode)")
+	peers := fs.String("peers", "", "cluster mode: all nodes as id=host:port,... (this node listens on its own entry; -addr is ignored)")
+	deadAfter := fs.Duration("dead-after", 3*time.Second, "cluster mode: a node whose heartbeat has not changed for this long is dead")
 	_ = fs.Parse(args)
 
 	level := slog.LevelInfo
@@ -115,6 +121,16 @@ func runServer(args []string) error {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	if *nodeID != 0 {
+		if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
+			*numShards = 4
+		}
+		cfg := server.DefaultConfig()
+		cfg.PollTimeout = *pollTimeout
+		cfg.WorkflowTaskTimeout = *wfTimeout
+		return runClusterServer(log, raft.NodeID(*nodeID), *peers, *dataDir, *numShards, *sync, *deadAfter, cfg)
+	}
 
 	if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
 		*numShards = 4
@@ -157,22 +173,21 @@ func runServer(args []string) error {
 
 func runWorker(args []string) error {
 	fs := flag.NewFlagSet("worker", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	queue := fs.String("queue", "default", "task queue")
 	id := fs.String("id", "", "worker id (default host:pid)")
 	_ = fs.Parse(args)
 
-	w := worker.New(client.New(*srv), worker.Options{TaskQueue: *queue, WorkerID: *id})
-	examples.Register(w)
+	g := worker.NewGroup(*srv, worker.Options{TaskQueue: *queue, WorkerID: *id}, examples.Register)
 	ctx, cancel := signalContext()
 	defer cancel()
-	slog.Info("worker started", "id", w.ID(), "queue", *queue, "server", *srv)
-	return w.Run(ctx)
+	slog.Info("worker started", "id", g[0].ID(), "queue", *queue, "servers", *srv)
+	return g.Run(ctx)
 }
 
 func runStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	typ := fs.String("type", "", "workflow type (required)")
 	id := fs.String("id", "", "workflow id (default: <type>-<unix nanos>)")
 	input := fs.String("input", "null", "workflow input as JSON")
@@ -229,7 +244,7 @@ func oneArg(fs *flag.FlagSet, args []string) (string, error) {
 
 func runDescribe(args []string) error {
 	fs := flag.NewFlagSet("describe", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	id, err := oneArg(fs, args)
 	if err != nil {
 		return err
@@ -243,7 +258,7 @@ func runDescribe(args []string) error {
 
 func runHistory(args []string) error {
 	fs := flag.NewFlagSet("history", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	asJSON := fs.Bool("json", false, "print raw JSON events")
 	id, err := oneArg(fs, args)
 	if err != nil {
@@ -298,7 +313,7 @@ func details(ev api.Event) string {
 
 func runList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	status := fs.String("status", "", "filter by status (RUNNING, COMPLETED, FAILED)")
 	limit := fs.Int("limit", 20, "max runs")
 	_ = fs.Parse(args)
@@ -366,7 +381,7 @@ func runVerify(args []string) error {
 
 func runSignal(args []string) error {
 	fs := flag.NewFlagSet("signal", flag.ExitOnError)
-	srv := fs.String("server", defaultServer(), "server URL")
+	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
 	name := fs.String("name", "", "signal name (required)")
 	input := fs.String("input", "null", "signal payload as JSON")
 	id, err := oneArg(fs, args)
@@ -383,5 +398,42 @@ func runSignal(args []string) error {
 		return err
 	}
 	fmt.Printf("signalled %s: %s\n", id, *name)
+	return nil
+}
+
+// runClusterServer runs one node of a cluster (ADR-0014): every node shares
+// dataDir; shard ownership is decided through the metadata Raft group.
+func runClusterServer(log *slog.Logger, id raft.NodeID, peerList, dataDir string, shards int, sync string, deadAfter time.Duration, cfg server.Config) error {
+	peers, err := cluster.ParsePeers(peerList)
+	if err != nil {
+		return err
+	}
+	self, ok := peers[id]
+	if !ok {
+		return fmt.Errorf("-node-id %d is not in -peers", id)
+	}
+	n, err := cluster.Start(cluster.Config{ID: id, Peers: peers, DataDir: dataDir, Shards: shards, Synchronous: sync,
+		Server: cfg, DeadAfter: deadAfter, Logger: log})
+	if err != nil {
+		return err
+	}
+	defer n.Close()
+	ln, err := net.Listen("tcp", strings.TrimPrefix(self, "http://"))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	srv := &http.Server{Handler: n.Handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
+		defer c()
+		_ = srv.Shutdown(shCtx)
+	}()
+	log.Info("tenacity cluster node listening", "node", id, "addr", ln.Addr().String(), "data_dir", dataDir)
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
 	return nil
 }

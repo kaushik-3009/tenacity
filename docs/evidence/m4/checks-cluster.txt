@@ -1,0 +1,76 @@
+base 261bb74 + working tree (cluster mode slice, after forward fix)
+2026-11-17T08:41:37Z
+go version go1.27.4 windows/amd64
+== gofmt -l .
+== go vet ./...
+vet ok
+== staticcheck ./...
+staticcheck ok
+== go build ./...
+build ok
+== go test -short -count=1 -p 2 ./...
+ok  	tenacity/internal/effector	0.642s
+ok  	tenacity/internal/kv	0.564s
+ok  	tenacity/internal/kvsim	2.786s
+ok  	tenacity/internal/linz	0.504s
+ok  	tenacity/internal/matching	0.574s
+ok  	tenacity/internal/meta	1.685s
+ok  	tenacity/internal/ownership	0.972s
+ok  	tenacity/internal/ownership/ownsim	8.915s
+ok  	tenacity/internal/raft	0.483s
+ok  	tenacity/internal/raftsim	5.446s
+ok  	tenacity/internal/server	0.646s
+ok  	tenacity/internal/store	7.613s
+ok  	tenacity/internal/verify	1.293s
+ok  	tenacity/sdk/workflow	0.586s
+ok  	tenacity/test/chaos	0.605s
+ok  	tenacity/test/integration	8.340s
+ok  	tenacity/test/property	0.587s
+== go test -count=1 -run TestConcurrentOpenOfNewFile -v ./internal/store
+=== RUN   TestConcurrentOpenOfNewFile
+--- PASS: TestConcurrentOpenOfNewFile (1.20s)
+PASS
+ok  	tenacity/internal/store	2.098s
+== go test -count=1 -run 'TestCluster' -v ./test/integration (x10)
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 705ms (map[0:2 1:2 2:3 3:3] -> map[0:1 1:1 2:3 3:3])
+--- PASS: TestClusterFailover (2.33s)
+PASS
+ok  	tenacity/test/integration	2.533s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 707ms (map[0:3 1:2 2:2 3:3] -> map[0:1 1:2 2:2 3:1])
+--- PASS: TestClusterFailover (2.29s)
+PASS
+ok  	tenacity/test/integration	2.492s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.258s (map[0:1 1:1 2:2 3:2] -> map[0:3 1:3 2:2 3:2])
+--- PASS: TestClusterFailover (2.68s)
+PASS
+ok  	tenacity/test/integration	2.868s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 755ms (map[0:3 1:3 2:2 3:2] -> map[0:1 1:1 2:2 3:2])
+--- PASS: TestClusterFailover (2.32s)
+PASS
+ok  	tenacity/test/integration	2.488s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.013s (map[0:1 1:1 2:3 3:3] -> map[0:2 1:2 2:3 3:3])
+--- PASS: TestClusterFailover (2.45s)
+PASS
+ok  	tenacity/test/integration	2.617s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 1.26s (map[0:3 1:3 2:1 3:1] -> map[0:2 1:2 2:1 3:1])
+--- PASS: TestClusterFailover (2.59s)
+PASS
+ok  	tenacity/test/integration	2.762s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 705ms (map[0:1 1:3 2:3 3:1] -> map[0:2 1:3 2:3 3:2])
+--- PASS: TestClusterFailover (2.17s)
+PASS
+ok  	tenacity/test/integration	2.331s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 704ms (map[0:3 1:2 2:3 3:2] -> map[0:1 1:2 2:1 3:2])
+--- PASS: TestClusterFailover (2.08s)
+PASS
+ok  	tenacity/test/integration	2.263s
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 754ms (map[0:2 1:2 2:3 3:3] -> map[0:1 1:1 2:3 3:3])
+--- PASS: TestClusterFailover (2.17s)
+PASS
+ok  	tenacity/test/integration	2.364s
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 1.108s (map[0:2 1:2 2:1 3:1] -> map[0:3 1:3 2:1 3:1])
+--- PASS: TestClusterFailover (2.56s)
+PASS
+ok  	tenacity/test/integration	2.734s
+== go test -count=1 ./test/chaos (full)
+ok  	tenacity/test/chaos	23.439s

@@ -105,6 +105,10 @@ func statusFor(code string) int {
 		return http.StatusConflict
 	case api.CodeBadRequest:
 		return http.StatusBadRequest
+	case api.CodeNotOwner:
+		return http.StatusMisdirectedRequest
+	case api.CodeUnavailable:
+		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError
 }

@@ -324,12 +324,18 @@ const (
 	// drop it.
 	CodeUnhandledEvents = "unhandled_events"
 	CodeInternal        = "internal"
+	// CodeNotOwner: cluster mode, the shard is served by another node (the
+	// receiving node normally forwards the request; clients rarely see it).
+	CodeNotOwner = "not_owner"
+	// CodeUnavailable: retry later (e.g. the shard's owner is failing over).
+	CodeUnavailable = "unavailable"
 )
 
 // Error is the error body returned by the server and surfaced by the client.
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Shard   *int   `json:"shard,omitempty"` // with not_owner
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -343,4 +349,14 @@ func IsCode(err error, code string) bool {
 // Errorf builds an *Error.
 func Errorf(code, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+}
+
+// OwnershipStatus is a cluster node's view, served at GET /v1/admin/ownership
+// (cluster mode only, ADR-0014).
+type OwnershipStatus struct {
+	Node       string         `json:"node"`
+	Held       map[int]uint64 `json:"held"` // shard -> epoch this node serves
+	RaftState  string         `json:"raft_state"`
+	RaftTerm   uint64         `json:"raft_term"`
+	RaftLeader string         `json:"raft_leader"`
 }

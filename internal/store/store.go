@@ -19,6 +19,10 @@ var (
 	ErrAlreadyStarted = errors.New("workflow already running")
 	// ErrConflict is returned when an optimistic-concurrency check fails.
 	ErrConflict = errors.New("concurrent modification")
+	// ErrFenced: this handle's ownership epoch is no longer the shard's
+	// current epoch (another node claimed the shard). Nothing was written;
+	// the caller must stop serving the shard.
+	ErrFenced = errors.New("shard ownership lost (fenced)")
 )
 
 // TaskKind distinguishes workflow tasks from activity tasks.

@@ -13,7 +13,6 @@ import (
 
 	"tenacity/api"
 	"tenacity/internal/chaosapp"
-	"tenacity/sdk/client"
 	"tenacity/sdk/worker"
 )
 
@@ -59,12 +58,12 @@ func runWorker(args []string) error {
 		},
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	w := worker.New(client.New(*srv), worker.Options{
+	// -server may list every cluster node: one poller set per node.
+	g := worker.NewGroup(*srv, worker.Options{
 		TaskQueue: chaosapp.TaskQueue, WorkerID: *id, WorkflowPollers: 2, ActivityPollers: 8,
 		Logger: log, Hooks: hooks,
-	})
-	chaosapp.Register(w, *eff)
+	}, func(w *worker.Worker) { chaosapp.Register(w, *eff) })
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	return w.Run(ctx)
+	return g.Run(ctx)
 }

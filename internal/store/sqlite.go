@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"tenacity/api"
@@ -77,6 +78,16 @@ CREATE TABLE IF NOT EXISTS timers (
   PRIMARY KEY (run_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS timers_fire_at ON timers(fire_at);
+
+-- Shard ownership fencing (ADR-0013). One row. A node that claims the shard
+-- in the metadata store (epoch from Raft) raises epoch here before serving;
+-- every write transaction of a fenced handle re-checks it, so a deposed
+-- owner's writes fail instead of interleaving with the new owner's.
+CREATE TABLE IF NOT EXISTS shard_meta (
+  id    INTEGER PRIMARY KEY CHECK (id = 0),
+  epoch INTEGER NOT NULL,
+  owner TEXT NOT NULL
+);
 `
 
 // SQLiteOptions configures OpenSQLite.
@@ -84,11 +95,19 @@ type SQLiteOptions struct {
 	// Synchronous is the SQLite synchronous pragma. "FULL" (default) is
 	// required for the durability claims in DESIGN.md; tests may use "OFF".
 	Synchronous string
+	// RequireFence (cluster mode): refuse write transactions (ErrFenced)
+	// until Acquire has succeeded on this handle, so a node can never write
+	// a shard it was not given, even through a bug in its ownership checks.
+	RequireFence bool
 }
 
 // SQLite implements Store on a single SQLite file.
 type SQLite struct {
 	db *sql.DB
+	// fence is the ownership epoch this handle holds (0 = unfenced: the
+	// single-node mode, where no other process may open the file).
+	fence        atomic.Uint64
+	requireFence bool
 }
 
 // OpenSQLite opens (creating if needed) the database at path.
@@ -116,15 +135,47 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
-	if _, err := db.Exec(schema); err != nil {
+	if err := setup(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
+		return nil, err
 	}
-	if err := migrate(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+	return &SQLite{db: db, requireFence: opts.RequireFence}, nil
+}
+
+// setup applies the schema and migrations in one BEGIN IMMEDIATE transaction.
+// Several processes may open a new file at once (cluster nodes starting
+// together). Auto-commit DDL that upgrades a read lock to a write lock, and
+// the first switch to WAL mode, can fail with SQLITE_BUSY without consulting
+// busy_timeout, so the whole setup is retried on "locked" errors.
+func setup(db *sql.DB) error {
+	var err error
+	for attempt := 0; attempt < 100; attempt++ {
+		if err = setupOnce(db); err == nil || !isLocked(err) {
+			return err
+		}
+		time.Sleep(time.Duration(10+attempt*5) * time.Millisecond)
 	}
-	return &SQLite{db: db}, nil
+	return err
+}
+
+func setupOnce(db *sql.DB) error {
+	tx, err := db.Begin() // BEGIN IMMEDIATE (_txlock), which honours busy_timeout
+	if err != nil {
+		return fmt.Errorf("apply schema: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil {
+		return fmt.Errorf("apply schema: %w", err)
+	}
+	if err := migrate(tx); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	return tx.Commit()
+}
+
+func isLocked(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "SQLITE_BUSY") || strings.Contains(s, "database is locked")
 }
 
 // schemaVersion is stored in PRAGMA user_version.
@@ -132,11 +183,15 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 //	1: M1 schema
 //	2: tasks.started_at (attempt start, caps heartbeat lease extension)
 //	3: timers table (created by the schema script; no data migration)
-const schemaVersion = 3
+//	4: shard_meta table (created by the schema script; no data migration)
+const schemaVersion = 4
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
-func migrate(db *sql.DB) error {
+func migrate(db interface {
+	Exec(string, ...any) (sql.Result, error)
+	QueryRow(string, ...any) *sql.Row
+}) error {
 	var v int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
 		return err
@@ -166,10 +221,73 @@ func (s *SQLite) Pragma(name string) (string, error) {
 
 func (s *SQLite) Close() error { return s.db.Close() }
 
+// Acquire makes this handle the shard's writer at epoch (from the metadata
+// store's ownership record). It succeeds iff epoch is above the stored epoch,
+// or equal with the same owner (idempotent re-acquire after a restart).
+// From then on every Tx re-checks the stored epoch and fails with ErrFenced
+// once a higher epoch has been acquired by anyone.
+func (s *SQLite) Acquire(ctx context.Context, owner string, epoch uint64) error {
+	if epoch == 0 {
+		return errors.New("store: epoch must be > 0")
+	}
+	tx, err := s.db.BeginTx(ctx, nil) // BEGIN IMMEDIATE: holds the write lock
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var cur uint64
+	var curOwner string
+	switch err := tx.QueryRow(`SELECT epoch, owner FROM shard_meta WHERE id = 0`).Scan(&cur, &curOwner); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	}
+	if epoch < cur || (epoch == cur && owner != curOwner) {
+		return fmt.Errorf("%w: acquire epoch %d by %q, shard is at epoch %d (%q)", ErrFenced, epoch, owner, cur, curOwner)
+	}
+	if _, err := tx.Exec(`INSERT INTO shard_meta(id, epoch, owner) VALUES (0, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET epoch = excluded.epoch, owner = excluded.owner`, epoch, owner); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.fence.Store(epoch)
+	return nil
+}
+
+// Ownership returns the stored epoch and owner (0, "" if never acquired).
+func (s *SQLite) Ownership(ctx context.Context) (uint64, string, error) {
+	var e uint64
+	var o string
+	err := s.db.QueryRowContext(ctx, `SELECT epoch, owner FROM shard_meta WHERE id = 0`).Scan(&e, &o)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", nil
+	}
+	return e, o, err
+}
+
 func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	// The fencing check runs inside the same IMMEDIATE transaction as the
+	// writes, so no Acquire can commit between the check and the writes.
+	if s.requireFence && s.fence.Load() == 0 {
+		_ = tx.Rollback()
+		return fmt.Errorf("%w: shard not acquired by this node", ErrFenced)
+	}
+	if f := s.fence.Load(); f != 0 {
+		var cur uint64
+		if err := tx.QueryRow(`SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("fencing check: %w", err)
+		}
+		if cur != f {
+			_ = tx.Rollback()
+			return fmt.Errorf("%w: handle epoch %d, shard epoch %d", ErrFenced, f, cur)
+		}
 	}
 	if err := fn(&sqliteTx{tx: tx}); err != nil {
 		_ = tx.Rollback()

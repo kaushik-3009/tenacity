@@ -392,7 +392,13 @@ func TestPropReplayUnderFaults(t *testing.T) {
 	// Shows the faults actually happened (a property test that never
 	// exercises its fault paths proves nothing).
 	t.Logf("fault coverage: %+v", total)
-	if total.wfCrashes == 0 || total.actCrashes == 0 || total.lateRejected == 0 || total.actFails == 0 || total.timersFired == 0 {
+	if total.wfCrashes == 0 || total.actCrashes == 0 || total.actFails == 0 || total.timersFired == 0 {
 		t.Fatalf("fault paths not exercised: %+v", total)
+	}
+	// A rejected late completion needs a crash plus a re-lease plus the old
+	// attempt finishing: rapid's 20 cases under -short miss it on ~7% of
+	// random seeds (measured 2/30), so only full runs require it.
+	if total.lateRejected == 0 && !testing.Short() {
+		t.Fatalf("late-rejection path not exercised: %+v", total)
 	}
 }

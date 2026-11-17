@@ -1,0 +1,56 @@
+{
+  "seeds": 10000,
+  "first_seed": 1,
+  "config_of_first_seed": {
+    "Seed": 1,
+    "Nodes": 3,
+    "Steps": 1709,
+    "ElectionTick": 10,
+    "HeartbeatTick": 1,
+    "MinDelay": 1,
+    "MaxDelay": 2,
+    "DropRate": 0.1823524508715571,
+    "DupRate": 0.03706781945404032,
+    "PCrash": 0.015944052511127373,
+    "PRestart": 0.03627240839806812,
+    "PPartition": 0.016211852555670144,
+    "PHeal": 0.025728078458735388,
+    "PCrashLeader": 0.018955939696495058,
+    "MaxEntriesPerMsg": 1,
+    "ClockSkew": true,
+    "ProposeRate": 0.7338126314579532,
+    "HealSteps": 3000
+  },
+  "failed_seeds": 0,
+  "violations_by_kind": {},
+  "first_failures": null,
+  "totals": {
+    "committed_entries": 777038,
+    "crashes": 395870,
+    "delivered": 62691669,
+    "dropped": 18641757,
+    "duplicated": 3730936,
+    "elections": 210639,
+    "partitions": 200604,
+    "restarts": 387068
+  },
+  "heal_steps_to_converge": {
+    "max": 306,
+    "p50": 59,
+    "p99": 148
+  },
+  "kv": {
+    "Ops": 456704,
+    "Retries": 2320728,
+    "Redirects": 1166252,
+    "DupCommits": 116267,
+    "MaxHistoryOp": 238
+  },
+  "wall_s": 112.0741556,
+  "parallel": 2,
+  "environment": {
+    "go": "go1.27.4",
+    "goos": "windows",
+    "num_cpu": 8
+  }
+}

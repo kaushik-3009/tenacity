@@ -1,0 +1,75 @@
+{
+  "seeds": 10000,
+  "first_seed": 1,
+  "config_of_first_seed": {
+    "Seed": 1,
+    "Nodes": 3,
+    "Steps": 1709,
+    "ElectionTick": 10,
+    "HeartbeatTick": 1,
+    "MinDelay": 1,
+    "MaxDelay": 2,
+    "DropRate": 0.1823524508715571,
+    "DupRate": 0.03706781945404032,
+    "PCrash": 0.015944052511127373,
+    "PRestart": 0.03627240839806812,
+    "PPartition": 0.016211852555670144,
+    "PHeal": 0.025728078458735388,
+    "PCrashLeader": 0.018955939696495058,
+    "MaxEntriesPerMsg": 1,
+    "ClockSkew": true,
+    "ProposeRate": 0.7338126314579532,
+    "HealSteps": 3000
+  },
+  "failed_seeds": 1,
+  "violations_by_kind": {
+    "LeaderCompleteness": 1
+  },
+  "first_failures": [
+    {
+      "Seed": 9736,
+      "Step": 594,
+      "Kind": "LeaderCompleteness",
+      "Detail": "leader 1 (term 24) has a different entry at committed index 8"
+    }
+  ],
+  "totals": {
+    "committed_entries": 955325,
+    "crashes": 396432,
+    "delivered": 77890473,
+    "dropped": 19028392,
+    "duplicated": 4079078,
+    "elections": 211038,
+    "partitions": 200821,
+    "restarts": 387567
+  },
+  "heal_steps_to_converge": {
+    "max": 1068,
+    "p50": 82,
+    "p99": 266
+  },
+  "kv": {
+    "Ops": 627381,
+    "Retries": 2220610,
+    "Redirects": 1128927,
+    "DupCommits": 123152,
+    "MaxHistoryOp": 894
+  },
+  "ownership": {
+    "acquires_rejected": 1042,
+    "claims_lost": 27665,
+    "claims_won": 73114,
+    "late_writes_sent": 174869,
+    "pauses": 245186,
+    "steals_attempted": 41723,
+    "writes_accepted": 6075860,
+    "writes_fenced": 1076014
+  },
+  "wall_s": 87.284924,
+  "parallel": 2,
+  "environment": {
+    "go": "go1.27.4",
+    "goos": "windows",
+    "num_cpu": 8
+  }
+}

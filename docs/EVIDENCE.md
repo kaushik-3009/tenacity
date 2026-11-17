@@ -636,6 +636,199 @@ heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
 
 ---
 
+## E12 — Raft liveness bug found by the simulator (seed 74) · measured
+
+* Date: 2026-11-17 · SHA: 8afb332 · Windows 11, 8 logical CPUs, go1.27.4
+* Command: `go test ./internal/raftsim -run 'TestRegressionSeed74|TestSimIsDeterministic' -v -count=1`
+* Raw: `docs/evidence/m4/seed74-regression.txt` (PASS, converged 11 steps after healing)
+* What happened: `DefaultConfig(74)` reported a Liveness violation (no leader after
+  healing). Cause: a stale-log node with a fast clock sent higher-term vote requests; the
+  up-to-date followers rejected the vote but still reset their election timers, so none
+  of them ever campaigned. Fix: adopt the term without resetting the timer unless the vote
+  is granted (Raft Figure 2). The regression test fails before the fix and passes after.
+* Limitations: one seed, one bug; liveness is checked only within a bounded heal window
+  (`HealSteps`).
+
+## E13 — Mutation testing of the Raft simulator (swarm mode) · measured
+
+* Date: 2026-11-17 · SHA: 8afb332 (mutations applied to a temporary copy, file restored,
+  verified with `git diff --stat`) · Windows 11, 8 logical CPUs, go1.27.4
+* Command: `PARALLEL=2 bash scripts/mutate-raft.sh 1000` (1,000 `SwarmConfig` seeds per mutation)
+* Raw: `docs/evidence/m4/mutation-swarm-1000.txt`
+
+| planted bug | seeds that fail (of 1,000) | first violation kind |
+|---|---|---|
+| leader commits old-term entries by counting (Figure 8) | 7 | LeaderCompleteness |
+| vote ignores "candidate log up to date" | 903 | LeaderCompleteness |
+| follower commits past last new entry | 39 | StateMachineSafety |
+| vote not persisted before reply | 4 | ElectionSafety (+ LogMatching) |
+| truncate log on every append | 893 | Panic / LeaderCompleteness / Liveness |
+
+* Result: **5 of 5 caught.** The real code (same SHA, same runner) reported 0 violations
+  on 2,000 swarm seeds earlier the same day
+  (console output only, not saved; superseded by E15, 10,000 seeds with raw output).
+* Context: the first round, using one fixed fault profile (`DefaultConfig`, 2,000 seeds),
+  caught 1 of 5. Swarm configs, leader-targeted crashes and recording panics as violations
+  were added in response.
+* Limitations: two bugs are rare-hit (Figure 8: 0.7% of seeds; unpersisted vote: 0.4%),
+  so runs of fewer than ~1,000 seeds may miss them. Five mutations are a sample of
+  known Raft bugs, not proof of correctness.
+
+## E14 — Replicated metadata KV: linearizability and exactly-once under retries · measured
+
+* Date: 2026-11-17 · SHA: de369cf (clean tree) · Windows 11, 8 logical CPUs, go1.27.4
+* Commands (`bin/raftsim.exe` built from that SHA; 2 parallel simulations, below-normal priority):
+  * `raftsim -kv -seeds 10000` → raw `docs/evidence/m4/kv-swarm-10000.txt` / `.json`
+  * `raftsim -kv -seeds 1000 -kv-no-dedup` and `raftsim -kv -seeds 1000 -kv-local-reads -v`
+    → raw `docs/evidence/m4/kv-negative-controls-1000.txt`
+  * checks and tests at the same change: `checks-kv.txt`, `tests-kv.txt`
+* Setup: per-seed swarm profile (3 or 5 nodes, loss up to 30%, duplication up to 10%, crashes,
+  leader crashes, partitions, clock skew) plus 2–6 clients doing get/put/append/cas on 1–4
+  keys, with timeouts, retries at random nodes and leader redirects. All operations go
+  through the Raft log; each client history is checked with `internal/linz`.
+
+| run | seeds | client ops | retries | retried requests deduplicated | violations |
+|---|---|---|---|---|---|
+| real KV | 10,000 | 456,704 | 2,320,728 | 116,267 | **0** |
+| control: no dedup | 1,000 | 48,288 | 234,496 | 0 (disabled) | 789 seeds (Linearizability) |
+| control: leader-local reads | 1,000 | 52,212 | 227,603 | 7,964 | 5 seeds (Linearizability) |
+
+* Faults in the 10k run: 395,870 crashes, 200,604 partitions, 18.6M dropped and 3.7M
+  duplicated Raft messages. After healing, every pending request completed within 306
+  steps (p50 59, p99 148). Largest per-key history checked: 238 operations. Wall time 112 s.
+* Limitations: the stale-read control is caught on only 0.5% of seeds (ADR-0012), so
+  "0 violations" says much more about duplicates than about stale reads. Simulated clients
+  and network, not a deployed cluster. The runner's banner prints `nodes=5 steps=2000`
+  (flag defaults) even in swarm mode, where each seed has its own profile.
+
+## E15 — Raft core on 10,000 swarm seeds · measured
+
+* Date: 2026-11-17 · SHA: de369cf (clean tree) · same machine and settings as E14
+* Command: `raftsim -seeds 10000` → raw `docs/evidence/m4/raft-swarm-10000.txt` / `.json`
+* Result: **0 violations** of Election Safety, Leader Append-Only, Log Matching, Leader
+  Completeness, State Machine Safety or liveness. 391,293 crashes, 382,509 restarts,
+  200,781 partitions, 201,850 elections, 69M dropped and 58M duplicated messages,
+  3.66M committed entries. Heal steps to converge: p50 33, p99 550, max 2,968. Wall time
+  1,636 s at 2 parallel simulations.
+* Limitations: the slowest seed converged at 2,968 of the 3,000 allowed heal steps, so the
+  liveness bound is close to tight for the worst profiles (no PreVote; batch size 1 makes
+  catch-up slow). This is a ticks-based model, not a performance measurement.
+
+## E16 — Shard ownership with fencing epochs · measured
+
+* Date: 2026-11-17 · Windows 11, 8 logical CPUs, go1.27.4 · `bin/raftsim.exe` at 2 parallel
+  simulations, below-normal priority
+* Store fencing (real SQLite, two handles on one file), SHA 74a6c96:
+  * `go test -count=1 -v ./internal/store -run 'Fenc|Acquire|Deposed|Unfenced'` → 4/4 pass
+    (raw `docs/evidence/m4/checks-ownership.txt`, with vet, staticcheck, build and all tests)
+  * Mutant with the in-transaction epoch check removed → both fencing tests fail: the
+    deposed owner's write succeeds, and it commits task 13 after the new owner's task 12
+    (raw `docs/evidence/m4/store-fencing-mutation.txt`; file restored, 0-line diff)
+* Protocol, simulated, SHA a481c1b (clean tree):
+  `raftsim -own -seeds 10000` → raw `docs/evidence/m4/own-swarm-10000.txt` / `.json`
+
+| run | seeds | claims won | takeovers attempted | writes accepted | writes fenced | violations |
+|---|---|---|---|---|---|---|
+| real protocol | 10,000 | 73,117 | 41,723 | 6,076,131 | 1,076,014 | **0** |
+| control: no fencing | 1,000 | 7,587 | 4,432 | 733,634 | (off) | 608 seeds: StaleWriteAccepted |
+| control: claims by put, not CAS | 1,000 | 10,438 | 4,483 | 855,814 | 98,101 | 859 seeds: EpochClaimedTwice, WriteByNonOwner (+271 Liveness) |
+
+* The 10k run also had 245,192 member pauses with 174,870 writes landing after the pause,
+  396,447 Raft node crashes, 200,832 partitions, and 627,395 KV operations (linearizable;
+  123,156 retried requests deduplicated). Every seed converged after healing (every shard
+  owned, acquired and written): p50 82 steps, p99 266, max 1,068.
+* Controls: raw `docs/evidence/m4/own-negative-controls-1000.txt`, run at SHA 74a6c96 (the
+  checker fix in E17 does not touch the ownership checks).
+* Limitations: shard storage is modelled as shared and reliable (delayed, never lost);
+  takeovers are random rather than driven by a failure detector; the server does not use
+  ownership yet; the cost of the per-transaction epoch check is not measured.
+
+## E17 — Simulator false positive found and fixed (Leader Completeness) · measured
+
+* Date: 2026-11-17. First 10k ownership run (SHA 74a6c96): 1 failed seed of 10,000,
+  `seed=9736 LeaderCompleteness: leader 1 (term 24) has a different entry at committed
+  index 8` (raw `docs/evidence/m4/own-swarm-10000-v1-checker-false-positive.txt`).
+* Diagnosis from a trace (`raftsim.DebugTrace`): n2 became leader of term 25 at t=592 and
+  committed index 8; n1 became leader of term 24 at t=594 on a delayed vote reply. Raft's
+  property covers only entries committed in *earlier* terms, so this is legal; the
+  checker compared new leaders against every committed entry.
+* Fix (SHA a481c1b): track the term each index was committed in (lowest term of any node
+  applying it, never below the real commit term) and check only earlier-term entries.
+  Regression test `TestRegressionSeed9736StaleTermLeaderIsNotAViolation`.
+* Did the fix weaken the checker? Raft mutation suite rerun (raw
+  `docs/evidence/m4/mutation-swarm-1000-v2.txt`): the same 5/5 planted bugs caught on the
+  same seeds and seed counts (7, 903, 39, 4, 893).
+* E14 and E15 were run with the stricter (false-positive-prone) checker and found 0
+  violations, so their results stand.
+
+## E18 — Cluster mode: real node processes killed · measured
+
+* Date: 2026-11-17 · Windows 11, 8 logical CPUs, go1.27.4 · everything on one laptop (3
+  node processes + 4 worker processes + the harness)
+* Final runs at SHA 261bb74 (clean tree), `bin/chaos` built from it, one run at a time:
+  `chaos -cluster-nodes 3 -shards 4 -workers 4 -kill-every 1s -server-kill-every 3s
+  -server-down 2s -dead-after 1s -sleep-max 20s -approval-timeout 30s -signal-delay-max 20s
+  -workflows 1000 -seed {1,2,3}` → raw `docs/evidence/m4/cluster-chaos-1000-seed{1,2,3}.txt` / `.json`.
+  Each node kill is a `TerminateProcess` of one random node (one node down at a time); the
+  node restarts on the same port and data after 2 s.
+* Checks at the same SHA (fmt, vet, staticcheck, build, all tests, `TestClusterFailover`
+  10/10, full `test/chaos`): raw `docs/evidence/m4/checks-cluster.txt`
+
+| seed | workflows completed | node kills | worker deaths | effects applied | duplicates / missing | signals failed | invariant violations | result |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1000/1000 | 18 | 183 | 1,999 | 0 / 0 | 0 | 0 | PASS |
+| 2 | 1000/1000 | 23 | 194 | 1,989 | 0 / 0 | 0 | 0 | PASS |
+| 3 | 1000/1000 | 23 | 193 | 1,990 | 0 / 0 | 0 | 0 | PASS |
+| control `-no-dedup` (300 wf, seed 7) | 300/300 | 8 | 70 | 624 | **23** / 0 | 0 | 0 | FAIL (expected) |
+
+Time from killing a node that served shards until every shard was served again (each
+shard by exactly one live node, polled every 20 ms via `GET /v1/admin/ownership`), with a
+1 s failure-detection timeout:
+
+| seed | n (kills of shard-holding nodes) | p50 | p90 | max |
+|---|---|---|---|---|
+| 1 | 12 | 1,351 ms | 1,479 ms | 1,531 ms |
+| 2 | 14 | 1,472 ms | 1,674 ms | 2,201 ms |
+| 3 | 17 | 1,544 ms | 2,152 ms | 2,272 ms |
+
+Recovery of tasks held by dead workers (kill → task finished by someone else), all task
+kinds: p50 2.07 / 2.15 / 2.20 s, p99 7.5 / 7.4 / 9.0 s, max 11.1 / 11.7 / 31.0 s (seeds
+1/2/3; heartbeat timeout 1 s, workflow-task lease 2 s).
+
+**Found on the way (all fixed before the final runs):**
+* *Startup race (real bug).* `TestClusterFailover` failed 1 of 5 with `apply schema:
+  database is locked`: nodes starting together opened the same new shard file, and
+  auto-commit DDL / the first WAL switch can return SQLITE_BUSY without honouring
+  `busy_timeout`. Fix: schema + migration in one `BEGIN IMMEDIATE` transaction, retried on
+  BUSY (SHA 00d89d0). `TestConcurrentOpenOfNewFile` fails on the old code. Afterwards
+  20/20 then 10/10 runs pass.
+* *Dropped client requests (real bug).* v1 runs (SHA 99c3084, raw
+  `docs/evidence/m4/e18-v1/`) had 1–3 undelivered approval signals per 1,000-workflow run
+  (otherwise 0 lost, 0 duplicates). Cause: a node forwards on its own ownership view; when
+  the shard had moved again, the stale owner's `421 not_owner` was passed to the client,
+  which treats it as final. Fix: a forward answered with 421 becomes `503 unavailable`,
+  which clients retry (SHA 363265e; `TestClusterHandlerStaleOwnerIsUnavailable` fails on
+  the old code). v2: 0 failed signals in 3 runs.
+* *Harness false alarms.* A worker that committed its own result a few ms before dying
+  (event stamped before the harness observed the death, commit visible after its lease
+  sweep) was counted as an unresolved orphan (once in a 300-workflow run, once in the v1
+  control). Histories show the attempt ran once and was never retried. Such leases are now
+  reported as `finished_by_holder` (0–2 per run) instead of being dropped silently.
+
+**Limitations:**
+* One machine; all nodes share the shard files (ADR-0014). No rebalancing after a node
+  returns. "server downtime" in these reports is the node restart time (2 s pause plus
+  1–2 s startup), not service downtime; the shard table above is the client-visible gap.
+* The 31 s maximum task recovery in seed 3 (a workflow task of `agent-00811` on shard 1,
+  during a window with 7 node kills in 35 s) is not root-caused. p99 stayed at 9.0 s.
+* Approval signals that arrived after the workflow had given up (`not_running`, 10–11 per
+  run) are expected behaviour, not failures.
+* The epoch check's cost per write is still unmeasured; no throughput numbers here.
+* The metadata Raft log has no snapshots or compaction: every ownership round appends
+  1 + (other nodes) + shards entries per node (reads go through the log), about 14/s per node at
+  the 500 ms default (70/s at the 100 ms used here). Fine for these runs; not for a
+  long-lived cluster.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -675,5 +868,29 @@ Only claims fully backed by an entry above:
   on a single-connection shard) that falsely showed timers degrading at 1M pending."
   (E9 context, E10, ADR-0008)
 
+* "Wrote a Raft implementation as a pure state machine and a deterministic simulator
+  (seeded network loss, duplication, partitions, crashes, clock skew; swarm fault profiles).
+  0 safety or liveness violations over 10,000 seeds (391k crashes, 201k partitions); the
+  simulator found a real election livelock, and caught 5 of 5 planted Raft bugs." (E12, E13, E15)
+* "Built a replicated metadata KV on it with client sessions and wrote a linearizability
+  checker (Wing & Gong with memoization). 10,000 simulated seeds, 456k client operations and
+  2.3M retries: 0 linearizability violations and 116k retried requests deduplicated; with
+  dedup disabled the checker flagged 789 of 1,000 seeds." (E14)
+* "Added shard ownership with fencing epochs: CAS claims in the Raft-backed metadata KV and
+  an epoch check inside every SQLite write transaction. Across 10,000 simulated seeds with
+  random takeovers and 245k process pauses (175k writes landing after a pause), 1.08M
+  writes from deposed owners were rejected and 0 safety violations occurred; disabling
+  fencing let stale writes through on 608 of 1,000 seeds." (E16)
+* "Found and fixed a false positive in my own Raft invariant checker by tracing a failing
+  seed, then re-ran mutation testing to show the fix did not weaken it." (E17)
+* "Ran the engine as a 3-node cluster (Raft-decided shard ownership, fenced writes, request
+  forwarding) and extended the crash harness to hard-kill real node processes. Across 3
+  seeded runs of 1,000 agent workflows (64 node kills, 570 worker deaths), all 3,000
+  workflows completed with 0 duplicate and 0 missing side effects out of 5,978; all shards
+  were served again within 1.4–1.5 s median (2.3 s max) of a node kill with a 1 s
+  failure detector. The runs exposed two real bugs (a SQLite startup race and dropped
+  requests on stale ownership), both fixed with regression tests." (E18; one machine.)
+
 Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
-shard count, multi-node anything, timer *lag* figures. Those come from M4/M6.
+shard count, multi-machine deployment, the cost of fencing, timer *lag* figures. Those come
+from M6.

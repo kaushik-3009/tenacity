@@ -1,0 +1,34 @@
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e18-3 workflows=1000 workers=4 shards=4 kill-every=1s server-kill-every=3s cluster-nodes=3 seed=3 dedup=true
+  t= 21.7s running=1000 worker_kills=5 self_crashes=17 server_kills=2
+  t= 32.8s running=1000 worker_kills=11 self_crashes=28 server_kills=4
+  t= 42.9s running=1000 worker_kills=12 self_crashes=48 server_kills=6
+  t= 52.1s running=1000 worker_kills=15 self_crashes=72 server_kills=9
+  t= 62.8s running=1000 worker_kills=17 self_crashes=84 server_kills=11
+  t= 72.7s running=993 worker_kills=21 self_crashes=89 server_kills=12
+  t= 83.2s running=935 worker_kills=27 self_crashes=101 server_kills=15
+  t= 93.1s running=797 worker_kills=33 self_crashes=116 server_kills=17
+  t=103.4s running=624 worker_kills=39 self_crashes=129 server_kills=19
+  t=113.7s running=92 worker_kills=43 self_crashes=143 server_kills=21
+
+==== chaos report ====
+duration            118.9s
+workflows           started=1000 completed=1000 failed=0 lost=0 approved=990 approval_timed_out=10
+worker deaths       external_kills=47 self_crashes=146 map[after_activity:77 before_activity:42 before_wf_complete:27] (worker processes started=197)
+server kills        23
+signals             sent=990 not_running=10 failed=0
+side effects        dedup=true requests=2162 applied=1990 dedup_hits=172 expected=1990 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=1017 activity=620 workflow=397 unresolved=0 finished_by_holder=2
+recovery (all)      n=1015 p50=2197ms p90=3981ms p99=9047ms max=31033ms mean=2588ms
+recovery (activity) n=618 p50=2010ms p90=4534ms p99=9241ms max=15437ms mean=2574ms
+recovery (wf task)  n=397 p50=2276ms p90=3343ms p99=8464ms max=31033ms mean=2610ms
+detect (activity)   n=618 p50=1105ms p90=1830ms p99=2666ms max=3036ms mean=1197ms
+server downtime     n=22 p50=3740ms p90=4970ms p99=5782ms max=5782ms mean=3803ms
+server resume       n=22 p50=10ms p90=45ms p99=1114ms max=1114ms mean=68ms
+shards re-served    n=17 p50=1544ms p90=2152ms p99=2272ms max=2272ms mean=1594ms
+timer lag           n=1096 p50=79ms p90=622ms p99=1546ms max=2183ms mean=210ms
+timer lag (outage)  n=900 p50=83ms p90=647ms p99=1513ms max=2139ms mean=219ms
+backlog             activity p50=0 p90=62 max=155 | workflow p50=485 p90=948 max=970  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=1000 events=24577 replayed=1000 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\e18-3\report.json
+seed 3 exit 0
