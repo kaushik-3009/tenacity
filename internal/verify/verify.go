@@ -1,0 +1,199 @@
+// Package verify checks the invariants of DESIGN.md §6 over a whole store.
+// It is used by `tenacity verify`, the chaos harness and tests.
+package verify
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"tenacity/api"
+	"tenacity/internal/store"
+	"tenacity/sdk/workflow"
+)
+
+// Violation is one broken invariant.
+type Violation struct {
+	Invariant  string `json:"invariant"`
+	WorkflowID string `json:"workflow_id"`
+	RunID      string `json:"run_id"`
+	EventID    int64  `json:"event_id,omitempty"`
+	Detail     string `json:"detail"`
+}
+
+func (v Violation) String() string {
+	s := fmt.Sprintf("[%s] workflow=%s run=%s", v.Invariant, v.WorkflowID, v.RunID)
+	if v.EventID > 0 {
+		s += fmt.Sprintf(" event=%d", v.EventID)
+	}
+	return s + ": " + v.Detail
+}
+
+// Options control which checks run.
+type Options struct {
+	// Workflows enables the I4 replay check for the registered types.
+	Workflows map[string]workflow.Func
+	// Quiescent: the system is idle, so a RUNNING run without pending tasks
+	// is reported as an I7 violation (otherwise it is only listed as idle).
+	Quiescent bool
+}
+
+// Report summarises a check.
+type Report struct {
+	Runs       int                `json:"runs"`
+	Events     int                `json:"events"`
+	ByStatus   map[api.Status]int `json:"by_status"`
+	Replayed   int                `json:"replayed"`
+	Idle       []string           `json:"idle_running_runs,omitempty"` // RUNNING with no tasks
+	Violations []Violation        `json:"violations"`
+}
+
+// OK reports whether no invariant was violated.
+func (r Report) OK() bool { return len(r.Violations) == 0 }
+
+// Check scans every run in st.
+func Check(ctx context.Context, st store.Store, opts Options) (Report, error) {
+	rep := Report{ByStatus: map[api.Status]int{}, Violations: []Violation{}}
+	runs, err := st.ListRuns(ctx, store.ListFilter{Limit: 1 << 30})
+	if err != nil {
+		return rep, err
+	}
+	tasks, err := st.ListTasks(ctx, store.TaskFilter{})
+	if err != nil {
+		return rep, err
+	}
+	tasksByRun := map[string][]store.Task{}
+	for _, t := range tasks {
+		tasksByRun[t.RunID] = append(tasksByRun[t.RunID], t)
+	}
+	sort.Slice(runs, func(i, j int) bool { return runs[i].RunID < runs[j].RunID })
+	for _, run := range runs {
+		rep.Runs++
+		rep.ByStatus[run.Status]++
+		hist, err := st.ReadHistory(ctx, run.RunID)
+		if err != nil {
+			return rep, err
+		}
+		rep.Events += len(hist)
+		vs := checkRun(run, hist, tasksByRun[run.RunID])
+		if run.Status == api.StatusRunning && len(tasksByRun[run.RunID]) == 0 {
+			if opts.Quiescent {
+				vs = append(vs, Violation{Invariant: "I7", Detail: "RUNNING run has no pending task (stuck or user-code deadlock)"})
+			} else {
+				rep.Idle = append(rep.Idle, run.WorkflowID)
+			}
+		}
+		if fn, ok := opts.Workflows[run.WorkflowType]; ok && len(vs) == 0 {
+			rep.Replayed++
+			info := workflow.Info{WorkflowID: run.WorkflowID, RunID: run.RunID, WorkflowType: run.WorkflowType, TaskQueue: run.TaskQueue}
+			if _, err := workflow.Replay(fn, info, hist); err != nil {
+				vs = append(vs, Violation{Invariant: "I4", Detail: "replay of full history failed: " + err.Error()})
+			}
+		}
+		for _, v := range vs {
+			v.WorkflowID, v.RunID = run.WorkflowID, run.RunID
+			rep.Violations = append(rep.Violations, v)
+		}
+	}
+	return rep, nil
+}
+
+// checkRun checks I1, I2, I3, I9 and history/row consistency for one run.
+func checkRun(run store.Run, hist []api.Event, tasks []store.Task) []Violation {
+	var vs []Violation
+	bad := func(inv string, id int64, format string, args ...any) {
+		vs = append(vs, Violation{Invariant: inv, EventID: id, Detail: fmt.Sprintf(format, args...)})
+	}
+	if len(hist) == 0 {
+		bad("I1", 0, "empty history")
+		return vs
+	}
+	if hist[0].Type != api.EventWorkflowStarted {
+		bad("I1", hist[0].ID, "first event is %s", hist[0].Type)
+	}
+	if run.NextEventID != int64(len(hist))+1 {
+		bad("I1", 0, "next_event_id=%d but history has %d events", run.NextEventID, len(hist))
+	}
+
+	scheduled := map[int64]int64{} // seq -> event id
+	outcome := map[int64]int64{}   // seq -> event id
+	var terminal *api.Event
+	prevWasCmdOrWTC := false
+	for i := range hist {
+		ev := &hist[i]
+		if ev.ID != int64(i+1) {
+			bad("I1", ev.ID, "event at position %d has id %d (gap or duplicate)", i, ev.ID)
+		}
+		if terminal != nil {
+			bad("I2", ev.ID, "%s after terminal event %d", ev.Type, terminal.ID)
+		}
+		if api.IsCommandEvent(ev.Type) && !prevWasCmdOrWTC {
+			bad("I4", ev.ID, "command event %s not preceded by WorkflowTaskCompleted", ev.Type)
+		}
+		switch ev.Type {
+		case api.EventWorkflowTaskCompleted:
+			if ev.SeenEventID < 1 || ev.SeenEventID >= ev.ID {
+				bad("I4", ev.ID, "seen_event_id=%d out of range", ev.SeenEventID)
+			}
+		case api.EventActivityScheduled:
+			if prev, ok := scheduled[ev.Seq]; ok {
+				bad("I3", ev.ID, "seq %d already scheduled at event %d", ev.Seq, prev)
+			}
+			scheduled[ev.Seq] = ev.ID
+		case api.EventActivityCompleted, api.EventActivityFailed, api.EventActivityAttemptFailed:
+			if _, ok := scheduled[ev.Seq]; !ok {
+				bad("I3", ev.ID, "%s for unscheduled seq %d", ev.Type, ev.Seq)
+			}
+			if prev, ok := outcome[ev.Seq]; ok {
+				bad("I3", ev.ID, "%s for seq %d which already has outcome event %d", ev.Type, ev.Seq, prev)
+			}
+			if ev.Type != api.EventActivityAttemptFailed {
+				outcome[ev.Seq] = ev.ID
+			}
+		case api.EventWorkflowCompleted, api.EventWorkflowFailed:
+			terminal = ev
+		}
+		prevWasCmdOrWTC = ev.Type == api.EventWorkflowTaskCompleted || api.IsCommandEvent(ev.Type)
+	}
+
+	want := api.StatusRunning
+	if terminal != nil {
+		want = api.StatusCompleted
+		if terminal.Type == api.EventWorkflowFailed {
+			want = api.StatusFailed
+		}
+	}
+	if run.Status != want {
+		bad("I2", 0, "status %s disagrees with history (expected %s)", run.Status, want)
+	}
+
+	wfTasks := 0
+	for _, t := range tasks {
+		if t.Kind == store.KindWorkflow {
+			wfTasks++
+		}
+		if run.Status != api.StatusRunning {
+			bad("I2", 0, "closed run still has %s task %d", t.Kind, t.ID)
+		}
+		if t.Kind == store.KindActivity {
+			seq, ok := seqOfEvent(hist, t.ScheduledEventID)
+			if !ok {
+				bad("I3", 0, "activity task %d points at event %d which is not ActivityScheduled", t.ID, t.ScheduledEventID)
+			} else if _, done := outcome[seq]; done {
+				bad("I3", 0, "activity task %d still pending for seq %d which already has an outcome", t.ID, seq)
+			}
+		}
+	}
+	if wfTasks > 1 {
+		bad("I9", 0, "%d workflow tasks for one run", wfTasks)
+	}
+	return vs
+}
+
+func seqOfEvent(hist []api.Event, id int64) (int64, bool) {
+	if id < 1 || id > int64(len(hist)) {
+		return 0, false
+	}
+	ev := hist[id-1]
+	return ev.Seq, ev.Type == api.EventActivityScheduled
+}

@@ -110,7 +110,40 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &SQLite{db: db}, nil
+}
+
+// schemaVersion is stored in PRAGMA user_version.
+//
+//	1: M1 schema
+//	2: tasks.started_at (attempt start, caps heartbeat lease extension)
+const schemaVersion = 2
+
+// migrate upgrades databases created by older versions. Fresh databases
+// already have the latest schema from CREATE TABLE and only get stamped.
+func migrate(db *sql.DB) error {
+	var v int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	if v >= schemaVersion {
+		return nil
+	}
+	var has bool
+	if err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('tasks') WHERE name = 'started_at'`).Scan(&has); err != nil {
+		return err
+	}
+	if !has {
+		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN started_at INTEGER`); err != nil {
+			return err
+		}
+	}
+	_, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
+	return err
 }
 
 // Pragma returns a pragma value (used by tests to verify durability settings).

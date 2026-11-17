@@ -28,6 +28,7 @@ import (
 	"tenacity/internal/clock"
 	"tenacity/internal/server"
 	"tenacity/internal/store"
+	"tenacity/internal/verify"
 	"tenacity/sdk/client"
 	"tenacity/sdk/worker"
 )
@@ -41,6 +42,7 @@ commands:
   describe   show a workflow's latest run
   history    print a workflow's event history
   list       list runs
+  verify     check history invariants offline (reads the SQLite file)
 
 Server address for client commands: -server flag or $TENACITY_SERVER
 (default http://127.0.0.1:7233).
@@ -66,6 +68,8 @@ func main() {
 		err = runHistory(args)
 	case "list":
 		err = runList(args)
+	case "verify":
+		err = runVerify(args)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return
@@ -307,4 +311,44 @@ func printJSON(v any) error {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+func runVerify(args []string) error {
+	fs := flag.NewFlagSet("verify", flag.ExitOnError)
+	dbPath := fs.String("db", "tenacity.db", "SQLite database file")
+	replay := fs.Bool("replay", true, "replay histories of the example workflow types (I4)")
+	quiescent := fs.Bool("quiescent", false, "treat RUNNING runs without pending tasks as violations (I7)")
+	asJSON := fs.Bool("json", false, "print the full report as JSON")
+	_ = fs.Parse(args)
+
+	st, err := store.OpenSQLite(*dbPath, store.SQLiteOptions{})
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	opts := verify.Options{Quiescent: *quiescent}
+	if *replay {
+		w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
+		examples.Register(w)
+		opts.Workflows = w.WorkflowFuncs()
+	}
+	rep, err := verify.Check(context.Background(), st, opts)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		if err := printJSON(rep); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("runs=%d events=%d replayed=%d status=%v idle_running=%d violations=%d\n",
+			rep.Runs, rep.Events, rep.Replayed, rep.ByStatus, len(rep.Idle), len(rep.Violations))
+		for _, v := range rep.Violations {
+			fmt.Println("  " + v.String())
+		}
+	}
+	if !rep.OK() {
+		return fmt.Errorf("%d invariant violation(s)", len(rep.Violations))
+	}
+	return nil
 }

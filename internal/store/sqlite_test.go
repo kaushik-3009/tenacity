@@ -182,3 +182,28 @@ func TestLeaseTokensAndExclusivity(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A database created before tasks.started_at existed is upgraded in place.
+func TestMigratesV1Database(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := OpenSQLite(path, SQLiteOptions{Synchronous: "OFF"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Downgrade to the M1 shape: drop the column and reset the version.
+	if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN started_at; PRAGMA user_version = 0`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err = OpenSQLite(path, SQLiteOptions{Synchronous: "OFF"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v, _ := s.Pragma("user_version"); v != "2" {
+		t.Fatalf("user_version = %s", v)
+	}
+	if _, err := s.ListTasks(context.Background(), TaskFilter{}); err != nil {
+		t.Fatalf("query after migration: %v", err)
+	}
+}

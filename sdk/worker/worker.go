@@ -85,6 +85,16 @@ func New(svc TaskService, opts Options) *Worker {
 	}
 }
 
+// WorkflowFuncs returns a copy of the registered workflow functions (used by
+// offline replay checks such as `tenacity verify`).
+func (w *Worker) WorkflowFuncs() map[string]workflow.Func {
+	out := make(map[string]workflow.Func, len(w.workflows))
+	for k, v := range w.workflows {
+		out[k] = v
+	}
+	return out
+}
+
 // ID returns the worker's identity.
 func (w *Worker) ID() string { return w.opts.WorkerID }
 
