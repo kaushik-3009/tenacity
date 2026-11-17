@@ -97,6 +97,27 @@ go build -o bin/chaos ./cmd/chaos
 ./bin/tenacity verify -data-dir <dir>/data -quiescent         # re-check any data dir offline
 ```
 
+## Cluster mode (M4)
+
+Several server processes can serve one data directory. Shard ownership is decided through
+a Raft group that the nodes run among themselves; every shard write is fenced by an
+epoch, and a dead node's shards move to the survivors
+([ADR-0013](docs/ADR/0013-shard-ownership-fencing-epochs.md),
+[ADR-0014](docs/ADR/0014-cluster-mode-shared-storage.md)). One machine / shared storage
+only.
+
+```bash
+P=1=127.0.0.1:7201,2=127.0.0.1:7202,3=127.0.0.1:7203
+./bin/tenacity server -node-id 1 -peers $P -data-dir data -shards 4   # likewise -node-id 2, 3
+./bin/tenacity worker -server http://127.0.0.1:7201,http://127.0.0.1:7202,http://127.0.0.1:7203
+TENACITY_SERVER=http://127.0.0.1:7202 ./bin/tenacity start -type Greeting -input '"Ada"' -wait
+./bin/chaos -cluster-nodes 3 -server-kill-every 3s -server-down 2s ...   # kill real nodes
+```
+
+The Raft and metadata layers are tested by deterministic simulation (seeded, 10k-seed
+swarms, planted-bug mutation checks, a linearizability checker):
+`go run ./cmd/raftsim -seeds 1000` (add `-kv` or `-own` for the KV and ownership layers).
+
 Other benchmarks: `go run ./cmd/fairbench` (tenant fairness, FIFO vs fair) and
 `go run ./cmd/timerbench -pending 1000000` (timer firing with 1M pending). Measured results
 are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
@@ -112,6 +133,9 @@ are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |
 | `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
 | `cmd/fairbench/`, `cmd/timerbench/` | fairness and timer benchmarks |
+| `internal/raft/`, `internal/raftsim/`, `cmd/raftsim/` | Raft as a pure state machine; deterministic simulator and swarm runner |
+| `internal/kv/`, `internal/kvsim/`, `internal/linz/` | metadata KV with client sessions; simulated workload; linearizability checker |
+| `internal/ownership/`, `internal/meta/`, `internal/cluster/` | shard ownership (CAS + fencing epochs) and its controller; real Raft node over HTTP; one cluster node wired together |
 | `sdk/workflow/` | coroutine dispatcher, replay engine, non-determinism detection |
 | `sdk/worker/`, `sdk/activity/`, `sdk/client/` | worker runtime, activity API, HTTP client |
 | `cmd/tenacity/` | CLI |

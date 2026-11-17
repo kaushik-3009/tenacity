@@ -101,6 +101,8 @@ type Config struct {
 	OrphanSweepDelayMs  float64 `json:"orphan_second_sweep_ms"`
 	WorkerWorkflowPoll  int     `json:"worker_workflow_pollers"`
 	WorkerActivityPolls int     `json:"worker_activity_pollers"`
+	ClusterNodes        int     `json:"cluster_nodes,omitempty"` // 0 = one single-node server
+	DeadAfterMs         float64 `json:"cluster_dead_after_ms,omitempty"`
 }
 
 type proc struct {
@@ -127,6 +129,10 @@ type Orphan struct {
 	DetectMs   *float64       `json:"detect_ms,omitempty"`
 	RecoverMs  *float64       `json:"recover_ms,omitempty"`
 	Unresolved bool           `json:"unresolved,omitempty"`
+	// FinishedByHolder: the dead worker's own result for this attempt was
+	// committed (event stamped before the death was observed) even though
+	// the lease sweep still saw the lease. Not an orphan; no recovery time.
+	FinishedByHolder bool `json:"finished_by_holder,omitempty"`
 }
 
 // ServerKill records one server outage.
@@ -137,6 +143,12 @@ type ServerKill struct {
 	FirstCommitMs   *float64  `json:"first_commit_after_ready_ms"` // ready -> first event committed
 	RestartFailures int       `json:"restart_attempts_failed"`
 	Unexpected      bool      `json:"unexpected,omitempty"`
+	// Cluster mode: the killed node, how many shards it served, and kill ->
+	// every shard served again by a live node (failover, or the restarted
+	// node re-acquiring its own shards if it came back first).
+	Node           int      `json:"node,omitempty"`
+	ShardsHeld     int      `json:"shards_held_by_victim"`
+	ShardsServedMs *float64 `json:"all_shards_served_after_ms,omitempty"`
 }
 
 // Dist is a latency distribution in milliseconds.
@@ -217,10 +229,11 @@ type Report struct {
 		ReceiptMismatch []string `json:"receipt_mismatches"`
 	} `json:"effects"`
 	Orphans struct {
-		Total      int `json:"total"`
-		Activity   int `json:"activity"`
-		Workflow   int `json:"workflow"`
-		Unresolved int `json:"unresolved"`
+		Total            int `json:"total"`
+		Activity         int `json:"activity"`
+		Workflow         int `json:"workflow"`
+		Unresolved       int `json:"unresolved"`
+		FinishedByHolder int `json:"finished_by_holder"`
 	} `json:"orphans"`
 	RecoveryAll      Dist          `json:"recovery_all"`
 	RecoveryActivity Dist          `json:"recovery_activity_tasks"`
@@ -228,6 +241,7 @@ type Report struct {
 	DetectActivity   Dist          `json:"detection_activity_tasks"`
 	ServerDowntime   Dist          `json:"server_downtime"`
 	ServerResume     Dist          `json:"server_first_commit_after_ready"`
+	ShardsServed     Dist          `json:"cluster_all_shards_served_after_kill"` // kills of nodes that held shards
 	TimerLag         Dist          `json:"timer_lag"`
 	TimerLagOutage   Dist          `json:"timer_lag_fire_at_during_outage"`
 	BacklogActivity  CountDist     `json:"backlog_activity_ready_tasks"`
@@ -238,13 +252,14 @@ type Report struct {
 }
 
 // retry calls fn until it succeeds, returns an API-level error (which is
-// not transient), or max elapses. Transport errors (server down) retry.
+// not transient), or max elapses. Transport errors (server down) and
+// "unavailable" (cluster shard between owners) retry.
 func retry(max time.Duration, fn func() error) error {
 	deadline := time.Now().Add(max)
 	for {
 		err := fn()
 		var ae *api.Error
-		if err == nil || errors.As(err, &ae) || time.Now().After(deadline) {
+		if err == nil || (errors.As(err, &ae) && ae.Code != api.CodeUnavailable) || time.Now().After(deadline) {
 			return err
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -272,6 +287,8 @@ func runChaos(args []string) (bool, error) {
 	approvalTO := fs.Duration("approval-timeout", 0, "workflows wait this long for an approval signal before charging (0 = no approval step)")
 	signalDelayMax := fs.Duration("signal-delay-max", 3*time.Second, "approval signals are sent uniformly within this delay after start")
 	noDedup := fs.Bool("no-dedup", false, "NEGATIVE CONTROL: effector ignores idempotency keys; the run must report duplicates")
+	clusterNodes := fs.Int("cluster-nodes", 0, "run N server nodes in cluster mode (ADR-0014); -server-kill-every then kills one random node at a time")
+	deadAfter := fs.Duration("dead-after", time.Second, "cluster mode: node failure detection timeout")
 	dir := fs.String("dir", "", "working directory for data, logs, report (default: new temp dir)")
 	out := fs.String("out", "", "also write the report JSON here")
 	timeout := fs.Duration("timeout", 10*time.Minute, "give up after this long")
@@ -297,8 +314,12 @@ func runChaos(args []string) (bool, error) {
 		Dedup: !*noDedup, SQLiteSynchronous: *syncMode, DataDir: filepath.Join(*dir, "data"),
 		TimeoutS: timeout.Seconds(), OrphanSweepDelayMs: 500, WorkerWorkflowPoll: 2, WorkerActivityPolls: 8,
 	}
-	fmt.Printf("chaos: dir=%s workflows=%d workers=%d shards=%d kill-every=%v server-kill-every=%v seed=%d dedup=%v\n",
-		*dir, *nWF, *nWorkers, *nShards, *killEvery, *serverKillEvery, *seed, !*noDedup)
+	clustered := *clusterNodes > 0
+	if clustered {
+		cfg.ClusterNodes, cfg.DeadAfterMs = *clusterNodes, ms(*deadAfter)
+	}
+	fmt.Printf("chaos: dir=%s workflows=%d workers=%d shards=%d kill-every=%v server-kill-every=%v cluster-nodes=%d seed=%d dedup=%v\n",
+		*dir, *nWF, *nWorkers, *nShards, *killEvery, *serverKillEvery, *clusterNodes, *seed, !*noDedup)
 
 	// Create the data dir with the right shard count up front.
 	ss, _, err := store.OpenCluster(cfg.DataDir, *nShards, store.SQLiteOptions{Synchronous: *syncMode})
@@ -313,13 +334,22 @@ func runChaos(args []string) (bool, error) {
 		return false, err
 	}
 	defer stopEff()
-	ln, err := net.Listen("tcp", "127.0.0.1:0") // reserve a port; the server reuses it across restarts
-	if err != nil {
-		return false, err
+	// Reserve one port per server node; a node reuses its port across restarts.
+	nNodes := max(*clusterNodes, 1)
+	addrs, urls, peerSpec := make([]string, nNodes), make([]string, nNodes), make([]string, nNodes)
+	nodeClients := make([]*client.Client, nNodes)
+	for i := range addrs {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return false, err
+		}
+		addrs[i] = ln.Addr().String()
+		ln.Close()
+		urls[i] = "http://" + addrs[i]
+		peerSpec[i] = fmt.Sprintf("%d=%s", i+1, addrs[i])
+		nodeClients[i] = client.New(urls[i])
 	}
-	srvAddr := ln.Addr().String()
-	ln.Close()
-	srvURL := "http://" + srvAddr
+	srvURL := strings.Join(urls, ",") // workers poll every node; the client fails over
 	c := client.New(srvURL)
 
 	self, err := os.Executable()
@@ -349,23 +379,28 @@ func runChaos(args []string) (bool, error) {
 		return nil
 	}
 
-	// ---- server ----
+	// ---- server nodes ----
 	serverGen := 0
-	var server *proc
-	startServer := func() (time.Time, int, error) {
+	servers := make([]*proc, nNodes)
+	startServer := func(slot int) (time.Time, int, error) {
 		failed := 0
 		for {
 			serverGen++
-			p := &proc{kind: "server", gen: serverGen, id: fmt.Sprintf("g%d", serverGen)}
-			if err := launch(p, "server", "-data-dir", cfg.DataDir, "-addr", srvAddr, "-shards", fmt.Sprint(*nShards),
-				"-workflow-task-timeout", wftTO.String(), "-synchronous", *syncMode, "-seed", fmt.Sprint(*seed+uint64(serverGen))); err != nil {
+			p := &proc{kind: "server", slot: slot, gen: serverGen, id: fmt.Sprintf("g%d", serverGen)}
+			args := []string{"server", "-data-dir", cfg.DataDir, "-addr", addrs[slot], "-shards", fmt.Sprint(*nShards),
+				"-workflow-task-timeout", wftTO.String(), "-synchronous", *syncMode, "-seed", fmt.Sprint(*seed + uint64(serverGen))}
+			if clustered {
+				p.id = fmt.Sprintf("n%d-g%d", slot+1, serverGen)
+				args = append(args, "-node-id", fmt.Sprint(slot+1), "-peers", strings.Join(peerSpec, ","), "-dead-after", deadAfter.String())
+			}
+			if err := launch(p, args...); err != nil {
 				return time.Time{}, failed, err
 			}
-			server = p
+			servers[slot] = p
 			deadline := time.Now().Add(30 * time.Second)
 			for time.Now().Before(deadline) {
 				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				_, err := c.List(ctx, api.StatusRunning, 1)
+				_, err := nodeClients[slot].List(ctx, api.StatusRunning, 1)
 				cancel()
 				if err == nil {
 					return time.Now(), failed, nil
@@ -380,8 +415,42 @@ func runChaos(args []string) (bool, error) {
 			}
 		}
 	}
-	if _, _, err := startServer(); err != nil {
-		return false, err
+	for slot := range servers {
+		if _, _, err := startServer(slot); err != nil {
+			return false, err
+		}
+	}
+	// allServed reports whether every shard is served by exactly one
+	// reachable node, and which shards each node serves.
+	allServed := func() (bool, map[int][]int) {
+		by := map[int][]int{}
+		seen := map[int]bool{}
+		ok := true
+		for slot, nc := range nodeClients {
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			st, err := nc.Ownership(ctx)
+			cancel()
+			if err != nil {
+				continue // down
+			}
+			for sh := range st.Held {
+				if seen[sh] {
+					ok = false
+				}
+				seen[sh] = true
+				by[slot] = append(by[slot], sh)
+			}
+		}
+		return ok && len(seen) == *nShards, by
+	}
+	if clustered {
+		deadline := time.Now().Add(60 * time.Second)
+		for ok, _ := allServed(); !ok; ok, _ = allServed() {
+			if time.Now().After(deadline) {
+				return false, fmt.Errorf("cluster: shards not all served within 60s")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 	}
 
 	// ---- workers ----
@@ -498,6 +567,15 @@ func runChaos(args []string) (bool, error) {
 	serverKillC := jitter(*serverKillEvery)
 	var restartC <-chan time.Time
 	var pendingKill *ServerKill
+	pendingSlot := 0
+	nodeNum := func(slot int) int { // cluster node ID; 0 (omitted) for the single server
+		if clustered {
+			return slot + 1
+		}
+		return 0
+	}
+	var killed []*ServerKill // planned kills, completed after the loop (watchers may still write)
+	var watchWG sync.WaitGroup
 	statusT := time.NewTicker(200 * time.Millisecond)
 	defer statusT.Stop()
 	deadline := time.After(*timeout)
@@ -512,16 +590,16 @@ loop:
 			p := ev.p
 			p.exited = true
 			if p.kind == "server" {
-				if p != server || pendingKill != nil {
+				if p != servers[p.slot] || (pendingKill != nil && pendingSlot == p.slot) {
 					continue // an old generation, or the one we killed
 				}
 				// Unexpected server death: record (fails the run) and restart.
 				rep.Failures = append(rep.Failures, fmt.Sprintf("server %s exited unexpectedly (see server-%s.log)", p.id, p.id))
-				ready, failed, err := startServer()
+				ready, failed, err := startServer(p.slot)
 				if err != nil {
 					return false, err
 				}
-				rep.ServerKills = append(rep.ServerKills, ServerKill{KillAt: ev.at, ReadyAt: ready, DowntimeMs: ms(ready.Sub(ev.at)), RestartFailures: failed, Unexpected: true})
+				rep.ServerKills = append(rep.ServerKills, ServerKill{KillAt: ev.at, ReadyAt: ready, DowntimeMs: ms(ready.Sub(ev.at)), RestartFailures: failed, Unexpected: true, Node: nodeNum(p.slot)})
 				continue
 			}
 			cause, killAt := "self_crash", ev.at
@@ -553,34 +631,65 @@ loop:
 			}
 			killC = jitter(*killEvery)
 		case <-serverKillC:
-			if pendingKill == nil && !server.exited {
-				pendingKill = &ServerKill{KillAt: time.Now()}
-				_ = server.cmd.Process.Kill()
+			// One node down at a time (a 3-node metadata group keeps quorum).
+			slot := rng.IntN(nNodes)
+			if p := servers[slot]; pendingKill == nil && !p.exited {
+				held := 0
+				if clustered {
+					_, by := allServed()
+					held = len(by[slot])
+				}
+				pendingKill, pendingSlot = &ServerKill{KillAt: time.Now(), Node: nodeNum(slot), ShardsHeld: held}, slot
+				_ = p.cmd.Process.Kill()
 				rep.Kills.Server++
 				restartC = time.After(*serverDown)
+				if clustered {
+					// Measure kill -> every shard served by a live node again.
+					k := pendingKill
+					watchWG.Add(1)
+					go func() {
+						defer watchWG.Done()
+						for limit := k.KillAt.Add(2 * time.Minute); time.Now().Before(limit); time.Sleep(20 * time.Millisecond) {
+							if ok, _ := allServed(); ok {
+								k.ShardsServedMs = ptr(ms(time.Since(k.KillAt)))
+								return
+							}
+						}
+					}()
+				}
 			}
 			serverKillC = jitter(*serverKillEvery)
 		case <-restartC:
 			restartC = nil
-			ready, failed, err := startServer()
+			ready, failed, err := startServer(pendingSlot)
 			if err != nil {
 				return false, err
 			}
 			pendingKill.ReadyAt, pendingKill.RestartFailures = ready, failed
 			pendingKill.DowntimeMs = ms(ready.Sub(pendingKill.KillAt))
-			rep.ServerKills = append(rep.ServerKills, *pendingKill)
+			killed = append(killed, pendingKill)
 			pendingKill = nil
 		case <-statusT.C:
-			if pendingKill != nil {
+			if pendingKill != nil && !clustered {
 				continue // server is down
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			running, err := c.List(ctx, api.StatusRunning, 1)
-			if qa, err := c.QueueStats(ctx, string(store.KindActivity), chaosapp.TaskQueue); err == nil {
-				backlogAct = append(backlogAct, float64(qa.Ready))
+			var ra, rw float64
+			var okA, okW bool
+			for _, nc := range nodeClients { // each node indexes the shards it serves
+				if qa, err := nc.QueueStats(ctx, string(store.KindActivity), chaosapp.TaskQueue); err == nil {
+					ra, okA = ra+float64(qa.Ready), true
+				}
+				if qw, err := nc.QueueStats(ctx, string(store.KindWorkflow), chaosapp.TaskQueue); err == nil {
+					rw, okW = rw+float64(qw.Ready), true
+				}
 			}
-			if qw, err := c.QueueStats(ctx, string(store.KindWorkflow), chaosapp.TaskQueue); err == nil {
-				backlogWF = append(backlogWF, float64(qw.Ready))
+			if okA {
+				backlogAct = append(backlogAct, ra)
+			}
+			if okW {
+				backlogWF = append(backlogWF, rw)
 			}
 			cancel()
 			if err != nil {
@@ -605,7 +714,12 @@ loop:
 	// Shut everything down (not counted as kills), then analyse the files.
 	sweeps.Wait()
 	sigWG.Wait()
-	procs := append(append([]*proc(nil), workers...), server)
+	watchWG.Wait()
+	for _, k := range killed {
+		rep.ServerKills = append(rep.ServerKills, *k)
+	}
+	sort.Slice(rep.ServerKills, func(i, j int) bool { return rep.ServerKills[i].KillAt.Before(rep.ServerKills[j].KillAt) })
+	procs := append(append([]*proc(nil), workers...), servers...)
 	live := 0
 	for _, p := range procs {
 		if !p.exited {
@@ -777,6 +891,21 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 	}
 	rep.ServerDowntime, rep.ServerResume = dist(down), dist(resume)
 
+	// Cluster: every kill of a node that served shards must end with all
+	// shards served again.
+	var served []float64
+	for _, k := range rep.ServerKills {
+		if cfg.ClusterNodes == 0 || k.ShardsHeld == 0 || k.Unexpected {
+			continue
+		}
+		if k.ShardsServedMs == nil {
+			fail("node %d killed at %s: its %d shards were not all served again within 2m", k.Node, k.KillAt.Format(time.RFC3339Nano), k.ShardsHeld)
+			continue
+		}
+		served = append(served, *k.ShardsServedMs)
+	}
+	rep.ShardsServed = dist(served)
+
 	// Worker orphans: when did someone else finish each task?
 	var all, act, wft, det []float64
 	for i := range orphans {
@@ -784,6 +913,16 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 		h := histByRun[o.Task.RunID]
 		if o.Task.Kind == "ACTIVITY" {
 			rep.Orphans.Activity++
+			for _, ev := range h {
+				if ev.Seq == o.Task.Seq && ev.Attempt == o.Task.Attempt && ev.Time.Before(o.KillAt) &&
+					(ev.Type == api.EventActivityCompleted || ev.Type == api.EventActivityFailed || ev.Type == api.EventActivityAttemptFailed) {
+					o.FinishedByHolder = true
+				}
+			}
+			if o.FinishedByHolder {
+				rep.Orphans.FinishedByHolder++
+				continue
+			}
 			for _, ev := range h {
 				if ev.Seq != o.Task.Seq || ev.Time.Before(o.KillAt) {
 					continue
@@ -905,7 +1044,7 @@ func printSummary(r Report, path string) {
 	pf("side effects        dedup=%v requests=%d applied=%d dedup_hits=%d expected=%d duplicates=%d missing=%d unexpected=%d receipt_mismatch=%d",
 		r.Effects.Dedup, r.Effects.Requests, r.Effects.Applied, r.Effects.DedupHits, r.Effects.ExpectedLogical,
 		len(r.Effects.DuplicateEffects), len(r.Effects.Missing), len(r.Effects.Unexpected), len(r.Effects.ReceiptMismatch))
-	pf("orphaned tasks      total=%d activity=%d workflow=%d unresolved=%d", r.Orphans.Total, r.Orphans.Activity, r.Orphans.Workflow, r.Orphans.Unresolved)
+	pf("orphaned tasks      total=%d activity=%d workflow=%d unresolved=%d finished_by_holder=%d", r.Orphans.Total, r.Orphans.Activity, r.Orphans.Workflow, r.Orphans.Unresolved, r.Orphans.FinishedByHolder)
 	pd := func(name string, d Dist) {
 		pf("%-19s n=%d p50=%.0fms p90=%.0fms p99=%.0fms max=%.0fms mean=%.0fms", name, d.N, d.P50, d.P90, d.P99, d.Max, d.Mean)
 	}
@@ -915,6 +1054,9 @@ func printSummary(r Report, path string) {
 	pd("detect (activity)", r.DetectActivity)
 	pd("server downtime", r.ServerDowntime)
 	pd("server resume", r.ServerResume)
+	if r.Config.ClusterNodes > 0 {
+		pd("shards re-served", r.ShardsServed)
+	}
 	pd("timer lag", r.TimerLag)
 	pd("timer lag (outage)", r.TimerLagOutage)
 	pf("%-19s activity p50=%.0f p90=%.0f max=%.0f | workflow p50=%.0f p90=%.0f max=%.0f  (ready tasks, sampled every 200ms)", "backlog", r.BacklogActivity.P50, r.BacklogActivity.P90, r.BacklogActivity.Max, r.BacklogWorkflow.P50, r.BacklogWorkflow.P90, r.BacklogWorkflow.Max)

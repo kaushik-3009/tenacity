@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"tenacity/internal/clock"
+	"tenacity/internal/cluster"
+	"tenacity/internal/raft"
 	"tenacity/internal/server"
 	"tenacity/internal/store"
 )
@@ -25,19 +28,26 @@ func runServer(args []string) error {
 	wft := fs.Duration("workflow-task-timeout", 2*time.Second, "workflow task lease")
 	sync := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	seed := fs.Int64("seed", 1, "jitter seed")
+	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID (0 = single server)")
+	peers := fs.String("peers", "", "cluster mode: id=host:port,...")
+	deadAfter := fs.Duration("dead-after", time.Second, "cluster mode: node failure detection timeout")
 	_ = fs.Parse(args)
 
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *sync})
-	if err != nil {
-		return err
-	}
-	defer store.CloseAll(st)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 5 * time.Second
 	cfg.WorkflowTaskTimeout = *wft
 	cfg.ReaperInterval = 100 * time.Millisecond
 	cfg.Seed = *seed
 	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	if *nodeID != 0 {
+		return runClusterNode(raft.NodeID(*nodeID), *peers, *dataDir, *shards, *sync, *deadAfter, cfg)
+	}
+
+	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *sync})
+	if err != nil {
+		return err
+	}
+	defer store.CloseAll(st)
 	svc := server.New(store.AsStores(st), clock.Real{}, cfg)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
@@ -53,6 +63,33 @@ func runServer(args []string) error {
 		return err
 	}
 	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() { <-ctx.Done(); _ = srv.Close() }()
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
+		return err
+	}
+	return nil
+}
+
+// runClusterNode is one node of a cluster (ADR-0014) on the shared data dir.
+// Killed hard like the single server; restarted with the same ID and port.
+func runClusterNode(id raft.NodeID, peerList, dataDir string, shards int, sync string, deadAfter time.Duration, cfg server.Config) error {
+	peers, err := cluster.ParsePeers(peerList)
+	if err != nil {
+		return err
+	}
+	n, err := cluster.Start(cluster.Config{ID: id, Peers: peers, DataDir: dataDir, Shards: shards, Synchronous: sync,
+		Server: cfg, MetaTick: 20 * time.Millisecond, OwnershipInterval: 100 * time.Millisecond, DeadAfter: deadAfter, Logger: cfg.Logger})
+	if err != nil {
+		return err
+	}
+	defer n.Close()
+	ln, err := net.Listen("tcp", strings.TrimPrefix(peers[id], "http://"))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	srv := &http.Server{Handler: n.Handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() { <-ctx.Done(); _ = srv.Close() }()
 	if err := srv.Serve(ln); err != http.ErrServerClosed {
 		return err
