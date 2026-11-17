@@ -3,3 +3,4 @@
 *.db-shm
 /bin/
 /tenacity.exe
+testdata/rapid/

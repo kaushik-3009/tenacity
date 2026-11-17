@@ -196,8 +196,11 @@ that scans the store.
   event; status in `workflows` agrees with it.
 * **I3 One outcome per step.** Each `ActivityScheduled(seq)` has at most one of
   `ActivityCompleted(seq)` / `ActivityFailed(seq)`; same for `TimerStarted`/`TimerFired`.
-* **I4 Replay determinism.** Replaying the workflow code over any prefix of its history
-  produces commands equal to the recorded command events of that prefix.
+* **I4 Replay determinism.** Replaying the workflow code over any *committed* prefix of its
+  history (one that ends at a transaction boundary, i.e. never between a
+  `WorkflowTaskCompleted` and its command events) produces commands equal to the recorded
+  command events of that prefix, with results delivered in the batches recorded by each
+  `WorkflowTaskCompleted.seen_event_id`.
 * **I5 Fencing.** A completion/heartbeat carrying a lease token that is not the task's current
   token is rejected and has no effect on history.
 * **I6 No duplicate effects.** For each idempotency key, the mock effector's ledger records
