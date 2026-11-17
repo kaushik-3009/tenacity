@@ -82,6 +82,7 @@ func (t Task) Leased() bool { return t.LeaseOwner != "" }
 // TaskFilter filters ListTasks. Empty fields match everything.
 type TaskFilter struct {
 	LeaseOwner string
+	Unleased   bool // only tasks with no current lease
 	RunID      string
 }
 
@@ -127,10 +128,16 @@ type Tx interface {
 	InsertTask(t Task) (int64, error)
 	// EnsureWorkflowTask creates the run's workflow task unless one exists
 	// (there is at most one per run; invariant I9).
-	EnsureWorkflowTask(run Run, now time.Time) error
+	// Returns the new task ID and created=true, or created=false if the run
+	// already had one.
+	EnsureWorkflowTask(run Run, now time.Time) (id int64, created bool, err error)
 	GetTask(id int64) (Task, error)
 	// LeaseNextTask leases the oldest visible unleased task, incrementing its token.
 	LeaseNextTask(kind TaskKind, queue, owner string, now, leaseUntil time.Time) (*Task, error)
+	// LeaseTask leases one specific task if it is unleased and visible at now.
+	// Returns (nil, false) if the task no longer exists, (task, false) if it
+	// exists but is leased or not yet visible, (task, true) if leased now.
+	LeaseTask(id int64, owner string, now, leaseUntil time.Time) (*Task, bool, error)
 	UpdateTask(t Task) error
 	DeleteTask(id int64) error
 	DeleteRunTasks(runID string) error

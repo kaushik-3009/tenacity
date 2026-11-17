@@ -455,14 +455,45 @@ func (t *sqliteTx) InsertTask(task Task) (int64, error) {
 	return res.LastInsertId()
 }
 
-func (t *sqliteTx) EnsureWorkflowTask(run Run, now time.Time) error {
-	_, err := t.tx.Exec(`INSERT OR IGNORE INTO tasks (kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+func (t *sqliteTx) EnsureWorkflowTask(run Run, now time.Time) (int64, bool, error) {
+	res, err := t.tx.Exec(`INSERT OR IGNORE INTO tasks (kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
 		string(KindWorkflow), run.TaskQueue, run.Tenant, run.RunID, run.WorkflowID, 0, 1, now.UnixNano(), now.UnixNano())
-	return err
+	if err != nil {
+		return 0, false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, false, nil
+	}
+	id, err := res.LastInsertId()
+	return id, err == nil, err
 }
 
 func (t *sqliteTx) GetTask(id int64) (Task, error) {
 	return scanTask(t.tx.QueryRow(`SELECT `+taskCols+` FROM tasks WHERE task_id = ?`, id))
+}
+
+func (t *sqliteTx) LeaseTask(id int64, owner string, now, leaseUntil time.Time) (*Task, bool, error) {
+	task, err := scanTask(t.tx.QueryRow(`SELECT `+taskCols+` FROM tasks WHERE task_id = ?`, id))
+	if errors.Is(err, ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if task.Leased() || task.VisibleAt.After(now) {
+		return &task, false, nil
+	}
+	task.LeaseOwner, task.LeaseExpiresAt, task.StartedAt = owner, leaseUntil, now
+	task.LeaseToken++
+	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ?, started_at = ? WHERE task_id = ? AND lease_owner IS NULL`,
+		owner, task.LeaseToken, leaseUntil.UnixNano(), now.UnixNano(), task.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := expectOne(res); err != nil {
+		return nil, false, err
+	}
+	return &task, true, nil
 }
 
 func (t *sqliteTx) LeaseNextTask(kind TaskKind, queue, owner string, now, leaseUntil time.Time) (*Task, error) {
@@ -519,6 +550,9 @@ func (s *SQLite) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 	if f.RunID != "" {
 		q += ` AND run_id = ?`
 		args = append(args, f.RunID)
+	}
+	if f.Unleased {
+		q += ` AND lease_owner IS NULL`
 	}
 	q += ` ORDER BY task_id`
 	rows, err := s.db.QueryContext(ctx, q, args...)

@@ -10,6 +10,7 @@ import (
 
 	"tenacity/api"
 	"tenacity/internal/clock"
+	"tenacity/internal/matching"
 	"tenacity/internal/store"
 )
 
@@ -534,5 +535,72 @@ func TestShardRoutingAndGlobalTaskIDs(t *testing.T) {
 	err := svc.CompleteActivityTask(ctx, api.CompleteActivityTaskRequest{TaskID: TaskID(7, 1), LeaseToken: 1})
 	if !api.IsCode(err, api.CodeBadRequest) {
 		t.Fatalf("want bad_request for foreign shard, got %v", err)
+	}
+}
+
+// After a restart the in-memory dispatch index is empty; the startup scan
+// rebuilds it from the shards, so no durable task is stranded.
+func TestRestartRebuildsDispatchIndexFromShards(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	restarted := New([]store.Store{f.st}, f.clk, Config{Seed: 2})
+	poll := api.PollRequest{TaskQueue: "q", WorkerID: "w"}
+	if wt, _ := restarted.PollWorkflowTask(f.ctx, poll); wt != nil {
+		t.Fatal("empty index served a task without a scan (test premise broken)")
+	}
+	n, err := restarted.ScanTasks(f.ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("scan added %d (%v)", n, err)
+	}
+	if wt, _ := restarted.PollWorkflowTask(f.ctx, poll); wt == nil || wt.WorkflowID != "wf1" {
+		t.Fatalf("task not dispatched after scan: %+v", wt)
+	}
+	if n, _ := restarted.ScanTasks(f.ctx); n != 0 {
+		t.Fatalf("scan re-added a leased task (%d)", n)
+	}
+}
+
+func startTenant(t *testing.T, svc *Service, tenant string, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		_, err := svc.StartWorkflow(context.Background(), api.StartWorkflowRequest{
+			WorkflowID: fmt.Sprintf("%s-%d", tenant, i), WorkflowType: "T", TaskQueue: "q", Tenant: tenant,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func pollOrder(t *testing.T, svc *Service, n int) string {
+	t.Helper()
+	var b []byte
+	for i := 0; i < n; i++ {
+		wt, err := svc.PollWorkflowTask(context.Background(), api.PollRequest{TaskQueue: "q", WorkerID: "w"})
+		if err != nil || wt == nil {
+			t.Fatalf("poll %d: %v %v", i, wt, err)
+		}
+		b = append(b, wt.WorkflowID[0])
+	}
+	return string(b)
+}
+
+func TestFairSchedulingAcrossTenantsThroughService(t *testing.T) {
+	f := newFixture(t)
+	startTenant(t, f.svc, "noisy", 6)
+	startTenant(t, f.svc, "quiet", 2)
+	if got := pollOrder(t, f.svc, 8); got != "nqnqnnnn" {
+		t.Fatalf("fair dispatch order = %q", got)
+	}
+}
+
+func TestFIFOModeBaseline(t *testing.T) {
+	f := newFixture(t)
+	svc := New([]store.Store{f.st}, f.clk, Config{Seed: 1, Scheduling: matching.FIFO})
+	startTenant(t, svc, "noisy", 6)
+	f.clk.Advance(time.Millisecond) // quiet arrives strictly later
+	startTenant(t, svc, "quiet", 2)
+	if got := pollOrder(t, svc, 8); got != "nnnnnnqq" {
+		t.Fatalf("fifo dispatch order = %q", got)
 	}
 }

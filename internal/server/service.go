@@ -21,6 +21,7 @@ import (
 
 	"tenacity/api"
 	"tenacity/internal/clock"
+	"tenacity/internal/matching"
 	"tenacity/internal/store"
 )
 
@@ -40,6 +41,15 @@ type Config struct {
 	WorkflowTaskRetry api.RetryPolicy
 	// ReaperInterval is how often expired leases are scanned.
 	ReaperInterval time.Duration
+	// Scheduling selects cross-tenant dispatch: matching.Fair (default,
+	// weighted round-robin) or matching.FIFO (globally oldest first).
+	Scheduling matching.Mode
+	// TenantWeights gives a tenant `weight` consecutive tasks per turn
+	// (default 1).
+	TenantWeights map[string]int
+	// ScanInterval is how often shards are scanned to repair the in-memory
+	// dispatch index (it is also scanned once at startup).
+	ScanInterval time.Duration
 	// Seed seeds backoff jitter so tests are reproducible.
 	Seed   int64
 	Logger *slog.Logger
@@ -75,6 +85,9 @@ func (c Config) withDefaults() Config {
 	c.WorkflowTaskRetry = MergeRetry(c.WorkflowTaskRetry, d.WorkflowTaskRetry)
 	if c.ReaperInterval == 0 {
 		c.ReaperInterval = d.ReaperInterval
+	}
+	if c.ScanInterval == 0 {
+		c.ScanInterval = 5 * time.Second
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
@@ -138,10 +151,8 @@ type Service struct {
 
 	rngMu sync.Mutex
 	rng   *mrand.Rand
-	rrMu  sync.Mutex
-	rr    int // poll rotation across shards
 
-	notify notifier
+	match *matching.Matcher
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -152,8 +163,43 @@ func New(shards []store.Store, clk clock.Clock, cfg Config) *Service {
 	cfg = cfg.withDefaults()
 	return &Service{
 		shards: shards, clk: clk, cfg: cfg, log: cfg.Logger,
-		rng:    mrand.New(mrand.NewSource(cfg.Seed)),
-		notify: notifier{chans: map[string]chan struct{}{}},
+		rng:   mrand.New(mrand.NewSource(cfg.Seed)),
+		match: matching.New(cfg.Scheduling, cfg.TenantWeights, clk.Now),
+	}
+}
+
+// MatcherStats exposes dispatch-index counters for a queue (tooling/tests).
+func (s *Service) MatcherStats(kind store.TaskKind, queue string) matching.Stats {
+	return s.match.Stats(string(kind), queue)
+}
+
+// outbox collects tasks made visible by a transaction. It is published to
+// the matcher only after the transaction commits, so the dispatch index
+// never points at work that was rolled back.
+type outbox []pendingRef
+
+type pendingRef struct {
+	kind  store.TaskKind
+	queue string
+	ref   matching.Ref
+}
+
+func (o *outbox) add(shard int, t store.Task) {
+	*o = append(*o, pendingRef{kind: t.Kind, queue: t.TaskQueue, ref: matching.Ref{
+		Shard: shard, TaskID: t.ID, Tenant: t.Tenant, VisibleAt: t.VisibleAt,
+	}})
+}
+
+// addNewWorkflowTask records a workflow task created by EnsureWorkflowTask.
+func (o *outbox) addNewWorkflowTask(shard int, run store.Run, id int64, created bool, now time.Time) {
+	if created {
+		o.add(shard, store.Task{ID: id, Kind: store.KindWorkflow, TaskQueue: run.TaskQueue, Tenant: run.Tenant, VisibleAt: now})
+	}
+}
+
+func (s *Service) publish(o outbox) {
+	for _, p := range o {
+		s.match.Add(string(p.kind), p.queue, p.ref)
 	}
 }
 
@@ -169,20 +215,6 @@ func (s *Service) jitter() float64 {
 	s.rngMu.Lock()
 	defer s.rngMu.Unlock()
 	return s.rng.Float64()
-}
-
-// nextShardOrder returns the shard indexes rotated by one per call, so
-// polls don't always drain shard 0 first.
-func (s *Service) nextShardOrder() []int {
-	s.rrMu.Lock()
-	start := s.rr
-	s.rr = (s.rr + 1) % len(s.shards)
-	s.rrMu.Unlock()
-	order := make([]int, len(s.shards))
-	for k := range order {
-		order[k] = (start + k) % len(s.shards)
-	}
-	return order
 }
 
 // activitySchedule is stored as the activity task payload.
@@ -234,7 +266,8 @@ func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowReques
 		WorkflowType: req.WorkflowType, TaskQueue: req.TaskQueue,
 		Status: api.StatusRunning, NextEventID: 1, CreatedAt: now,
 	}
-	_, st := s.shardFor(req.WorkflowID)
+	shard, st := s.shardFor(req.WorkflowID)
+	var ob outbox
 	err := st.Tx(ctx, func(tx store.Tx) error {
 		if err := tx.InsertRun(run); err != nil {
 			return err
@@ -245,12 +278,14 @@ func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowReques
 		}}); err != nil {
 			return err
 		}
-		return tx.EnsureWorkflowTask(run, now)
+		id, created, err := tx.EnsureWorkflowTask(run, now)
+		ob.addNewWorkflowTask(shard, run, id, created, now)
+		return err
 	})
 	if err != nil {
 		return api.StartWorkflowResponse{}, mapErr(err)
 	}
-	s.notify.signal(store.KindWorkflow, req.TaskQueue)
+	s.publish(ob)
 	return api.StartWorkflowResponse{RunID: run.RunID}, nil
 }
 
@@ -304,28 +339,25 @@ func (s *Service) List(ctx context.Context, status api.Status, limit int) (api.L
 
 // ---- worker-facing API ----
 
-// PollWorkflowTask leases a workflow task from any shard, waiting up to
-// PollTimeout. Returns (nil, nil) when no task arrived.
+// PollWorkflowTask leases the next workflow task chosen by the matcher,
+// waiting up to PollTimeout. Returns (nil, nil) when no task arrived.
 func (s *Service) PollWorkflowTask(ctx context.Context, req api.PollRequest) (*api.WorkflowTask, error) {
 	var out *api.WorkflowTask
-	err := s.poll(ctx, store.KindWorkflow, req.TaskQueue, func(now time.Time) error {
-		for _, i := range s.nextShardOrder() {
-			wt, err := s.leaseWorkflowTask(ctx, i, req, now)
-			if err != nil || wt != nil {
-				out = wt
-				return err
-			}
-		}
-		return nil
-	}, func() bool { return out != nil })
+	err := s.poll(ctx, store.KindWorkflow, req.TaskQueue, func(ref matching.Ref, now time.Time) (bool, error) {
+		wt, err := s.leaseWorkflowTask(ctx, ref, req, now)
+		out = wt
+		return wt != nil, err
+	})
 	return out, mapErr(err)
 }
 
-func (s *Service) leaseWorkflowTask(ctx context.Context, shard int, req api.PollRequest, now time.Time) (*api.WorkflowTask, error) {
+func (s *Service) leaseWorkflowTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.WorkflowTask, error) {
 	var out *api.WorkflowTask
+	shard := ref.Shard
 	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
-		t, err := tx.LeaseNextTask(store.KindWorkflow, req.TaskQueue, req.WorkerID, now, now.Add(s.cfg.WorkflowTaskTimeout))
-		if err != nil || t == nil {
+		t, ok, err := tx.LeaseTask(ref.TaskID, req.WorkerID, now, now.Add(s.cfg.WorkflowTaskTimeout))
+		if err != nil || !ok {
+			s.requeueIfPending(store.KindWorkflow, req.TaskQueue, shard, t)
 			return err
 		}
 		run, err := tx.GetRun(t.RunID)
@@ -345,31 +377,28 @@ func (s *Service) leaseWorkflowTask(ctx context.Context, shard int, req api.Poll
 	return out, err
 }
 
-// PollActivityTask leases an activity task from any shard, waiting up to
-// PollTimeout.
+// PollActivityTask leases the next activity task chosen by the matcher,
+// waiting up to PollTimeout.
 func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*api.ActivityTask, error) {
 	var out *api.ActivityTask
-	err := s.poll(ctx, store.KindActivity, req.TaskQueue, func(now time.Time) error {
-		for _, i := range s.nextShardOrder() {
-			at, err := s.leaseActivityTask(ctx, i, req, now)
-			if err != nil || at != nil {
-				out = at
-				return err
-			}
-		}
-		return nil
-	}, func() bool { return out != nil })
+	err := s.poll(ctx, store.KindActivity, req.TaskQueue, func(ref matching.Ref, now time.Time) (bool, error) {
+		at, err := s.leaseActivityTask(ctx, ref, req, now)
+		out = at
+		return at != nil, err
+	})
 	return out, mapErr(err)
 }
 
-func (s *Service) leaseActivityTask(ctx context.Context, shard int, req api.PollRequest, now time.Time) (*api.ActivityTask, error) {
+func (s *Service) leaseActivityTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.ActivityTask, error) {
 	var out *api.ActivityTask
+	shard := ref.Shard
 	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
 		// The lease must not outlive start-to-close, but we only know the
 		// timeout after reading the payload; lease with the default first
 		// and fix it up in the same transaction.
-		t, err := tx.LeaseNextTask(store.KindActivity, req.TaskQueue, req.WorkerID, now, now.Add(s.cfg.DefaultStartToClose))
-		if err != nil || t == nil {
+		t, ok, err := tx.LeaseTask(ref.TaskID, req.WorkerID, now, now.Add(s.cfg.DefaultStartToClose))
+		if err != nil || !ok {
+			s.requeueIfPending(store.KindActivity, req.TaskQueue, shard, t)
 			return err
 		}
 		var sch activitySchedule
@@ -391,26 +420,40 @@ func (s *Service) leaseActivityTask(ctx context.Context, shard int, req api.Poll
 	return out, err
 }
 
-// poll retries try() until it yields a task, the poll timeout elapses or ctx
-// is done. It subscribes to the queue's notifier *before* each attempt so a
-// task inserted between the attempt and the wait is never missed.
-func (s *Service) poll(ctx context.Context, kind store.TaskKind, queue string, try func(time.Time) error, got func() bool) error {
+// requeueIfPending puts back a task the matcher handed out but that could
+// not be leased because it is not visible yet (stale ref). Tasks that are
+// gone or leased by someone else are simply dropped.
+func (s *Service) requeueIfPending(kind store.TaskKind, queue string, shard int, t *store.Task) {
+	if t != nil && !t.Leased() {
+		s.match.Add(string(kind), queue, matching.Ref{Shard: shard, TaskID: t.ID, Tenant: t.Tenant, VisibleAt: t.VisibleAt})
+	}
+}
+
+// poll pops refs from the matcher and tries to lease each until one
+// succeeds, the poll timeout elapses or ctx is done. It takes the wake
+// channel *before* draining, so a task added between draining and waiting
+// is never missed.
+func (s *Service) poll(ctx context.Context, kind store.TaskKind, queue string, try func(matching.Ref, time.Time) (bool, error)) error {
 	deadline := s.clk.Now().Add(s.cfg.PollTimeout)
 	for {
-		wake := s.notify.wait(kind, queue)
-		if err := try(s.clk.Now()); err != nil || got() {
-			return err
+		wake, nextDue, hasDelayed := s.match.Wait(string(kind), queue)
+		for {
+			ref, ok := s.match.Pop(string(kind), queue)
+			if !ok {
+				break
+			}
+			if got, err := try(ref, s.clk.Now()); err != nil || got {
+				return err
+			}
 		}
 		now := s.clk.Now()
 		if !now.Before(deadline) {
 			return nil
 		}
 		wait := deadline.Sub(now)
-		for _, st := range s.shards {
-			if next, ok, err := st.NextVisibleAt(ctx, kind, queue); err == nil && ok {
-				if d := next.Sub(now); d < wait {
-					wait = max(d, time.Millisecond)
-				}
+		if hasDelayed {
+			if d := nextDue.Sub(now); d < wait {
+				wait = max(d, time.Millisecond)
 			}
 		}
 		select {
@@ -454,9 +497,10 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, fn func(tx st
 // CompleteWorkflowTask records the commands produced by a workflow task.
 func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
 	now := s.clk.Now()
-	var activityQueues []string
-	var wfQueue string
+	var ob outbox
+	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+		ob = nil
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -465,7 +509,6 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		if err != nil {
 			return err
 		}
-		wfQueue = run.TaskQueue
 		if run.Status != api.StatusRunning {
 			return tx.DeleteTask(task.ID)
 		}
@@ -554,20 +597,22 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 			if err != nil {
 				return err
 			}
-			if _, err := tx.InsertTask(store.Task{
+			at := store.Task{
 				Kind: store.KindActivity, TaskQueue: run.TaskQueue, Tenant: run.Tenant,
 				RunID: run.RunID, WorkflowID: run.WorkflowID, ScheduledEventID: ev.ID,
 				Attempt: 1, VisibleAt: now, Payload: payload, CreatedAt: now,
-			}); err != nil {
+			}
+			if at.ID, err = tx.InsertTask(at); err != nil {
 				return err
 			}
-			activityQueues = append(activityQueues, run.TaskQueue)
+			ob.add(shard, at)
 		}
 
 		if newResults {
 			// Results arrived while this task was in flight; the workflow must
 			// see them, so release the task for immediate re-dispatch.
 			task.LeaseOwner, task.LeaseExpiresAt, task.Attempt, task.VisibleAt = "", time.Time{}, 1, now
+			ob.add(shard, task)
 			return tx.UpdateTask(task)
 		}
 		return tx.DeleteTask(task.ID)
@@ -575,12 +620,7 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	if err != nil {
 		return mapErr(err)
 	}
-	for _, q := range activityQueues {
-		s.notify.signal(store.KindActivity, q)
-	}
-	if wfQueue != "" {
-		s.notify.signal(store.KindWorkflow, wfQueue)
-	}
+	s.publish(ob)
 	return nil
 }
 
@@ -589,7 +629,10 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 // can un-stick it (ADR-0004).
 func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTaskRequest) error {
 	now := s.clk.Now()
+	var ob outbox
+	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+		ob = nil
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -601,16 +644,23 @@ func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTask
 		delay := Backoff(s.cfg.WorkflowTaskRetry, task.Attempt, s.jitter())
 		task.Attempt++
 		task.LeaseOwner, task.LeaseExpiresAt, task.VisibleAt = "", time.Time{}, now.Add(delay)
+		ob.add(shard, task)
 		return tx.UpdateTask(task)
 	})
-	return mapErr(err)
+	if err != nil {
+		return mapErr(err)
+	}
+	s.publish(ob)
+	return nil
 }
 
 // CompleteActivityTask records an activity result.
 func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActivityTaskRequest) error {
 	now := s.clk.Now()
-	var wfQueue string
+	var ob outbox
+	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+		ob = nil
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -635,59 +685,50 @@ func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActi
 		if err := tx.DeleteTask(task.ID); err != nil {
 			return err
 		}
-		wfQueue = run.TaskQueue
-		return tx.EnsureWorkflowTask(run, now)
+		id, created, err := tx.EnsureWorkflowTask(run, now)
+		ob.addNewWorkflowTask(shard, run, id, created, now)
+		return err
 	})
 	if err != nil {
 		return mapErr(err)
 	}
-	if wfQueue != "" {
-		s.notify.signal(store.KindWorkflow, wfQueue)
-	}
+	s.publish(ob)
 	return nil
 }
 
 // FailActivityTask records a failed activity attempt and retries or gives up.
 func (s *Service) FailActivityTask(ctx context.Context, req api.FailActivityTaskRequest) error {
 	now := s.clk.Now()
-	var notifyWF, notifyAct string
+	var ob outbox
+	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+		ob = nil
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
 			return err
 		}
-		notifyWF, notifyAct, err = s.applyActivityFailure(tx, task, req.Failure, now)
-		return err
+		return s.applyActivityFailure(tx, shard, task, req.Failure, now, &ob)
 	})
 	if err != nil {
 		return mapErr(err)
 	}
-	s.signalAfterFailure(notifyWF, notifyAct)
+	s.publish(ob)
 	return nil
 }
 
-func (s *Service) signalAfterFailure(wf, act string) {
-	if wf != "" {
-		s.notify.signal(store.KindWorkflow, wf)
-	}
-	if act != "" {
-		s.notify.signal(store.KindActivity, act)
-	}
-}
-
 // applyActivityFailure is shared by explicit failures and lease expiry.
-// Returns the queues to notify.
-func (s *Service) applyActivityFailure(tx store.Tx, task store.Task, f api.Failure, now time.Time) (wfQueue, actQueue string, err error) {
+// Tasks it makes visible are added to ob.
+func (s *Service) applyActivityFailure(tx store.Tx, shard int, task store.Task, f api.Failure, now time.Time, ob *outbox) error {
 	run, err := tx.GetRun(task.RunID)
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	if run.Status != api.StatusRunning {
-		return "", "", tx.DeleteTask(task.ID)
+		return tx.DeleteTask(task.ID)
 	}
 	var sch activitySchedule
 	if err := json.Unmarshal(task.Payload, &sch); err != nil {
-		return "", "", err
+		return err
 	}
 	p := sch.RetryPolicy
 	canRetry := !f.NonRetryable && (p.MaximumAttempts < 0 || task.Attempt < p.MaximumAttempts)
@@ -698,23 +739,26 @@ func (s *Service) applyActivityFailure(tx store.Tx, task store.Task, f api.Failu
 			Type: api.EventActivityAttemptFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
 			Attempt: task.Attempt, Failure: &f,
 		}}); err != nil {
-			return "", "", err
+			return err
 		}
 		delay := Backoff(p, task.Attempt, s.jitter())
 		task.Attempt++
 		task.LeaseOwner, task.LeaseExpiresAt, task.VisibleAt = "", time.Time{}, now.Add(delay)
-		return "", run.TaskQueue, tx.UpdateTask(task)
+		ob.add(shard, task)
+		return tx.UpdateTask(task)
 	}
 	if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
 		Type: api.EventActivityFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
 		Attempt: task.Attempt, Failure: &f,
 	}}); err != nil {
-		return "", "", err
+		return err
 	}
 	if err := tx.DeleteTask(task.ID); err != nil {
-		return "", "", err
+		return err
 	}
-	return run.TaskQueue, "", tx.EnsureWorkflowTask(run, now)
+	id, created, err := tx.EnsureWorkflowTask(run, now)
+	ob.addNewWorkflowTask(shard, run, id, created, now)
+	return err
 }
 
 // RecordActivityHeartbeat extends an activity lease by one heartbeat
@@ -776,8 +820,8 @@ func (s *Service) LeasedTasks(ctx context.Context, owner string) ([]api.LeasedTa
 // many it handled.
 func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
 	total := 0
-	for _, st := range s.shards {
-		n, err := s.reapShard(ctx, st)
+	for i := range s.shards {
+		n, err := s.reapShard(ctx, i)
 		total += n
 		if err != nil {
 			return total, err
@@ -786,12 +830,12 @@ func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
 	return total, nil
 }
 
-func (s *Service) reapShard(ctx context.Context, st store.Store) (int, error) {
+func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
-	type note struct{ wf, act string }
-	var notes []note
+	var ob outbox
 	var n int
-	err := st.Tx(ctx, func(tx store.Tx) error {
+	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
+		ob = nil
 		expired, err := tx.ExpiredLeases(now, 256)
 		if err != nil {
 			return err
@@ -808,18 +852,16 @@ func (s *Service) reapShard(ctx context.Context, st store.Store) (int, error) {
 				if err := tx.UpdateTask(t); err != nil {
 					return err
 				}
-				notes = append(notes, note{wf: t.TaskQueue})
+				ob.add(shard, t)
 			case store.KindActivity:
 				f := api.Failure{Type: api.FailureHeartbeat, Message: fmt.Sprintf("no heartbeat from %q within heartbeat timeout", t.LeaseOwner)}
 				var sch activitySchedule
 				if err := json.Unmarshal(t.Payload, &sch); err == nil && !now.Before(t.StartedAt.Add(sch.StartToCloseTimeout)) {
 					f = api.Failure{Type: api.FailureTimeout, Message: fmt.Sprintf("attempt by %q exceeded start-to-close %v", t.LeaseOwner, sch.StartToCloseTimeout)}
 				}
-				wf, act, err := s.applyActivityFailure(tx, t, f, now)
-				if err != nil {
+				if err := s.applyActivityFailure(tx, shard, t, f, now, &ob); err != nil {
 					return err
 				}
-				notes = append(notes, note{wf, act})
 			}
 		}
 		return nil
@@ -827,10 +869,45 @@ func (s *Service) reapShard(ctx context.Context, st store.Store) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	for _, nt := range notes {
-		s.signalAfterFailure(nt.wf, nt.act)
-	}
+	s.publish(ob)
 	return n, nil
+}
+
+// ScanTasks re-adds every unleased task in every shard to the matcher.
+// Refs already held are ignored, so it is idempotent. Called at startup
+// (the in-memory index is empty after a restart) and periodically as a
+// safety net. Returns how many refs were actually added (i.e. tasks the
+// index was missing).
+func (s *Service) ScanTasks(ctx context.Context) (int, error) {
+	added := 0
+	for shard, st := range s.shards {
+		tasks, err := st.ListTasks(ctx, store.TaskFilter{Unleased: true})
+		if err != nil {
+			return added, err
+		}
+		for _, t := range tasks {
+			if s.match.Add(string(t.Kind), t.TaskQueue, matching.Ref{Shard: shard, TaskID: t.ID, Tenant: t.Tenant, VisibleAt: t.VisibleAt}) {
+				added++
+			}
+		}
+	}
+	return added, nil
+}
+
+// RunTaskScanner scans once immediately, then every ScanInterval.
+func (s *Service) RunTaskScanner(ctx context.Context) {
+	for {
+		if n, err := s.ScanTasks(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("task scanner", "err", err)
+		} else if n > 0 {
+			s.log.Debug("task scanner added refs", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.clk.After(s.cfg.ScanInterval):
+		}
+	}
 }
 
 // RunReaper calls ReapExpiredLeases every ReaperInterval until ctx is done.
@@ -865,35 +942,4 @@ func mapErr(err error) error {
 		return api.Errorf(api.CodeConflict, "%v", err)
 	}
 	return err
-}
-
-// ---- notifier: wakes long polls when tasks are added ----
-
-type notifier struct {
-	mu    sync.Mutex
-	chans map[string]chan struct{}
-}
-
-func key(kind store.TaskKind, queue string) string { return string(kind) + "/" + queue }
-
-func (n *notifier) wait(kind store.TaskKind, queue string) <-chan struct{} {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	k := key(kind, queue)
-	ch, ok := n.chans[k]
-	if !ok {
-		ch = make(chan struct{})
-		n.chans[k] = ch
-	}
-	return ch
-}
-
-func (n *notifier) signal(kind store.TaskKind, queue string) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	k := key(kind, queue)
-	if ch, ok := n.chans[k]; ok {
-		close(ch)
-		delete(n.chans, k)
-	}
 }

@@ -49,6 +49,7 @@ func setup(t *testing.T, register func(*worker.Worker)) *env {
 	ts := httptest.NewServer(svc.Handler())
 	ctx, cancel := context.WithCancel(context.Background())
 	go svc.RunReaper(ctx)
+	go svc.RunTaskScanner(ctx)
 
 	c := client.New(ts.URL)
 	w := worker.New(c, worker.Options{TaskQueue: "default", WorkerID: "it-worker", Logger: quiet})

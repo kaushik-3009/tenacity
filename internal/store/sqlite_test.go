@@ -131,11 +131,11 @@ func TestLeaseTokensAndExclusivity(t *testing.T) {
 		if err := tx.InsertRun(run); err != nil {
 			return err
 		}
-		if err := tx.EnsureWorkflowTask(run, t0); err != nil {
+		if _, _, err := tx.EnsureWorkflowTask(run, t0); err != nil {
 			return err
 		}
 		// Second ensure is a no-op (I9: one workflow task per run).
-		if err := tx.EnsureWorkflowTask(run, t0); err != nil {
+		if _, _, err := tx.EnsureWorkflowTask(run, t0); err != nil {
 			return err
 		}
 		var err error
@@ -244,4 +244,32 @@ func TestShardOfIsStableAndSpreads(t *testing.T) {
 			t.Fatalf("shard %d got %d of 8000: %v", i, c, counts)
 		}
 	}
+}
+
+func TestLeaseTaskConditions(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	run := newRun("a")
+	var id int64
+	_ = s.Tx(ctx, func(tx Tx) error {
+		_ = tx.InsertRun(run)
+		var err error
+		id, _, err = tx.EnsureWorkflowTask(run, t0.Add(time.Second)) // visible at t0+1s
+		return err
+	})
+	_ = s.Tx(ctx, func(tx Tx) error {
+		if task, ok, _ := tx.LeaseTask(id, "w", t0, t0.Add(time.Minute)); task == nil || ok {
+			t.Fatalf("not-yet-visible task leased: %+v %v", task, ok)
+		}
+		if task, ok, _ := tx.LeaseTask(id, "w", t0.Add(time.Second), t0.Add(time.Minute)); !ok || task.LeaseToken != 1 {
+			t.Fatalf("visible task not leased: %+v %v", task, ok)
+		}
+		if task, ok, _ := tx.LeaseTask(id, "w2", t0.Add(time.Second), t0.Add(time.Minute)); ok || task.LeaseOwner != "w" {
+			t.Fatalf("leased twice: %+v %v", task, ok)
+		}
+		if task, ok, _ := tx.LeaseTask(id+999, "w", t0, t0); task != nil || ok {
+			t.Fatal("missing task should return nil")
+		}
+		return nil
+	})
 }
