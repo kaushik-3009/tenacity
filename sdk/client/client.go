@@ -200,3 +200,16 @@ func (c *Client) SignalWorkflow(ctx context.Context, workflowID, name string, pa
 	_, err := c.do(ctx, http.MethodPost, "/v1/workflows/"+url.PathEscape(workflowID)+"/signal", api.SignalRequest{Name: name, Payload: raw}, nil)
 	return err
 }
+
+// QueueStats is the dispatch-index snapshot of one task queue.
+type QueueStats struct {
+	Added, Duplicates, Popped int
+	Ready, Delayed            int
+}
+
+// QueueStats returns dispatch-index counters (kind is WORKFLOW or ACTIVITY).
+func (c *Client) QueueStats(ctx context.Context, kind, queue string) (QueueStats, error) {
+	var out QueueStats
+	_, err := c.do(ctx, http.MethodGet, "/v1/admin/queue?kind="+url.QueryEscape(kind)+"&queue="+url.QueryEscape(queue), nil, &out)
+	return out, err
+}

@@ -1,28 +1,32 @@
-// Command chaos is the M2 crash-safety harness.
+// Command chaos is the crash-safety harness (M2, extended in M3).
 //
-// It runs the Tenacity server and a mock effector in-process, spawns worker
-// processes, starts N agent workflows, and keeps killing workers (external
-// TerminateProcess/SIGKILL at random times, plus in-process crash hooks at
-// chosen points, including after a side effect but before its result is
-// recorded). When every workflow has closed it checks:
+// It runs a mock effector in-process, the Tenacity server as a child
+// process, and N worker child processes. It starts agent workflows, sends
+// them approval signals, and keeps killing things: random workers (external
+// TerminateProcess/SIGKILL plus in-process crash hooks, including after a
+// side effect but before its result is recorded) and, optionally, the
+// server itself, which is restarted on the same data dir. When every
+// workflow has closed it checks:
 //
 //   - every workflow completed (lost = 0)
-//   - every logical side effect applied exactly once (duplicates = 0, missing = 0)
-//   - history invariants I1-I4, I7, I9 over the whole store
-//   - recovery time for every task a dead worker was holding
+//   - every logical side effect applied exactly once (or not at all for a
+//     charge that was never approved): duplicates = 0, missing = 0
+//   - history invariants over all shards (I1–I4, I7, I9, I10, timers)
+//   - recovery time for every task a dead worker held; server downtime and
+//     time to first commit after each restart; timer lag
 //
 // and writes a JSON report. Exit status 1 if any check fails.
 //
-//	go run ./cmd/chaos -workflows 200 -workers 4 -kill-every 1s -seed 1
+//	go run ./cmd/chaos -workflows 500 -workers 4 -kill-every 1s -server-kill-every 5s -seed 1
 package main
 
 import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -39,19 +43,21 @@ import (
 
 	"tenacity/api"
 	"tenacity/internal/chaosapp"
-	"tenacity/internal/clock"
 	"tenacity/internal/effector"
-	"tenacity/internal/server"
 	"tenacity/internal/store"
 	"tenacity/internal/verify"
+	"tenacity/sdk/client"
 	"tenacity/sdk/worker"
 )
 
 func main() {
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "worker" {
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "worker":
 		err = runWorker(os.Args[2:])
-	} else {
+	case len(os.Args) > 1 && os.Args[1] == "server":
+		err = runServer(os.Args[2:])
+	default:
 		args := os.Args[1:]
 		if len(args) > 0 && args[0] == "run" {
 			args = args[1:]
@@ -72,7 +78,10 @@ func main() {
 type Config struct {
 	Workflows           int     `json:"workflows"`
 	Workers             int     `json:"workers"`
-	KillEveryMs         float64 `json:"kill_every_ms"` // mean; actual interval uniform in [0.5x, 1.5x]
+	Shards              int     `json:"shards"`
+	KillEveryMs         float64 `json:"worker_kill_every_ms"` // mean; actual interval uniform in [0.5x, 1.5x]
+	ServerKillEveryMs   float64 `json:"server_kill_every_ms"` // 0 = never; same jitter
+	ServerDownMs        float64 `json:"server_down_ms"`       // pause before restarting a killed server
 	Seed                uint64  `json:"seed"`
 	PBefore             float64 `json:"p_crash_before_activity"`
 	PAfter              float64 `json:"p_crash_after_activity"`
@@ -82,23 +91,23 @@ type Config struct {
 	WorkflowTaskTOMs    float64 `json:"workflow_task_timeout_ms"`
 	RetryInitialMs      float64 `json:"retry_initial_ms"`
 	RetryMaxMs          float64 `json:"retry_max_ms"`
-	ReaperIntervalMs    float64 `json:"reaper_interval_ms"`
+	SleepMaxMs          float64 `json:"workflow_sleep_max_ms"`
+	ApprovalTimeoutMs   float64 `json:"approval_timeout_ms"`
+	SignalDelayMaxMs    float64 `json:"approval_signal_delay_max_ms"`
 	Dedup               bool    `json:"effector_dedup"`
 	SQLiteSynchronous   string  `json:"sqlite_synchronous"`
 	DataDir             string  `json:"data_dir"`
-	Shards              int     `json:"shards"`
 	TimeoutS            float64 `json:"timeout_s"`
-	StartWorkflowsAtT0  bool    `json:"start_all_workflows_at_t0"`
 	OrphanSweepDelayMs  float64 `json:"orphan_second_sweep_ms"`
 	WorkerWorkflowPoll  int     `json:"worker_workflow_pollers"`
 	WorkerActivityPolls int     `json:"worker_activity_pollers"`
 }
 
 type proc struct {
+	kind      string // worker | server
 	slot, gen int
 	id        string
 	cmd       *exec.Cmd
-	logPath   string
 	exited    bool
 	external  bool
 	killedAt  time.Time
@@ -111,14 +120,23 @@ type exitEvent struct {
 
 // Orphan is a task a dead worker was holding.
 type Orphan struct {
-	WorkerID string         `json:"worker_id"`
-	Cause    string         `json:"cause"` // external_kill | self_crash
-	KillAt   time.Time      `json:"kill_at"`
-	Task     api.LeasedTask `json:"task"`
-	// Filled by analysis.
-	DetectMs   *float64 `json:"detect_ms,omitempty"`  // activity: lease-expiry event - kill
-	RecoverMs  *float64 `json:"recover_ms,omitempty"` // task finished by someone else - kill
-	Unresolved bool     `json:"unresolved,omitempty"` // never finished
+	WorkerID   string         `json:"worker_id"`
+	Cause      string         `json:"cause"` // external_kill | self_crash
+	KillAt     time.Time      `json:"kill_at"`
+	Task       api.LeasedTask `json:"task"`
+	DetectMs   *float64       `json:"detect_ms,omitempty"`
+	RecoverMs  *float64       `json:"recover_ms,omitempty"`
+	Unresolved bool           `json:"unresolved,omitempty"`
+}
+
+// ServerKill records one server outage.
+type ServerKill struct {
+	KillAt          time.Time `json:"kill_at"`
+	ReadyAt         time.Time `json:"ready_at"`
+	DowntimeMs      float64   `json:"downtime_ms"`                 // kill -> serving again
+	FirstCommitMs   *float64  `json:"first_commit_after_ready_ms"` // ready -> first event committed
+	RestartFailures int       `json:"restart_attempts_failed"`
+	Unexpected      bool      `json:"unexpected,omitempty"`
 }
 
 // Dist is a latency distribution in milliseconds.
@@ -130,20 +148,6 @@ type Dist struct {
 	P99  float64 `json:"p99_ms"`
 	Max  float64 `json:"max_ms"`
 	Mean float64 `json:"mean_ms"`
-}
-
-// CountDist is a distribution of counts (no unit).
-type CountDist struct {
-	N    int     `json:"samples"`
-	P50  float64 `json:"p50"`
-	P90  float64 `json:"p90"`
-	Max  float64 `json:"max"`
-	Mean float64 `json:"mean"`
-}
-
-func countDist(xs []float64) CountDist {
-	d := dist(xs)
-	return CountDist{N: d.N, P50: d.P50, P90: d.P90, Max: d.Max, Mean: d.Mean}
 }
 
 func dist(xs []float64) Dist {
@@ -163,6 +167,20 @@ func dist(xs []float64) Dist {
 	return Dist{N: len(s), Min: s[0], P50: rank(0.50), P90: rank(0.90), P99: rank(0.99), Max: s[len(s)-1], Mean: sum / float64(len(s))}
 }
 
+// CountDist is a distribution of counts (no unit).
+type CountDist struct {
+	N    int     `json:"samples"`
+	P50  float64 `json:"p50"`
+	P90  float64 `json:"p90"`
+	Max  float64 `json:"max"`
+	Mean float64 `json:"mean"`
+}
+
+func countDist(xs []float64) CountDist {
+	d := dist(xs)
+	return CountDist{N: d.N, P50: d.P50, P90: d.P90, Max: d.Max, Mean: d.Mean}
+}
+
 // Report is the harness output.
 type Report struct {
 	Pass        bool           `json:"pass"`
@@ -176,17 +194,26 @@ type Report struct {
 		Completed int `json:"completed"`
 		Failed    int `json:"failed"`
 		Lost      int `json:"lost"` // still RUNNING at the end
+		Approved  int `json:"approved"`
+		TimedOut  int `json:"approval_timed_out"`
 	} `json:"workflows"`
 	Kills struct {
 		External   int            `json:"external"`
 		SelfCrash  int            `json:"self_crash"`
 		ByPoint    map[string]int `json:"self_crash_by_point"`
 		WorkerRuns int            `json:"worker_processes_started"`
+		Server     int            `json:"server_kills"`
 	} `json:"kills"`
+	Signals struct {
+		Sent       int `json:"sent"`
+		NotRunning int `json:"rejected_not_running"`
+		Failed     int `json:"failed"`
+	} `json:"signals"`
 	Effects struct {
 		effector.Stats
 		ExpectedLogical int      `json:"expected_logical_effects"`
 		Missing         []string `json:"missing_effects"`
+		Unexpected      []string `json:"unexpected_effects"` // e.g. a charge without approval
 		ReceiptMismatch []string `json:"receipt_mismatches"`
 	} `json:"effects"`
 	Orphans struct {
@@ -195,24 +222,44 @@ type Report struct {
 		Workflow   int `json:"workflow"`
 		Unresolved int `json:"unresolved"`
 	} `json:"orphans"`
-	RecoveryAll Dist `json:"recovery_all"`
-	// Ready (visible, unleased) tasks in the dispatch index, sampled every
-	// 200ms; queue wait after detection grows with this backlog.
-	BacklogActivity  CountDist     `json:"backlog_activity_ready_tasks"`
-	BacklogWorkflow  CountDist     `json:"backlog_workflow_ready_tasks"`
+	RecoveryAll      Dist          `json:"recovery_all"`
 	RecoveryActivity Dist          `json:"recovery_activity_tasks"`
 	RecoveryWorkflow Dist          `json:"recovery_workflow_tasks"`
 	DetectActivity   Dist          `json:"detection_activity_tasks"`
+	ServerDowntime   Dist          `json:"server_downtime"`
+	ServerResume     Dist          `json:"server_first_commit_after_ready"`
+	TimerLag         Dist          `json:"timer_lag"`
+	TimerLagOutage   Dist          `json:"timer_lag_fire_at_during_outage"`
+	BacklogActivity  CountDist     `json:"backlog_activity_ready_tasks"`
+	BacklogWorkflow  CountDist     `json:"backlog_workflow_ready_tasks"`
 	Verify           verify.Report `json:"verify"`
+	ServerKills      []ServerKill  `json:"server_kill_details"`
 	OrphanDetails    []Orphan      `json:"orphan_details"`
+}
+
+// retry calls fn until it succeeds, returns an API-level error (which is
+// not transient), or max elapses. Transport errors (server down) retry.
+func retry(max time.Duration, fn func() error) error {
+	deadline := time.Now().Add(max)
+	for {
+		err := fn()
+		var ae *api.Error
+		if err == nil || errors.As(err, &ae) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func runChaos(args []string) (bool, error) {
 	fs := flag.NewFlagSet("chaos", flag.ExitOnError)
 	nWF := fs.Int("workflows", 200, "number of agent workflows")
 	nWorkers := fs.Int("workers", 4, "worker processes kept alive")
-	killEvery := fs.Duration("kill-every", time.Second, "mean interval between external kills (0 = none)")
-	seed := fs.Uint64("seed", 1, "seed for kill schedule and crash hooks")
+	nShards := fs.Int("shards", 4, "shard count")
+	killEvery := fs.Duration("kill-every", time.Second, "mean interval between external worker kills (0 = none)")
+	serverKillEvery := fs.Duration("server-kill-every", 0, "mean interval between server kills (0 = never)")
+	serverDown := fs.Duration("server-down", 300*time.Millisecond, "how long a killed server stays down")
+	seed := fs.Uint64("seed", 1, "seed for kill schedule, crash hooks and signal timing")
 	pBefore := fs.Float64("p-before", 0.005, "per-activity crash probability before running it")
 	pAfter := fs.Float64("p-after", 0.01, "per-activity crash probability after it ran, before reporting (F3)")
 	pWF := fs.Float64("p-wf", 0.005, "per-workflow-task crash probability before completing it")
@@ -221,12 +268,14 @@ func runChaos(args []string) (bool, error) {
 	wftTO := fs.Duration("workflow-task-timeout", 2*time.Second, "workflow task lease")
 	retryInit := fs.Duration("retry-initial", 200*time.Millisecond, "activity retry initial interval")
 	retryMax := fs.Duration("retry-max", 2*time.Second, "activity retry max interval")
+	sleepMax := fs.Duration("sleep-max", 0, "workflows sleep up to this long on a durable timer (0 = no sleep)")
+	approvalTO := fs.Duration("approval-timeout", 0, "workflows wait this long for an approval signal before charging (0 = no approval step)")
+	signalDelayMax := fs.Duration("signal-delay-max", 3*time.Second, "approval signals are sent uniformly within this delay after start")
 	noDedup := fs.Bool("no-dedup", false, "NEGATIVE CONTROL: effector ignores idempotency keys; the run must report duplicates")
-	dir := fs.String("dir", "", "working directory for DB, logs, report (default: new temp dir)")
+	dir := fs.String("dir", "", "working directory for data, logs, report (default: new temp dir)")
 	out := fs.String("out", "", "also write the report JSON here")
 	timeout := fs.Duration("timeout", 10*time.Minute, "give up after this long")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
-	nShards := fs.Int("shards", 4, "shard count")
 	_ = fs.Parse(args)
 
 	if *dir == "" {
@@ -239,50 +288,39 @@ func runChaos(args []string) (bool, error) {
 		return false, err
 	}
 	cfg := Config{
-		Workflows: *nWF, Workers: *nWorkers, KillEveryMs: ms(*killEvery), Seed: *seed,
+		Workflows: *nWF, Workers: *nWorkers, Shards: *nShards, KillEveryMs: ms(*killEvery),
+		ServerKillEveryMs: ms(*serverKillEvery), ServerDownMs: ms(*serverDown), Seed: *seed,
 		PBefore: *pBefore, PAfter: *pAfter, PWF: *pWF,
 		HeartbeatTimeoutMs: ms(*hb), StartToCloseMs: ms(*stc), WorkflowTaskTOMs: ms(*wftTO),
-		RetryInitialMs: ms(*retryInit), RetryMaxMs: ms(*retryMax), ReaperIntervalMs: 100,
-		Dedup: !*noDedup, SQLiteSynchronous: *syncMode, DataDir: filepath.Join(*dir, "data"), Shards: *nShards,
-		TimeoutS: timeout.Seconds(), StartWorkflowsAtT0: true, OrphanSweepDelayMs: 500,
-		WorkerWorkflowPoll: 2, WorkerActivityPolls: 8,
+		RetryInitialMs: ms(*retryInit), RetryMaxMs: ms(*retryMax),
+		SleepMaxMs: ms(*sleepMax), ApprovalTimeoutMs: ms(*approvalTO), SignalDelayMaxMs: ms(*signalDelayMax),
+		Dedup: !*noDedup, SQLiteSynchronous: *syncMode, DataDir: filepath.Join(*dir, "data"),
+		TimeoutS: timeout.Seconds(), OrphanSweepDelayMs: 500, WorkerWorkflowPoll: 2, WorkerActivityPolls: 8,
 	}
-	fmt.Printf("chaos: dir=%s workflows=%d workers=%d kill-every=%v seed=%d dedup=%v\n", *dir, *nWF, *nWorkers, *killEvery, *seed, !*noDedup)
+	fmt.Printf("chaos: dir=%s workflows=%d workers=%d shards=%d kill-every=%v server-kill-every=%v seed=%d dedup=%v\n",
+		*dir, *nWF, *nWorkers, *nShards, *killEvery, *serverKillEvery, *seed, !*noDedup)
 
-	shards, _, err := store.OpenCluster(cfg.DataDir, *nShards, store.SQLiteOptions{Synchronous: *syncMode})
+	// Create the data dir with the right shard count up front.
+	ss, _, err := store.OpenCluster(cfg.DataDir, *nShards, store.SQLiteOptions{Synchronous: *syncMode})
 	if err != nil {
 		return false, err
 	}
-	defer store.CloseAll(shards)
-	serverLog, err := os.Create(filepath.Join(*dir, "server.log"))
-	if err != nil {
-		return false, err
-	}
-	defer serverLog.Close()
-	scfg := server.DefaultConfig()
-	scfg.PollTimeout = 5 * time.Second
-	scfg.WorkflowTaskTimeout = *wftTO
-	scfg.ReaperInterval = 100 * time.Millisecond
-	scfg.Seed = int64(*seed)
-	scfg.Logger = slog.New(slog.NewTextHandler(serverLog, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	svc := server.New(store.AsStores(shards), clock.Real{}, scfg)
+	store.CloseAll(ss)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go svc.RunReaper(ctx)
-	go svc.RunTaskScanner(ctx)
-	go svc.RunTimers(ctx)
-	srvURL, stopSrv, err := serve(svc.Handler())
-	if err != nil {
-		return false, err
-	}
-	defer stopSrv()
 	ledger := effector.New(!*noDedup)
 	effURL, stopEff, err := serve(ledger.Handler())
 	if err != nil {
 		return false, err
 	}
 	defer stopEff()
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // reserve a port; the server reuses it across restarts
+	if err != nil {
+		return false, err
+	}
+	srvAddr := ln.Addr().String()
+	ln.Close()
+	srvURL := "http://" + srvAddr
+	c := client.New(srvURL)
 
 	self, err := os.Executable()
 	if err != nil {
@@ -290,53 +328,139 @@ func runChaos(args []string) (bool, error) {
 	}
 	rng := rand.New(rand.NewPCG(*seed, 1))
 	exits := make(chan exitEvent, 256)
-	gens := make([]int, *nWorkers)
-	procs := make([]*proc, *nWorkers)
 	var rep Report
 	rep.Kills.ByPoint = map[string]int{}
-	spawn := func(slot int) (*proc, error) {
-		gens[slot]++
-		p := &proc{slot: slot, gen: gens[slot], id: fmt.Sprintf("w%d-g%d", slot, gens[slot])}
-		p.logPath = filepath.Join(*dir, "worker-"+p.id+".log")
-		lf, err := os.Create(p.logPath)
+	launch := func(p *proc, args ...string) error {
+		lf, err := os.Create(filepath.Join(*dir, p.kind+"-"+p.id+".log"))
 		if err != nil {
-			return nil, err
+			return err
 		}
-		p.cmd = exec.Command(self, "worker",
-			"-server", srvURL, "-effector", effURL, "-id", p.id,
-			"-seed", fmt.Sprint(*seed*1_000_003+uint64(slot)*1_009+uint64(p.gen)),
-			"-p-before", fmt.Sprint(*pBefore), "-p-after", fmt.Sprint(*pAfter), "-p-wf", fmt.Sprint(*pWF))
+		p.cmd = exec.Command(self, args...)
 		p.cmd.Stdout, p.cmd.Stderr = lf, lf
 		if err := p.cmd.Start(); err != nil {
 			lf.Close()
-			return nil, err
+			return err
 		}
-		rep.Kills.WorkerRuns++
 		go func() {
 			_ = p.cmd.Wait()
 			lf.Close()
 			exits <- exitEvent{p: p, at: time.Now()}
 		}()
-		return p, nil
+		return nil
 	}
-	for i := range procs {
-		if procs[i], err = spawn(i); err != nil {
+
+	// ---- server ----
+	serverGen := 0
+	var server *proc
+	startServer := func() (time.Time, int, error) {
+		failed := 0
+		for {
+			serverGen++
+			p := &proc{kind: "server", gen: serverGen, id: fmt.Sprintf("g%d", serverGen)}
+			if err := launch(p, "server", "-data-dir", cfg.DataDir, "-addr", srvAddr, "-shards", fmt.Sprint(*nShards),
+				"-workflow-task-timeout", wftTO.String(), "-synchronous", *syncMode, "-seed", fmt.Sprint(*seed+uint64(serverGen))); err != nil {
+				return time.Time{}, failed, err
+			}
+			server = p
+			deadline := time.Now().Add(30 * time.Second)
+			for time.Now().Before(deadline) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				_, err := c.List(ctx, api.StatusRunning, 1)
+				cancel()
+				if err == nil {
+					return time.Now(), failed, nil
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			// Did not come up (e.g. port still held): kill and try again.
+			failed++
+			_ = p.cmd.Process.Kill()
+			if failed > 5 {
+				return time.Time{}, failed, fmt.Errorf("server failed to start %d times", failed)
+			}
+		}
+	}
+	if _, _, err := startServer(); err != nil {
+		return false, err
+	}
+
+	// ---- workers ----
+	gens := make([]int, *nWorkers)
+	workers := make([]*proc, *nWorkers)
+	spawn := func(slot int) (*proc, error) {
+		gens[slot]++
+		p := &proc{kind: "worker", slot: slot, gen: gens[slot], id: fmt.Sprintf("w%d-g%d", slot, gens[slot])}
+		err := launch(p, "worker",
+			"-server", srvURL, "-effector", effURL, "-id", p.id,
+			"-seed", fmt.Sprint(*seed*1_000_003+uint64(slot)*1_009+uint64(p.gen)),
+			"-p-before", fmt.Sprint(*pBefore), "-p-after", fmt.Sprint(*pAfter), "-p-wf", fmt.Sprint(*pWF))
+		if err == nil {
+			rep.Kills.WorkerRuns++
+		}
+		return p, err
+	}
+	for i := range workers {
+		if workers[i], err = spawn(i); err != nil {
 			return false, err
 		}
 	}
 
-	input, _ := json.Marshal(chaosapp.Input{HeartbeatTimeout: *hb, StartToCloseTimeout: *stc, RetryInitial: *retryInit, RetryMax: *retryMax})
+	// ---- workflows and signals ----
+	input, _ := json.Marshal(chaosapp.Input{
+		HeartbeatTimeout: *hb, StartToCloseTimeout: *stc, RetryInitial: *retryInit, RetryMax: *retryMax,
+		SleepMax: *sleepMax, ApprovalTimeout: *approvalTO,
+	})
 	rep.StartedAt = time.Now()
-	for i := 0; i < *nWF; i++ {
-		if _, err := svc.StartWorkflow(ctx, api.StartWorkflowRequest{
-			WorkflowID: fmt.Sprintf("agent-%05d", i), WorkflowType: chaosapp.WorkflowType,
-			TaskQueue: chaosapp.TaskQueue, Input: input,
-		}); err != nil {
-			return false, err
+	ids := make([]string, *nWF)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("agent-%05d", i)
+		err := retry(time.Minute, func() error {
+			_, err := c.StartWorkflow(context.Background(), ids[i], chaosapp.WorkflowType, chaosapp.TaskQueue, json.RawMessage(input))
+			if api.IsCode(err, api.CodeAlreadyStarted) {
+				return nil // an earlier attempt committed before the server died
+			}
+			return err
+		})
+		if err != nil {
+			return false, fmt.Errorf("start %s: %w", ids[i], err)
 		}
 	}
 	rep.Workflows.Started = *nWF
+	var sigMu sync.Mutex
+	var sigWG sync.WaitGroup
+	if *approvalTO > 0 {
+		type sched struct {
+			id string
+			at time.Time
+		}
+		plan := make([]sched, len(ids))
+		for i, id := range ids {
+			plan[i] = sched{id, rep.StartedAt.Add(time.Duration(rng.Int64N(int64(*signalDelayMax) + 1)))}
+		}
+		sort.Slice(plan, func(i, j int) bool { return plan[i].at.Before(plan[j].at) })
+		sigWG.Add(1)
+		go func() {
+			defer sigWG.Done()
+			for _, s := range plan {
+				time.Sleep(time.Until(s.at))
+				err := retry(time.Minute, func() error {
+					return c.SignalWorkflow(context.Background(), s.id, chaosapp.ApprovalSignal, "harness")
+				})
+				sigMu.Lock()
+				switch {
+				case err == nil:
+					rep.Signals.Sent++
+				case api.IsCode(err, api.CodeNotRunning):
+					rep.Signals.NotRunning++
+				default:
+					rep.Signals.Failed++
+				}
+				sigMu.Unlock()
+			}
+		}()
+	}
 
+	// ---- orphan collection ----
 	var (
 		orphanMu sync.Mutex
 		orphans  []Orphan
@@ -344,8 +468,12 @@ func runChaos(args []string) (bool, error) {
 		sweeps   sync.WaitGroup
 	)
 	collect := func(workerID, cause string, killAt time.Time) {
-		lts, err := svc.LeasedTasks(context.Background(), workerID)
-		if err != nil {
+		var lts []api.LeasedTask
+		if err := retry(time.Minute, func() error {
+			var err error
+			lts, err = c.LeasedTasks(context.Background(), workerID)
+			return err
+		}); err != nil {
 			fmt.Fprintln(os.Stderr, "leased tasks:", err)
 			return
 		}
@@ -360,19 +488,22 @@ func runChaos(args []string) (bool, error) {
 		}
 	}
 
-	nextKill := func() <-chan time.Time {
-		if *killEvery <= 0 {
+	jitter := func(d time.Duration) <-chan time.Time {
+		if d <= 0 {
 			return nil
 		}
-		return time.After(time.Duration(float64(*killEvery) * (0.5 + rng.Float64())))
+		return time.After(time.Duration(float64(d) * (0.5 + rng.Float64())))
 	}
-	killC := nextKill()
+	killC := jitter(*killEvery)
+	serverKillC := jitter(*serverKillEvery)
+	var restartC <-chan time.Time
+	var pendingKill *ServerKill
 	statusT := time.NewTicker(200 * time.Millisecond)
 	defer statusT.Stop()
-	var backlogAct, backlogWF []float64
 	deadline := time.After(*timeout)
 	lastProgress := time.Now()
 	timedOut := false
+	var backlogAct, backlogWF []float64
 
 loop:
 	for {
@@ -380,6 +511,19 @@ loop:
 		case ev := <-exits:
 			p := ev.p
 			p.exited = true
+			if p.kind == "server" {
+				if p != server || pendingKill != nil {
+					continue // an old generation, or the one we killed
+				}
+				// Unexpected server death: record (fails the run) and restart.
+				rep.Failures = append(rep.Failures, fmt.Sprintf("server %s exited unexpectedly (see server-%s.log)", p.id, p.id))
+				ready, failed, err := startServer()
+				if err != nil {
+					return false, err
+				}
+				rep.ServerKills = append(rep.ServerKills, ServerKill{KillAt: ev.at, ReadyAt: ready, DowntimeMs: ms(ready.Sub(ev.at)), RestartFailures: failed, Unexpected: true})
+				continue
+			}
 			cause, killAt := "self_crash", ev.at
 			if p.external {
 				cause, killAt = "external_kill", p.killedAt
@@ -387,41 +531,69 @@ loop:
 			} else {
 				rep.Kills.SelfCrash++
 			}
-			collect(p.id, cause, killAt)
 			sweeps.Add(1)
-			go func(id string) { // catch leases granted to the dead worker in flight
+			go func(id string) {
 				defer sweeps.Done()
-				time.Sleep(500 * time.Millisecond)
+				collect(id, cause, killAt)
+				time.Sleep(500 * time.Millisecond) // catch leases granted to it in flight
 				collect(id, cause, killAt)
 			}(p.id)
 			np, err := spawn(p.slot)
 			if err != nil {
 				return false, err
 			}
-			procs[p.slot] = np
+			workers[p.slot] = np
 		case <-killC:
-			p := procs[rng.IntN(len(procs))]
+			p := workers[rng.IntN(len(workers))]
 			if !p.exited {
 				p.killedAt = time.Now()
 				if err := p.cmd.Process.Kill(); err == nil {
 					p.external = true
 				}
 			}
-			killC = nextKill()
-		case <-statusT.C:
-			backlogAct = append(backlogAct, float64(svc.MatcherStats(store.KindActivity, chaosapp.TaskQueue).Ready))
-			backlogWF = append(backlogWF, float64(svc.MatcherStats(store.KindWorkflow, chaosapp.TaskQueue).Ready))
-			running, err := svc.List(ctx, api.StatusRunning, 1)
+			killC = jitter(*killEvery)
+		case <-serverKillC:
+			if pendingKill == nil && !server.exited {
+				pendingKill = &ServerKill{KillAt: time.Now()}
+				_ = server.cmd.Process.Kill()
+				rep.Kills.Server++
+				restartC = time.After(*serverDown)
+			}
+			serverKillC = jitter(*serverKillEvery)
+		case <-restartC:
+			restartC = nil
+			ready, failed, err := startServer()
 			if err != nil {
 				return false, err
+			}
+			pendingKill.ReadyAt, pendingKill.RestartFailures = ready, failed
+			pendingKill.DowntimeMs = ms(ready.Sub(pendingKill.KillAt))
+			rep.ServerKills = append(rep.ServerKills, *pendingKill)
+			pendingKill = nil
+		case <-statusT.C:
+			if pendingKill != nil {
+				continue // server is down
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			running, err := c.List(ctx, api.StatusRunning, 1)
+			if qa, err := c.QueueStats(ctx, string(store.KindActivity), chaosapp.TaskQueue); err == nil {
+				backlogAct = append(backlogAct, float64(qa.Ready))
+			}
+			if qw, err := c.QueueStats(ctx, string(store.KindWorkflow), chaosapp.TaskQueue); err == nil {
+				backlogWF = append(backlogWF, float64(qw.Ready))
+			}
+			cancel()
+			if err != nil {
+				continue
 			}
 			if len(running.Runs) == 0 {
 				break loop
 			}
 			if time.Since(lastProgress) > 10*time.Second {
 				lastProgress = time.Now()
-				all, _ := svc.List(ctx, api.StatusRunning, 1<<20)
-				fmt.Printf("  t=%5.1fs running=%d external_kills=%d self_crashes=%d\n", time.Since(rep.StartedAt).Seconds(), len(all.Runs), rep.Kills.External, rep.Kills.SelfCrash)
+				all, _ := c.List(context.Background(), api.StatusRunning, 1<<20)
+				fmt.Printf("  t=%5.1fs running=%d worker_kills=%d self_crashes=%d server_kills=%d\n",
+					time.Since(rep.StartedAt).Seconds(), len(all.Runs), rep.Kills.External, rep.Kills.SelfCrash, rep.Kills.Server)
 			}
 		case <-deadline:
 			timedOut = true
@@ -430,7 +602,10 @@ loop:
 	}
 	rep.DurationS = time.Since(rep.StartedAt).Seconds()
 
-	// Shut down workers (not counted as kills).
+	// Shut everything down (not counted as kills), then analyse the files.
+	sweeps.Wait()
+	sigWG.Wait()
+	procs := append(append([]*proc(nil), workers...), server)
 	live := 0
 	for _, p := range procs {
 		if !p.exited {
@@ -446,24 +621,65 @@ loop:
 			}
 		}
 	}
-	sweeps.Wait()
 
-	// ---- analysis ----
-	rep.Config = cfg
-	rep.Environment = environment()
-	rep.Failures = []string{}
-	fail := func(format string, a ...any) { rep.Failures = append(rep.Failures, fmt.Sprintf(format, a...)) }
-	if timedOut {
-		fail("timed out after %v", *timeout)
-	}
-
-	listed, err := svc.List(ctx, "", 1<<30)
+	pass, err := analyse(&rep, cfg, ledger, orphans, timedOut, *timeout, backlogAct, backlogWF, *dir)
 	if err != nil {
 		return false, err
 	}
-	hist := map[string][]api.Event{}
-	runs := listed.Runs
-	for _, r := range runs {
+	b, _ := json.MarshalIndent(rep, "", "  ")
+	reportPath := filepath.Join(*dir, "report.json")
+	if err := os.WriteFile(reportPath, b, 0o644); err != nil {
+		return false, err
+	}
+	if *out != "" {
+		if err := os.WriteFile(*out, b, 0o644); err != nil {
+			return false, err
+		}
+	}
+	printSummary(rep, reportPath)
+	return pass, nil
+}
+
+func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan, timedOut bool, timeout time.Duration, backlogAct, backlogWF []float64, dir string) (bool, error) {
+	ctx := context.Background()
+	rep.Config = cfg
+	rep.Environment = environment()
+	if rep.Failures == nil {
+		rep.Failures = []string{}
+	}
+	fail := func(format string, a ...any) { rep.Failures = append(rep.Failures, fmt.Sprintf(format, a...)) }
+	if timedOut {
+		fail("timed out after %v", timeout)
+	}
+	shards, _, err := store.OpenCluster(cfg.DataDir, 0, store.SQLiteOptions{})
+	if err != nil {
+		return false, err
+	}
+	defer store.CloseAll(shards)
+
+	type runHist struct {
+		run  store.Run
+		hist []api.Event
+	}
+	var runs []runHist
+	for _, st := range shards {
+		rs, err := st.ListRuns(ctx, store.ListFilter{Limit: 1 << 30})
+		if err != nil {
+			return false, err
+		}
+		for _, r := range rs {
+			h, err := st.ReadHistory(ctx, r.RunID)
+			if err != nil {
+				return false, err
+			}
+			runs = append(runs, runHist{r, h})
+		}
+	}
+	histByRun := map[string][]api.Event{}
+	var timerLag, timerLagOutage []float64
+	for _, rh := range runs {
+		r, h := rh.run, rh.hist
+		histByRun[r.RunID] = h
 		switch r.Status {
 		case api.StatusCompleted:
 			rep.Workflows.Completed++
@@ -473,29 +689,52 @@ loop:
 		default:
 			rep.Workflows.Lost++
 		}
-		h, err := shards[store.ShardOf(r.WorkflowID, len(shards))].ReadHistory(ctx, r.RunID)
-		if err != nil {
-			return false, err
-		}
-		hist[r.RunID] = h
-		// Every logical effect of a completed workflow applied exactly once,
-		// and the receipt the workflow recorded is the one the effector issued.
-		if r.Status == api.StatusCompleted {
-			var res chaosapp.Result
-			_ = json.Unmarshal(r.Result, &res)
-			for i, lid := range chaosapp.LogicalEffects(r.WorkflowID) {
-				rep.Effects.ExpectedLogical++
-				got := ledger.AppliedFor(lid)
-				if len(got) == 0 {
-					rep.Effects.Missing = append(rep.Effects.Missing, lid)
-					continue
-				}
-				recorded := []string{res.EmailReceipt, res.ChargeReceipt}[i]
-				if len(got) == 1 && got[0] != recorded {
-					rep.Effects.ReceiptMismatch = append(rep.Effects.ReceiptMismatch, fmt.Sprintf("%s: recorded %s, applied %s", lid, recorded, got[0]))
+		// Timer lag, split by whether fire_at fell inside a server outage.
+		fireAt := map[int64]time.Time{}
+		for _, ev := range h {
+			if ev.Type == api.EventTimerStarted && ev.FireAt != nil {
+				fireAt[ev.Seq] = *ev.FireAt
+			}
+			if ev.Type == api.EventTimerFired {
+				if at, ok := fireAt[ev.Seq]; ok {
+					lag := ms(ev.Time.Sub(at))
+					timerLag = append(timerLag, lag)
+					for _, k := range rep.ServerKills {
+						if !at.Before(k.KillAt) && at.Before(k.ReadyAt) {
+							timerLagOutage = append(timerLagOutage, lag)
+							break
+						}
+					}
 				}
 			}
 		}
+		if r.Status != api.StatusCompleted {
+			continue
+		}
+		var res chaosapp.Result
+		_ = json.Unmarshal(r.Result, &res)
+		if res.Approved {
+			rep.Workflows.Approved++
+		} else {
+			rep.Workflows.TimedOut++
+		}
+		check := func(lid, recorded string, expected bool) {
+			got := ledger.AppliedFor(lid)
+			if !expected {
+				if len(got) > 0 {
+					rep.Effects.Unexpected = append(rep.Effects.Unexpected, lid)
+				}
+				return
+			}
+			rep.Effects.ExpectedLogical++
+			if len(got) == 0 {
+				rep.Effects.Missing = append(rep.Effects.Missing, lid)
+			} else if len(got) == 1 && got[0] != recorded {
+				rep.Effects.ReceiptMismatch = append(rep.Effects.ReceiptMismatch, fmt.Sprintf("%s: recorded %s, applied %s", lid, recorded, got[0]))
+			}
+		}
+		check(chaosapp.EmailEffect(r.WorkflowID), res.EmailReceipt, true)
+		check(chaosapp.ChargeEffect(r.WorkflowID), res.ChargeReceipt, res.Approved)
 	}
 	if rep.Workflows.Lost > 0 {
 		fail("%d workflows still RUNNING (lost)", rep.Workflows.Lost)
@@ -507,15 +746,42 @@ loop:
 	if n := len(rep.Effects.Missing); n > 0 {
 		fail("%d logical side effects of completed workflows never applied", n)
 	}
+	if n := len(rep.Effects.Unexpected); n > 0 {
+		fail("%d side effects applied that the workflow outcome did not authorise", n)
+	}
 	if n := len(rep.Effects.ReceiptMismatch); n > 0 {
 		fail("%d recorded receipts differ from the applied effect", n)
 	}
+	if rep.Signals.Failed > 0 {
+		fail("%d approval signals could not be delivered", rep.Signals.Failed)
+	}
+	rep.TimerLag, rep.TimerLagOutage = dist(timerLag), dist(timerLagOutage)
 
-	// Recovery: when did someone else finish each orphaned task?
+	// Server outages: time from ready to the first event committed anywhere.
+	var down, resume []float64
+	for i := range rep.ServerKills {
+		k := &rep.ServerKills[i]
+		down = append(down, k.DowntimeMs)
+		var first time.Time
+		for _, rh := range runs {
+			for _, ev := range rh.hist {
+				if ev.Time.After(k.ReadyAt) && (first.IsZero() || ev.Time.Before(first)) {
+					first = ev.Time
+				}
+			}
+		}
+		if !first.IsZero() {
+			k.FirstCommitMs = ptr(ms(first.Sub(k.ReadyAt)))
+			resume = append(resume, *k.FirstCommitMs)
+		}
+	}
+	rep.ServerDowntime, rep.ServerResume = dist(down), dist(resume)
+
+	// Worker orphans: when did someone else finish each task?
 	var all, act, wft, det []float64
 	for i := range orphans {
 		o := &orphans[i]
-		h := hist[o.Task.RunID]
+		h := histByRun[o.Task.RunID]
 		if o.Task.Kind == "ACTIVITY" {
 			rep.Orphans.Activity++
 			for _, ev := range h {
@@ -562,7 +828,6 @@ loop:
 	rep.OrphanDetails = orphans
 	rep.BacklogActivity, rep.BacklogWorkflow = countDist(backlogAct), countDist(backlogWF)
 
-	// Invariants over the whole store, with replay of every history.
 	w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
 	chaosapp.Register(w, "")
 	rep.Verify, err = verify.Check(ctx, store.AsStores(shards), verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
@@ -572,21 +837,8 @@ loop:
 	if !rep.Verify.OK() {
 		fail("%d history invariant violations", len(rep.Verify.Violations))
 	}
-
-	rep.Kills.ByPoint = crashPoints(*dir)
+	rep.Kills.ByPoint = crashPoints(dir)
 	rep.Pass = len(rep.Failures) == 0
-
-	b, _ := json.MarshalIndent(rep, "", "  ")
-	reportPath := filepath.Join(*dir, "report.json")
-	if err := os.WriteFile(reportPath, b, 0o644); err != nil {
-		return false, err
-	}
-	if *out != "" {
-		if err := os.WriteFile(*out, b, 0o644); err != nil {
-			return false, err
-		}
-	}
-	printSummary(rep, reportPath)
 	return rep.Pass, nil
 }
 
@@ -614,8 +866,7 @@ func crashPoints(dir string) map[string]int {
 		}
 		sc := bufio.NewScanner(fh)
 		for sc.Scan() {
-			line := sc.Text()
-			if rest, ok := strings.CutPrefix(line, "CRASH point="); ok {
+			if rest, ok := strings.CutPrefix(sc.Text(), "CRASH point="); ok {
 				out[strings.Fields(rest)[0]]++
 			}
 		}
@@ -636,14 +887,6 @@ func environment() map[string]any {
 			}
 		}
 	}
-	if _, ok := env["vcs.revision"]; !ok {
-		if out, err := exec.Command("git", "rev-parse", "HEAD").Output(); err == nil {
-			env["git_head"] = strings.TrimSpace(string(out))
-		}
-		if out, err := exec.Command("git", "status", "--porcelain").Output(); err == nil {
-			env["git_dirty"] = len(strings.TrimSpace(string(out))) > 0
-		}
-	}
 	if h, err := os.Hostname(); err == nil {
 		env["hostname"] = h
 	}
@@ -655,11 +898,13 @@ func printSummary(r Report, path string) {
 	pf("")
 	pf("==== chaos report ====")
 	pf("duration            %.1fs", r.DurationS)
-	pf("workflows           started=%d completed=%d failed=%d lost=%d", r.Workflows.Started, r.Workflows.Completed, r.Workflows.Failed, r.Workflows.Lost)
+	pf("workflows           started=%d completed=%d failed=%d lost=%d approved=%d approval_timed_out=%d", r.Workflows.Started, r.Workflows.Completed, r.Workflows.Failed, r.Workflows.Lost, r.Workflows.Approved, r.Workflows.TimedOut)
 	pf("worker deaths       external_kills=%d self_crashes=%d %v (worker processes started=%d)", r.Kills.External, r.Kills.SelfCrash, r.Kills.ByPoint, r.Kills.WorkerRuns)
-	pf("side effects        dedup=%v requests=%d applied=%d dedup_hits=%d expected=%d duplicates=%d missing=%d receipt_mismatch=%d",
+	pf("server kills        %d", r.Kills.Server)
+	pf("signals             sent=%d not_running=%d failed=%d", r.Signals.Sent, r.Signals.NotRunning, r.Signals.Failed)
+	pf("side effects        dedup=%v requests=%d applied=%d dedup_hits=%d expected=%d duplicates=%d missing=%d unexpected=%d receipt_mismatch=%d",
 		r.Effects.Dedup, r.Effects.Requests, r.Effects.Applied, r.Effects.DedupHits, r.Effects.ExpectedLogical,
-		len(r.Effects.DuplicateEffects), len(r.Effects.Missing), len(r.Effects.ReceiptMismatch))
+		len(r.Effects.DuplicateEffects), len(r.Effects.Missing), len(r.Effects.Unexpected), len(r.Effects.ReceiptMismatch))
 	pf("orphaned tasks      total=%d activity=%d workflow=%d unresolved=%d", r.Orphans.Total, r.Orphans.Activity, r.Orphans.Workflow, r.Orphans.Unresolved)
 	pd := func(name string, d Dist) {
 		pf("%-19s n=%d p50=%.0fms p90=%.0fms p99=%.0fms max=%.0fms mean=%.0fms", name, d.N, d.P50, d.P90, d.P99, d.Max, d.Mean)
@@ -668,8 +913,12 @@ func printSummary(r Report, path string) {
 	pd("recovery (activity)", r.RecoveryActivity)
 	pd("recovery (wf task)", r.RecoveryWorkflow)
 	pd("detect (activity)", r.DetectActivity)
+	pd("server downtime", r.ServerDowntime)
+	pd("server resume", r.ServerResume)
+	pd("timer lag", r.TimerLag)
+	pd("timer lag (outage)", r.TimerLagOutage)
 	pf("%-19s activity p50=%.0f p90=%.0f max=%.0f | workflow p50=%.0f p90=%.0f max=%.0f  (ready tasks, sampled every 200ms)", "backlog", r.BacklogActivity.P50, r.BacklogActivity.P90, r.BacklogActivity.Max, r.BacklogWorkflow.P50, r.BacklogWorkflow.P90, r.BacklogWorkflow.Max)
-	pf("invariants          runs=%d events=%d replayed=%d violations=%d", r.Verify.Runs, r.Verify.Events, r.Verify.Replayed, len(r.Verify.Violations))
+	pf("invariants          shards=%d runs=%d events=%d replayed=%d violations=%d", r.Verify.Shards, r.Verify.Runs, r.Verify.Events, r.Verify.Replayed, len(r.Verify.Violations))
 	for i, v := range r.Verify.Violations {
 		if i == 10 {
 			pf("  ... %d more", len(r.Verify.Violations)-10)
@@ -681,7 +930,11 @@ func printSummary(r Report, path string) {
 		pf("RESULT              PASS")
 	} else {
 		pf("RESULT              FAIL")
-		for _, f := range r.Failures {
+		for i, f := range r.Failures {
+			if i == 10 {
+				pf("  ... %d more", len(r.Failures)-10)
+				break
+			}
 			pf("  - %s", f)
 		}
 	}

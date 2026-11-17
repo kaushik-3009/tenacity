@@ -32,11 +32,20 @@ type Input struct {
 	StartToCloseTimeout time.Duration `json:"start_to_close_timeout"`
 	RetryInitial        time.Duration `json:"retry_initial"`
 	RetryMax            time.Duration `json:"retry_max"`
+	// SleepMax > 0 adds a durable sleep of up to SleepMax (derived from the
+	// workflow ID, so deterministic) between tools and effects.
+	SleepMax time.Duration `json:"sleep_max,omitempty"`
+	// ApprovalTimeout > 0 makes the workflow wait for an "approve" signal
+	// (up to this long) before charging; no approval = no charge.
+	ApprovalTimeout time.Duration `json:"approval_timeout,omitempty"`
 }
 
 // Result is what the workflow returns.
 type Result struct {
 	Tools         int    `json:"tools"`
+	SleptMs       int64  `json:"slept_ms,omitempty"`
+	Approved      bool   `json:"approved"`
+	ApprovedBy    string `json:"approved_by,omitempty"`
 	EmailReceipt  string `json:"email_receipt"`
 	ChargeReceipt string `json:"charge_receipt"`
 }
@@ -52,10 +61,17 @@ type EffectInput struct {
 	Body      string `json:"body"`
 }
 
-// LogicalEffects returns the logical side effects a completed workflow must
-// have applied exactly once.
-func LogicalEffects(workflowID string) []string {
-	return []string{workflowID + "/email", workflowID + "/charge"}
+// EmailEffect and ChargeEffect name the logical side effects of a workflow.
+func EmailEffect(workflowID string) string  { return workflowID + "/email" }
+func ChargeEffect(workflowID string) string { return workflowID + "/charge" }
+
+// ApprovalSignal is the signal that authorises the charge.
+const ApprovalSignal = "approve"
+
+func fnvMod(s string, n uint32) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return h.Sum32() % n
 }
 
 // Agent is the workflow.
@@ -83,12 +99,35 @@ func Agent(ctx workflow.Context, in Input) (Result, error) {
 		}
 	}
 	res := Result{Tools: plan.Tools}
-	effects := LogicalEffects(id)
-	if err := workflow.ExecuteActivity(ctx, "SendEmail", EffectInput{LogicalID: effects[0], Body: "report for " + id}).Get(ctx, &res.EmailReceipt); err != nil {
+	if in.SleepMax > 0 {
+		// Durable timer; may span server restarts.
+		d := time.Duration(1+fnvMod(id, uint32(in.SleepMax/time.Millisecond))) * time.Millisecond
+		if err := workflow.Sleep(ctx, d); err != nil {
+			return Result{}, err
+		}
+		res.SleptMs = d.Milliseconds()
+	}
+	if err := workflow.ExecuteActivity(ctx, "SendEmail", EffectInput{LogicalID: EmailEffect(id), Body: "report for " + id}).Get(ctx, &res.EmailReceipt); err != nil {
 		return Result{}, err
 	}
-	if err := workflow.ExecuteActivity(ctx, "Charge", EffectInput{LogicalID: effects[1], Body: "$0.42"}).Get(ctx, &res.ChargeReceipt); err != nil {
-		return Result{}, err
+	res.Approved = true
+	if in.ApprovalTimeout > 0 {
+		ch := workflow.GetSignalChannel(ctx, ApprovalSignal)
+		ok, err := workflow.AwaitWithTimeout(ctx, in.ApprovalTimeout, func() bool { return ch.Len() > 0 })
+		if err != nil {
+			return Result{}, err
+		}
+		res.Approved = ok
+		if ok {
+			if err := ch.Receive(ctx, &res.ApprovedBy); err != nil {
+				return Result{}, err
+			}
+		}
+	}
+	if res.Approved {
+		if err := workflow.ExecuteActivity(ctx, "Charge", EffectInput{LogicalID: ChargeEffect(id), Body: "$0.42"}).Get(ctx, &res.ChargeReceipt); err != nil {
+			return Result{}, err
+		}
 	}
 	return res, nil
 }

@@ -73,7 +73,8 @@ func TestChaosPassesAndNegativeControlFails(t *testing.T) {
 	}
 	bin := build(t)
 
-	r, code := run(t, bin, "-workflows", "30", "-workers", "3", "-kill-every", "500ms", "-seed", "11", "-p-after", "0.05")
+	r, code := run(t, bin, "-workflows", "30", "-workers", "3", "-kill-every", "500ms", "-seed", "11", "-p-after", "0.05",
+		"-server-kill-every", "1500ms", "-sleep-max", "1s", "-approval-timeout", "30s")
 	if code != 0 || !r.Pass || r.Workflows.Completed != 30 || len(r.Effects.DuplicateEffects) != 0 {
 		t.Fatalf("chaos run failed: code=%d report=%+v", code, r)
 	}
