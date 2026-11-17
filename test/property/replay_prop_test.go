@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -60,13 +61,23 @@ func progWF(ctx workflow.Context, prog []step) (int, error) {
 		case 2:
 			// Outcome depends on result arrival order: exercises batch replay.
 			first, set := workflow.NewFuture(ctx)
-			won := false
+			won, failed := false, 0
 			for j := 0; j < s.N; j++ {
 				f := workflow.ExecuteActivity(ctx, "Echo", s.V+j)
 				workflow.Go(ctx, func(ctx workflow.Context) {
-					if err := f.Get(ctx, nil); err == nil && !won {
+					err := f.Get(ctx, nil)
+					failed++
+					switch {
+					case won:
+					case err == nil:
 						won = true
 						set.Set(j, nil)
+					case failed == s.N:
+						// Every branch failed: resolve the race with the
+						// error, otherwise the workflow deadlocks on
+						// `first` (a user-code bug the engine can't fix).
+						won = true
+						set.Set(nil, err)
 					}
 				})
 			}
@@ -234,7 +245,12 @@ func (h *harness) drain() {
 		h.advance(11 * time.Second)
 	}
 	if !h.closed() {
-		h.t.Fatal("workflow did not close after drain (I7 liveness)")
+		hist, _ := h.svc.History(h.ctx, "wf")
+		var b strings.Builder
+		for _, ev := range hist.Events {
+			fmt.Fprintf(&b, "\n  %d %s seq=%d", ev.ID, ev.Type, ev.Seq)
+		}
+		h.t.Fatalf("workflow did not close after drain (I7 liveness); history:%s", b.String())
 	}
 }
 

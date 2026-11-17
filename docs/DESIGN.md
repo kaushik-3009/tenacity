@@ -207,7 +207,12 @@ that scans the store.
   at most one applied effect. (Holds only for effectors that honour keys; ADR-0003.)
 * **I7 Liveness / no orphans.** Every `RUNNING` run has at least one of: a pending workflow
   task, a pending activity task, a pending timer, or an outstanding signal wait. Checked at
-  quiescence in tests.
+  quiescence in tests. **Boundary:** workflow code that blocks on a workflow-internal future
+  nobody will ever set (e.g. a race where every branch failed and none resolves the result)
+  is a user-code deadlock. The engine has delivered every result and has nothing left to do;
+  it cannot repair that. The property test hit exactly this case in its own workflow code
+  (2,000-case run, 2026-11-17). Planned (M5): surface "RUNNING, no pending work, code
+  blocked" in `describe` so such runs are visible rather than silently idle.
 * **I8 Budget bound.** `recorded_spend ≤ budget + max_cost_of_one_call`. Pre-flight checks
   reserve estimated cost; the overshoot bound comes from estimate error on the final call.
   (M5, exact bound in ADR.)
