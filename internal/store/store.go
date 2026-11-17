@@ -1,0 +1,129 @@
+// Package store defines Tenacity's persistence interface (ADR-0002).
+//
+// The interface is transactional over domain primitives: the service layer
+// composes "append events + create/delete tasks + update run" inside one Tx so
+// that a crash can never leave history and tasks disagreeing.
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"tenacity/api"
+)
+
+var (
+	ErrNotFound       = errors.New("not found")
+	ErrAlreadyStarted = errors.New("workflow already running")
+	// ErrConflict is returned when an optimistic-concurrency check fails.
+	ErrConflict = errors.New("concurrent modification")
+)
+
+// TaskKind distinguishes workflow tasks from activity tasks.
+type TaskKind string
+
+const (
+	KindWorkflow TaskKind = "WORKFLOW"
+	KindActivity TaskKind = "ACTIVITY"
+)
+
+// Run is the mutable summary row of a workflow run. History is authoritative;
+// this row is a materialised view updated in the same transaction.
+type Run struct {
+	RunID           string
+	WorkflowID      string
+	Tenant          string
+	WorkflowType    string
+	TaskQueue       string
+	Status          api.Status
+	NextEventID     int64
+	Result          json.RawMessage
+	Failure         *api.Failure
+	LastTaskFailure *api.Failure
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	ClosedAt        *time.Time
+}
+
+// Info converts to the wire type.
+func (r Run) Info() api.RunInfo {
+	return api.RunInfo{
+		WorkflowID: r.WorkflowID, RunID: r.RunID, WorkflowType: r.WorkflowType,
+		TaskQueue: r.TaskQueue, Tenant: r.Tenant, Status: r.Status,
+		NextEventID: r.NextEventID, Result: r.Result, Failure: r.Failure,
+		LastTaskFailure: r.LastTaskFailure, CreatedAt: r.CreatedAt, ClosedAt: r.ClosedAt,
+	}
+}
+
+// Task is a unit of work leased to a worker.
+type Task struct {
+	ID               int64
+	Kind             TaskKind
+	TaskQueue        string
+	Tenant           string
+	RunID            string
+	WorkflowID       string
+	ScheduledEventID int64
+	Attempt          int
+	VisibleAt        time.Time
+	LeaseOwner       string // "" = not leased
+	LeaseToken       int64  // incremented on every lease grant; fencing token
+	LeaseExpiresAt   time.Time
+	Payload          json.RawMessage // activity: copy of the ActivityScheduled event
+	CreatedAt        time.Time
+}
+
+// Leased reports whether the task currently has an owner.
+func (t Task) Leased() bool { return t.LeaseOwner != "" }
+
+// ListFilter filters ListRuns.
+type ListFilter struct {
+	Status api.Status // "" = any
+	Limit  int
+}
+
+// Store is the persistence interface.
+type Store interface {
+	// Tx runs fn in a serializable read-write transaction. If fn returns an
+	// error, nothing it did is persisted.
+	Tx(ctx context.Context, fn func(Tx) error) error
+
+	// Read-only helpers outside a transaction.
+	GetRunByWorkflowID(ctx context.Context, workflowID string) (Run, error)
+	ListRuns(ctx context.Context, f ListFilter) ([]Run, error)
+	ReadHistory(ctx context.Context, runID string) ([]api.Event, error)
+	// NextVisibleAt returns the earliest visible_at among unleased tasks of
+	// the queue, so long polls can wake when a backed-off task becomes due.
+	NextVisibleAt(ctx context.Context, kind TaskKind, queue string) (time.Time, bool, error)
+
+	Close() error
+}
+
+// Tx is the set of primitives available inside a transaction.
+type Tx interface {
+	InsertRun(r Run) error // ErrAlreadyStarted if an open run has the same workflow ID
+	GetRun(runID string) (Run, error)
+	CloseRun(runID string, status api.Status, result json.RawMessage, failure *api.Failure, now time.Time) error
+	SetLastTaskFailure(runID string, f *api.Failure, now time.Time) error
+
+	// AppendEvents assigns contiguous IDs starting at the run's next_event_id,
+	// stamps Time=now, persists the events and advances next_event_id with a
+	// compare-and-swap (ErrConflict if it moved underneath us).
+	AppendEvents(runID string, now time.Time, events []api.Event) ([]api.Event, error)
+	HasEventsAfter(runID string, afterID int64, types []api.EventType) (bool, error)
+	ReadHistory(runID string) ([]api.Event, error)
+
+	InsertTask(t Task) (int64, error)
+	// EnsureWorkflowTask creates the run's workflow task unless one exists
+	// (there is at most one per run; invariant I9).
+	EnsureWorkflowTask(run Run, now time.Time) error
+	GetTask(id int64) (Task, error)
+	// LeaseNextTask leases the oldest visible unleased task, incrementing its token.
+	LeaseNextTask(kind TaskKind, queue, owner string, now, leaseUntil time.Time) (*Task, error)
+	UpdateTask(t Task) error
+	DeleteTask(id int64) error
+	DeleteRunTasks(runID string) error
+	ExpiredLeases(now time.Time, limit int) ([]Task, error)
+}

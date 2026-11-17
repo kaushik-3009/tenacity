@@ -1,0 +1,292 @@
+// Package api defines the wire types shared by the server, the SDK and the CLI.
+// Everything here is JSON-encoded over HTTP (see docs/ADR/0005).
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Status of a workflow run.
+type Status string
+
+const (
+	StatusRunning   Status = "RUNNING"
+	StatusCompleted Status = "COMPLETED"
+	StatusFailed    Status = "FAILED"
+)
+
+// EventType enumerates history events. History is append-only (invariant I1).
+type EventType string
+
+const (
+	EventWorkflowStarted       EventType = "WorkflowStarted"
+	EventWorkflowTaskCompleted EventType = "WorkflowTaskCompleted"
+	EventActivityScheduled     EventType = "ActivityScheduled"
+	EventActivityAttemptFailed EventType = "ActivityAttemptFailed"
+	EventActivityCompleted     EventType = "ActivityCompleted"
+	EventActivityFailed        EventType = "ActivityFailed"
+	EventWorkflowCompleted     EventType = "WorkflowCompleted"
+	EventWorkflowFailed        EventType = "WorkflowFailed"
+)
+
+// IsCommandEvent reports whether an event was produced by a workflow command
+// (and therefore must be reproduced exactly on replay).
+func IsCommandEvent(t EventType) bool {
+	switch t {
+	case EventActivityScheduled, EventWorkflowCompleted, EventWorkflowFailed:
+		return true
+	}
+	return false
+}
+
+// IsResultEvent reports whether an event delivers a result to workflow code
+// and therefore requires a new workflow task.
+func IsResultEvent(t EventType) bool {
+	switch t {
+	case EventActivityCompleted, EventActivityFailed:
+		return true
+	}
+	return false
+}
+
+// ResultEventTypes lists every result event type.
+var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed}
+
+// IsTerminal reports whether the event closes the run.
+func IsTerminal(t EventType) bool {
+	return t == EventWorkflowCompleted || t == EventWorkflowFailed
+}
+
+// RetryPolicy controls activity retries. Zero fields take server defaults.
+// MaximumAttempts: 0 = server default, negative = unlimited.
+type RetryPolicy struct {
+	InitialInterval    time.Duration `json:"initial_interval,omitempty"`
+	BackoffCoefficient float64       `json:"backoff_coefficient,omitempty"`
+	MaximumInterval    time.Duration `json:"maximum_interval,omitempty"`
+	MaximumAttempts    int           `json:"maximum_attempts,omitempty"`
+}
+
+// Failure is a serialisable error.
+type Failure struct {
+	Message      string `json:"message"`
+	Type         string `json:"type,omitempty"`
+	NonRetryable bool   `json:"non_retryable,omitempty"`
+	Details      string `json:"details,omitempty"`
+}
+
+func (f *Failure) Error() string {
+	if f == nil {
+		return "<nil failure>"
+	}
+	if f.Type != "" {
+		return f.Type + ": " + f.Message
+	}
+	return f.Message
+}
+
+// Failure types produced by the engine.
+const (
+	FailureApplication    = "ApplicationError"
+	FailureTimeout        = "StartToCloseTimeout"
+	FailureNonDeterminism = "NonDeterminism"
+	FailurePanic          = "Panic"
+	FailureUnknownType    = "UnknownType"
+	FailureInternal       = "Internal"
+)
+
+// Event is one entry in a run's history. It is a flat struct; which fields are
+// set depends on Type.
+type Event struct {
+	ID   int64     `json:"id"`
+	Type EventType `json:"type"`
+	Time time.Time `json:"time"`
+
+	// WorkflowStarted
+	WorkflowType string          `json:"workflow_type,omitempty"`
+	TaskQueue    string          `json:"task_queue,omitempty"`
+	Input        json.RawMessage `json:"input,omitempty"`
+
+	// WorkflowTaskCompleted: the last event ID the worker had seen when it
+	// produced the commands that follow this event. Replay uses it to deliver
+	// results in exactly the batches the original execution saw.
+	SeenEventID int64  `json:"seen_event_id,omitempty"`
+	WorkerID    string `json:"worker_id,omitempty"`
+
+	// Activity* events
+	Seq                 int64           `json:"seq,omitempty"`
+	ActivityName        string          `json:"activity_name,omitempty"`
+	IdempotencyKey      string          `json:"idempotency_key,omitempty"`
+	RetryPolicy         *RetryPolicy    `json:"retry_policy,omitempty"`
+	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout,omitempty"`
+	Attempt             int             `json:"attempt,omitempty"`
+	Result              json.RawMessage `json:"result,omitempty"`
+	Failure             *Failure        `json:"failure,omitempty"`
+}
+
+// CommandType enumerates what workflow code can ask the server to do.
+type CommandType string
+
+const (
+	CommandScheduleActivity CommandType = "ScheduleActivity"
+	CommandCompleteWorkflow CommandType = "CompleteWorkflow"
+	CommandFailWorkflow     CommandType = "FailWorkflow"
+)
+
+// EventTypeFor returns the history event a command is recorded as.
+func (c CommandType) EventTypeFor() EventType {
+	switch c {
+	case CommandScheduleActivity:
+		return EventActivityScheduled
+	case CommandCompleteWorkflow:
+		return EventWorkflowCompleted
+	case CommandFailWorkflow:
+		return EventWorkflowFailed
+	}
+	return ""
+}
+
+// Command is produced by workflow code during a workflow task.
+type Command struct {
+	Type                CommandType     `json:"type"`
+	Seq                 int64           `json:"seq,omitempty"`
+	ActivityName        string          `json:"activity_name,omitempty"`
+	Input               json.RawMessage `json:"input,omitempty"`
+	RetryPolicy         *RetryPolicy    `json:"retry_policy,omitempty"`
+	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout,omitempty"`
+	Result              json.RawMessage `json:"result,omitempty"`
+	Failure             *Failure        `json:"failure,omitempty"`
+}
+
+// IdempotencyKey derives the stable key for an activity. It is a pure function
+// of history, so every attempt on every worker carries the same key (ADR-0003).
+func IdempotencyKey(workflowID, runID string, seq int64) string {
+	return fmt.Sprintf("%s/%s/%d", workflowID, runID, seq)
+}
+
+// ---- Requests / responses ----
+
+type StartWorkflowRequest struct {
+	WorkflowID   string          `json:"workflow_id"`
+	WorkflowType string          `json:"workflow_type"`
+	TaskQueue    string          `json:"task_queue"`
+	Tenant       string          `json:"tenant,omitempty"`
+	Input        json.RawMessage `json:"input,omitempty"`
+}
+
+type StartWorkflowResponse struct {
+	RunID string `json:"run_id"`
+}
+
+type PollRequest struct {
+	TaskQueue string `json:"task_queue"`
+	WorkerID  string `json:"worker_id"`
+}
+
+type WorkflowTask struct {
+	TaskID       int64   `json:"task_id"`
+	LeaseToken   int64   `json:"lease_token"`
+	RunID        string  `json:"run_id"`
+	WorkflowID   string  `json:"workflow_id"`
+	WorkflowType string  `json:"workflow_type"`
+	TaskQueue    string  `json:"task_queue"`
+	Attempt      int     `json:"attempt"`
+	History      []Event `json:"history"`
+}
+
+type CompleteWorkflowTaskRequest struct {
+	TaskID      int64     `json:"task_id"`
+	LeaseToken  int64     `json:"lease_token"`
+	WorkerID    string    `json:"worker_id"`
+	SeenEventID int64     `json:"seen_event_id"`
+	Commands    []Command `json:"commands"`
+}
+
+type FailWorkflowTaskRequest struct {
+	TaskID     int64   `json:"task_id"`
+	LeaseToken int64   `json:"lease_token"`
+	Failure    Failure `json:"failure"`
+}
+
+type ActivityTask struct {
+	TaskID              int64           `json:"task_id"`
+	LeaseToken          int64           `json:"lease_token"`
+	RunID               string          `json:"run_id"`
+	WorkflowID          string          `json:"workflow_id"`
+	Seq                 int64           `json:"seq"`
+	ActivityName        string          `json:"activity_name"`
+	Input               json.RawMessage `json:"input,omitempty"`
+	Attempt             int             `json:"attempt"`
+	IdempotencyKey      string          `json:"idempotency_key"`
+	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout"`
+}
+
+type CompleteActivityTaskRequest struct {
+	TaskID     int64           `json:"task_id"`
+	LeaseToken int64           `json:"lease_token"`
+	Result     json.RawMessage `json:"result,omitempty"`
+}
+
+type FailActivityTaskRequest struct {
+	TaskID     int64   `json:"task_id"`
+	LeaseToken int64   `json:"lease_token"`
+	Failure    Failure `json:"failure"`
+}
+
+// RunInfo describes a workflow run.
+type RunInfo struct {
+	WorkflowID      string          `json:"workflow_id"`
+	RunID           string          `json:"run_id"`
+	WorkflowType    string          `json:"workflow_type"`
+	TaskQueue       string          `json:"task_queue"`
+	Tenant          string          `json:"tenant"`
+	Status          Status          `json:"status"`
+	NextEventID     int64           `json:"next_event_id"`
+	Result          json.RawMessage `json:"result,omitempty"`
+	Failure         *Failure        `json:"failure,omitempty"`
+	LastTaskFailure *Failure        `json:"last_task_failure,omitempty"`
+	CreatedAt       time.Time       `json:"created_at"`
+	ClosedAt        *time.Time      `json:"closed_at,omitempty"`
+}
+
+type ListRunsResponse struct {
+	Runs []RunInfo `json:"runs"`
+}
+
+type HistoryResponse struct {
+	RunID  string  `json:"run_id"`
+	Events []Event `json:"events"`
+}
+
+// ---- Errors ----
+
+// Error codes returned by the server.
+const (
+	CodeNotFound       = "not_found"
+	CodeAlreadyStarted = "already_started"
+	CodeStaleLease     = "stale_lease"
+	CodeConflict       = "conflict"
+	CodeBadRequest     = "bad_request"
+	CodeInternal       = "internal"
+)
+
+// Error is the error body returned by the server and surfaced by the client.
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// IsCode reports whether err is an *Error with the given code.
+func IsCode(err error, code string) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == code
+}
+
+// Errorf builds an *Error.
+func Errorf(code, format string, args ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+}

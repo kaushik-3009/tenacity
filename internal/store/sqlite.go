@@ -1,0 +1,499 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"tenacity/api"
+
+	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo)
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS workflows (
+  run_id            TEXT PRIMARY KEY,
+  workflow_id       TEXT NOT NULL,
+  tenant            TEXT NOT NULL,
+  type              TEXT NOT NULL,
+  task_queue        TEXT NOT NULL,
+  status            TEXT NOT NULL,
+  next_event_id     INTEGER NOT NULL,
+  result            BLOB,
+  failure           BLOB,
+  last_task_failure BLOB,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  closed_at         INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS workflows_open_wfid ON workflows(workflow_id) WHERE status = 'RUNNING';
+CREATE INDEX IF NOT EXISTS workflows_wfid_created ON workflows(workflow_id, created_at);
+
+CREATE TABLE IF NOT EXISTS events (
+  run_id     TEXT NOT NULL,
+  event_id   INTEGER NOT NULL,
+  type       TEXT NOT NULL,
+  payload    BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (run_id, event_id)
+) WITHOUT ROWID;
+
+-- AUTOINCREMENT: task IDs are never reused, so (task_id, lease_token) is a
+-- globally unique fencing token even after tasks are deleted.
+CREATE TABLE IF NOT EXISTS tasks (
+  task_id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind               TEXT NOT NULL,
+  task_queue         TEXT NOT NULL,
+  tenant             TEXT NOT NULL,
+  run_id             TEXT NOT NULL,
+  workflow_id        TEXT NOT NULL,
+  scheduled_event_id INTEGER NOT NULL,
+  attempt            INTEGER NOT NULL,
+  visible_at         INTEGER NOT NULL,
+  lease_owner        TEXT,
+  lease_token        INTEGER NOT NULL DEFAULT 0,
+  lease_expires_at   INTEGER,
+  payload            BLOB,
+  created_at         INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_one_wft_per_run ON tasks(run_id) WHERE kind = 'WORKFLOW';
+CREATE INDEX IF NOT EXISTS tasks_poll ON tasks(kind, task_queue, visible_at) WHERE lease_owner IS NULL;
+CREATE INDEX IF NOT EXISTS tasks_lease ON tasks(lease_expires_at) WHERE lease_owner IS NOT NULL;
+CREATE INDEX IF NOT EXISTS tasks_run ON tasks(run_id);
+`
+
+// SQLiteOptions configures OpenSQLite.
+type SQLiteOptions struct {
+	// Synchronous is the SQLite synchronous pragma. "FULL" (default) is
+	// required for the durability claims in DESIGN.md; tests may use "OFF".
+	Synchronous string
+}
+
+// SQLite implements Store on a single SQLite file.
+type SQLite struct {
+	db *sql.DB
+}
+
+// OpenSQLite opens (creating if needed) the database at path.
+func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
+	if opts.Synchronous == "" {
+		opts.Synchronous = "FULL"
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	q.Add("_pragma", "journal_mode(WAL)")
+	q.Add("_pragma", "synchronous("+opts.Synchronous+")")
+	q.Add("_pragma", "busy_timeout(10000)")
+	q.Add("_txlock", "immediate")
+	dsn := "file:" + filepath.ToSlash(abs) + "?" + q.Encode()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// SQLite allows one writer. A single connection serialises all access,
+	// which makes every Tx trivially serializable and avoids SQLITE_BUSY.
+	// Throughput consequence is documented in ADR-0002.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	return &SQLite{db: db}, nil
+}
+
+// Pragma returns a pragma value (used by tests to verify durability settings).
+func (s *SQLite) Pragma(name string) (string, error) {
+	var v string
+	err := s.db.QueryRow("PRAGMA " + name).Scan(&v)
+	return v, err
+}
+
+func (s *SQLite) Close() error { return s.db.Close() }
+
+func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(&sqliteTx{tx: tx}); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// querier is satisfied by *sql.DB and *sql.Tx.
+type querier interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func (s *SQLite) GetRunByWorkflowID(ctx context.Context, workflowID string) (Run, error) {
+	return scanRun(s.db.QueryRowContext(ctx, `SELECT `+runCols+` FROM workflows WHERE workflow_id = ? ORDER BY created_at DESC, run_id DESC LIMIT 1`, workflowID))
+}
+
+func (s *SQLite) ListRuns(ctx context.Context, f ListFilter) ([]Run, error) {
+	if f.Limit <= 0 {
+		f.Limit = 100
+	}
+	q := `SELECT ` + runCols + ` FROM workflows`
+	args := []any{}
+	if f.Status != "" {
+		q += ` WHERE status = ?`
+		args = append(args, string(f.Status))
+	}
+	q += ` ORDER BY created_at DESC LIMIT ?`
+	args = append(args, f.Limit)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) ReadHistory(ctx context.Context, runID string) ([]api.Event, error) {
+	return readHistory(s.db, runID)
+}
+
+func (s *SQLite) NextVisibleAt(ctx context.Context, kind TaskKind, queue string) (time.Time, bool, error) {
+	var v sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MIN(visible_at) FROM tasks WHERE kind = ? AND task_queue = ? AND lease_owner IS NULL`, string(kind), queue).Scan(&v)
+	if err != nil || !v.Valid {
+		return time.Time{}, false, err
+	}
+	return time.Unix(0, v.Int64), true, nil
+}
+
+// ---- transaction ----
+
+type sqliteTx struct{ tx *sql.Tx }
+
+const runCols = `run_id, workflow_id, tenant, type, task_queue, status, next_event_id, result, failure, last_task_failure, created_at, updated_at, closed_at`
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanRun(row rowScanner) (Run, error) {
+	var r Run
+	var status string
+	var result, failure, ltf []byte
+	var created, updated int64
+	var closed sql.NullInt64
+	err := row.Scan(&r.RunID, &r.WorkflowID, &r.Tenant, &r.WorkflowType, &r.TaskQueue, &status, &r.NextEventID, &result, &failure, &ltf, &created, &updated, &closed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, ErrNotFound
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	r.Status = api.Status(status)
+	if len(result) > 0 {
+		r.Result = json.RawMessage(result)
+	}
+	if r.Failure, err = decodeFailure(failure); err != nil {
+		return Run{}, err
+	}
+	if r.LastTaskFailure, err = decodeFailure(ltf); err != nil {
+		return Run{}, err
+	}
+	r.CreatedAt = time.Unix(0, created)
+	r.UpdatedAt = time.Unix(0, updated)
+	if closed.Valid {
+		t := time.Unix(0, closed.Int64)
+		r.ClosedAt = &t
+	}
+	return r, nil
+}
+
+func decodeFailure(b []byte) (*api.Failure, error) {
+	if len(b) == 0 {
+		return nil, nil
+	}
+	var f api.Failure
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+func encodeFailure(f *api.Failure) ([]byte, error) {
+	if f == nil {
+		return nil, nil
+	}
+	return json.Marshal(f)
+}
+
+func (t *sqliteTx) InsertRun(r Run) error {
+	_, err := t.tx.Exec(`INSERT INTO workflows (run_id, workflow_id, tenant, type, task_queue, status, next_event_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+		r.RunID, r.WorkflowID, r.Tenant, r.WorkflowType, r.TaskQueue, string(r.Status), r.NextEventID, r.CreatedAt.UnixNano(), r.CreatedAt.UnixNano())
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: workflows.workflow_id") {
+		return ErrAlreadyStarted
+	}
+	return err
+}
+
+func (t *sqliteTx) GetRun(runID string) (Run, error) {
+	return scanRun(t.tx.QueryRow(`SELECT `+runCols+` FROM workflows WHERE run_id = ?`, runID))
+}
+
+func (t *sqliteTx) CloseRun(runID string, status api.Status, result json.RawMessage, failure *api.Failure, now time.Time) error {
+	fb, err := encodeFailure(failure)
+	if err != nil {
+		return err
+	}
+	var rb []byte
+	if len(result) > 0 {
+		rb = result
+	}
+	res, err := t.tx.Exec(`UPDATE workflows SET status = ?, result = ?, failure = ?, closed_at = ?, updated_at = ? WHERE run_id = ? AND status = 'RUNNING'`,
+		string(status), rb, fb, now.UnixNano(), now.UnixNano(), runID)
+	if err != nil {
+		return err
+	}
+	return expectOne(res)
+}
+
+func (t *sqliteTx) SetLastTaskFailure(runID string, f *api.Failure, now time.Time) error {
+	fb, err := encodeFailure(f)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.Exec(`UPDATE workflows SET last_task_failure = ?, updated_at = ? WHERE run_id = ?`, fb, now.UnixNano(), runID)
+	return err
+}
+
+func (t *sqliteTx) AppendEvents(runID string, now time.Time, events []api.Event) ([]api.Event, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	var next int64
+	if err := t.tx.QueryRow(`SELECT next_event_id FROM workflows WHERE run_id = ?`, runID).Scan(&next); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	out := make([]api.Event, len(events))
+	for i, ev := range events {
+		ev.ID = next + int64(i)
+		ev.Time = now.UTC()
+		payload, err := json.Marshal(ev)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := t.tx.Exec(`INSERT INTO events (run_id, event_id, type, payload, created_at) VALUES (?,?,?,?,?)`,
+			runID, ev.ID, string(ev.Type), payload, now.UnixNano()); err != nil {
+			return nil, err
+		}
+		out[i] = ev
+	}
+	// Compare-and-swap on next_event_id (ADR-0002). With SQLite's single
+	// writer this cannot fail today; it is the portable guard for backends
+	// with concurrent writers.
+	res, err := t.tx.Exec(`UPDATE workflows SET next_event_id = ?, updated_at = ? WHERE run_id = ? AND next_event_id = ?`,
+		next+int64(len(events)), now.UnixNano(), runID, next)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return nil, ErrConflict
+	}
+	return out, nil
+}
+
+func (t *sqliteTx) HasEventsAfter(runID string, afterID int64, types []api.EventType) (bool, error) {
+	if len(types) == 0 {
+		return false, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(types)), ",")
+	args := []any{runID, afterID}
+	for _, ty := range types {
+		args = append(args, string(ty))
+	}
+	var exists bool
+	err := t.tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM events WHERE run_id = ? AND event_id > ? AND type IN (`+ph+`))`, args...).Scan(&exists)
+	return exists, err
+}
+
+func (t *sqliteTx) ReadHistory(runID string) ([]api.Event, error) { return readHistory(t.tx, runID) }
+
+func readHistory(q querier, runID string) ([]api.Event, error) {
+	rows, err := q.Query(`SELECT payload FROM events WHERE run_id = ? ORDER BY event_id`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []api.Event
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		var ev api.Event
+		if err := json.Unmarshal(b, &ev); err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+const taskCols = `task_id, kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, lease_owner, lease_token, lease_expires_at, payload, created_at`
+
+func scanTask(row rowScanner) (Task, error) {
+	var t Task
+	var kind string
+	var visible, created int64
+	var owner sql.NullString
+	var expires sql.NullInt64
+	var payload []byte
+	err := row.Scan(&t.ID, &kind, &t.TaskQueue, &t.Tenant, &t.RunID, &t.WorkflowID, &t.ScheduledEventID, &t.Attempt, &visible, &owner, &t.LeaseToken, &expires, &payload, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Task{}, ErrNotFound
+	}
+	if err != nil {
+		return Task{}, err
+	}
+	t.Kind = TaskKind(kind)
+	t.VisibleAt = time.Unix(0, visible)
+	t.CreatedAt = time.Unix(0, created)
+	t.LeaseOwner = owner.String
+	if expires.Valid {
+		t.LeaseExpiresAt = time.Unix(0, expires.Int64)
+	}
+	if len(payload) > 0 {
+		t.Payload = json.RawMessage(payload)
+	}
+	return t, nil
+}
+
+func nullOwner(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.UnixNano()
+}
+
+func nullBytes(b []byte) any {
+	if len(b) == 0 {
+		return nil
+	}
+	return []byte(b)
+}
+
+func (t *sqliteTx) InsertTask(task Task) (int64, error) {
+	res, err := t.tx.Exec(`INSERT INTO tasks (kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, lease_owner, lease_token, lease_expires_at, payload, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		string(task.Kind), task.TaskQueue, task.Tenant, task.RunID, task.WorkflowID, task.ScheduledEventID, task.Attempt,
+		task.VisibleAt.UnixNano(), nullOwner(task.LeaseOwner), task.LeaseToken, nullTime(task.LeaseExpiresAt), nullBytes(task.Payload), task.CreatedAt.UnixNano())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (t *sqliteTx) EnsureWorkflowTask(run Run, now time.Time) error {
+	_, err := t.tx.Exec(`INSERT OR IGNORE INTO tasks (kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+		string(KindWorkflow), run.TaskQueue, run.Tenant, run.RunID, run.WorkflowID, 0, 1, now.UnixNano(), now.UnixNano())
+	return err
+}
+
+func (t *sqliteTx) GetTask(id int64) (Task, error) {
+	return scanTask(t.tx.QueryRow(`SELECT `+taskCols+` FROM tasks WHERE task_id = ?`, id))
+}
+
+func (t *sqliteTx) LeaseNextTask(kind TaskKind, queue, owner string, now, leaseUntil time.Time) (*Task, error) {
+	task, err := scanTask(t.tx.QueryRow(`SELECT `+taskCols+` FROM tasks WHERE kind = ? AND task_queue = ? AND lease_owner IS NULL AND visible_at <= ? ORDER BY visible_at, task_id LIMIT 1`,
+		string(kind), queue, now.UnixNano()))
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	task.LeaseOwner = owner
+	task.LeaseToken++
+	task.LeaseExpiresAt = leaseUntil
+	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ? WHERE task_id = ? AND lease_owner IS NULL`,
+		owner, task.LeaseToken, leaseUntil.UnixNano(), task.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := expectOne(res); err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
+func (t *sqliteTx) UpdateTask(task Task) error {
+	res, err := t.tx.Exec(`UPDATE tasks SET attempt = ?, visible_at = ?, lease_owner = ?, lease_token = ?, lease_expires_at = ?, payload = ? WHERE task_id = ?`,
+		task.Attempt, task.VisibleAt.UnixNano(), nullOwner(task.LeaseOwner), task.LeaseToken, nullTime(task.LeaseExpiresAt), nullBytes(task.Payload), task.ID)
+	if err != nil {
+		return err
+	}
+	return expectOne(res)
+}
+
+func (t *sqliteTx) DeleteTask(id int64) error {
+	_, err := t.tx.Exec(`DELETE FROM tasks WHERE task_id = ?`, id)
+	return err
+}
+
+func (t *sqliteTx) DeleteRunTasks(runID string) error {
+	_, err := t.tx.Exec(`DELETE FROM tasks WHERE run_id = ?`, runID)
+	return err
+}
+
+func (t *sqliteTx) ExpiredLeases(now time.Time, limit int) ([]Task, error) {
+	rows, err := t.tx.Query(`SELECT `+taskCols+` FROM tasks WHERE lease_owner IS NOT NULL AND lease_expires_at <= ? ORDER BY lease_expires_at LIMIT ?`, now.UnixNano(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		task, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, task)
+	}
+	return out, rows.Err()
+}
+
+func expectOne(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrConflict
+	}
+	return nil
+}
