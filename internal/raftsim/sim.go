@@ -182,6 +182,13 @@ func New(cfg Config, d Driver) *Sim {
 // Rand exposes the simulation PRNG to drivers (keeps runs deterministic).
 func (s *Sim) Rand() *rand.Rand { return s.rng }
 
+// Config returns the run's configuration.
+func (s *Sim) Config() Config { return s.cfg }
+
+// FaultsActive is false during the liveness (healed) phase; drivers use it
+// to stop injecting their own faults (e.g. client message loss).
+func (s *Sim) FaultsActive() bool { return s.faults }
+
 // Node returns the live node with id, or nil if it is down.
 func (s *Sim) Node(id raft.NodeID) *raft.Node { return s.nodes[id-1].node }
 
@@ -544,7 +551,7 @@ func (s *Sim) batch() int {
 // gets its own cluster size, loss/dup/delay, crash, leader-crash and
 // partition rates, clock skew, batch size and load. A single fixed profile
 // explores a narrow band of schedules; varying it is what finds bugs that
-// need unusual combinations (measured: EVIDENCE E12).
+// need unusual combinations (measured: EVIDENCE E13).
 func SwarmConfig(seed uint64) Config {
 	r := rand.New(rand.NewPCG(seed, 0x5a4a))
 	f := func(lo, hi float64) float64 { return lo + r.Float64()*(hi-lo) }
