@@ -1,0 +1,301 @@
+# Tenacity — Design
+
+Status: draft v1 (2026-11-17). Covers the whole system; only Milestone 1 is being built now.
+Sections marked **(M≥n)** are designed but not implemented until milestone n.
+
+---
+
+## 1. Problem statement
+
+Long-running AI agent workflows (research agents, coding agents, approval-gated ops bots) run
+for minutes to days and are made of slow, expensive, failure-prone steps: LLM calls (seconds,
+dollars, rate limits), tool calls with real side effects (send email, charge card, open PR), waits
+on humans (hours to days), and timers.
+
+Running these as ordinary processes fails in predictable ways:
+
+* A crash or deploy loses all in-memory progress; restarting from scratch re-pays every LLM call
+  and **re-executes side effects** (two emails, two charges).
+* Retries are ad hoc, so token/dollar spend is unbounded and invisible.
+* There is no record of what the agent saw and decided, so failures can't be debugged after
+  the fact.
+
+**Tenacity** is a durable execution engine: workflow code is ordinary Go, every externally
+visible decision is recorded in an append-only per-workflow event log, and a crashed workflow is
+recovered on any worker by *replaying* its code against that log. Completed steps return their
+recorded results instead of running again. Side-effecting steps carry stable idempotency keys so
+a step that crashed mid-flight can be safely retried.
+
+## 2. Goals
+
+1. Workflows survive worker crashes (`TerminateProcess` / `kill -9`) at any instruction with
+   zero lost workflows and zero duplicated side effects at idempotency-honouring effectors.
+2. Deterministic replay with loud non-determinism detection (a diff, not silent corruption).
+3. Activities with retries, exponential backoff, timeouts, heartbeats and leases.
+4. Durable timers and signals; human approval waits that last days.
+5. Agent-aware: per-workflow token and dollar budgets enforced durably across retries and
+   crashes; a replay debugger that shows each LLM prompt/response.
+6. Horizontal scale via sharding by workflow ID; cluster metadata on a home-grown Raft tested
+   with deterministic simulation.
+7. Every performance claim backed by a reproducible command in `docs/EVIDENCE.md`.
+
+## 3. Non-goals
+
+* **Not a Temporal replacement.** No multi-cluster replication, archival, visibility search
+  language, versioning API beyond a minimal `GetVersion`, or child-workflow trees (stretch).
+* **No exactly-once against arbitrary external systems.** That is impossible in general
+  (see ADR-0003); we provide at-least-once *attempts* plus stable idempotency keys, which is
+  effectively-once only where the effector deduplicates.
+* **No multi-region, no auth/multi-tenant isolation beyond fair scheduling.** Tenants are a
+  scheduling and budgeting concept, not a security boundary.
+* **No production hardening of the storage layer.** SQLite/Postgres are the system of record;
+  a custom LSM/WAL is an optional later experiment behind the storage interface.
+* **No real LLM provider dependency in tests or benchmarks.** LLM calls go through an interface;
+  tests use a deterministic fake. Real providers are an adapter.
+* **No UI.** CLI only.
+
+## 4. Architecture
+
+```
+                         ┌──────────────────────────────────────────────┐
+  tenacity CLI ─HTTP──►  │  Frontend (API: start, signal, describe,     │
+  SDK client  ─HTTP──►   │            history, poll, complete)          │
+                         └───────┬──────────────────────┬───────────────┘
+                                 │                      │
+                    ┌────────────▼─────────┐  ┌─────────▼──────────────┐
+                    │  History service     │  │  Matching service      │
+                    │  - append events     │  │  - task queues         │
+                    │    (CAS on next_id)  │  │  - long poll           │
+                    │  - state transitions │  │  - leases + heartbeats │
+                    │  - retry/backoff     │  │  - fair (per-tenant)   │
+                    └───┬──────────────┬───┘  └──────────┬─────────────┘
+                        │              │                 │
+                        │     ┌────────▼───────┐         │
+                        │     │ Timer service  │         │
+                        │     │ (time buckets) │         │
+                        │     └────────┬───────┘         │
+                        ▼              ▼                 ▼
+                    ┌──────────────────────────────────────────┐
+                    │ Store interface (SQLite now; Postgres;   │
+                    │ later own WAL/LSM) — one txn per         │
+                    │ "append events + enqueue tasks/timers"   │
+                    └──────────────────────────────────────────┘
+
+        (M≥4) Cluster metadata: shard → owner map, membership, fencing epochs
+              stored in a 3/5-node Raft group (own implementation).
+
+   Workers (separate processes, many):
+   ┌───────────────────────────────────────────────────────────┐
+   │ poll workflow task ─► replay history through workflow code │
+   │   (deterministic coroutine scheduler) ─► new commands      │
+   │ poll activity task ─► run LLM/tool call with idem. key ─►  │
+   │   heartbeat lease ─► complete/fail with lease token        │
+   └───────────────────────────────────────────────────────────┘
+```
+
+### 4.1 Process layout per milestone
+
+| Milestone | Processes |
+|---|---|
+| M1 | `tenacity server` (frontend+history+matching+timers, one SQLite file), `tenacity worker`, `tenacity` CLI |
+| M2 | same, plus a `chaos` harness that spawns and kills worker processes, and a mock effector service with an idempotency ledger |
+| M3 | N shards inside one server process, many workers, timers at scale |
+| M4 | multiple server nodes; shard ownership from Raft metadata; fencing epochs on every write |
+| M5 | agent SDK layer (budgets, approvals), replay debugger, OTel |
+
+### 4.2 Workflow execution model (the core)
+
+A workflow run is driven by **workflow tasks**. A workflow task means "new events arrived; run
+the workflow code forward until it blocks again."
+
+1. Worker leases a workflow task, fetches the full history (M1; sticky caches are a later
+   optimisation).
+2. Worker instantiates workflow code inside a **deterministic coroutine scheduler**: the
+   workflow function runs on a goroutine but only one coroutine runs at a time and control is
+   handed off explicitly, so scheduling order is a pure function of history.
+3. Replay: every SDK call (`ExecuteActivity`, `Sleep`, `AwaitSignal`, `SideEffect`) produces a
+   **command** with a monotonically increasing per-run sequence number. During replay, each
+   command is matched against the next recorded command-event in history. A mismatch in type,
+   sequence, activity name or input hash is a **non-determinism error** (§7, F6).
+4. Results for already-completed commands are delivered from history; new commands (beyond the
+   end of history) are collected.
+5. Worker completes the workflow task with the new commands. History service appends them as
+   events **in a single transaction conditioned on `next_event_id`** (optimistic concurrency)
+   and enqueues the resulting activity tasks/timers in the same transaction.
+
+Activity tasks are leased, executed, heartbeated, and completed with the lease token. Completion
+appends `ActivityCompleted` and schedules a new workflow task — again one transaction.
+
+## 5. Data model
+
+All tables live behind `store.Store` (Go interface). SQLite schema for M1:
+
+```sql
+workflows(
+  run_id        TEXT PRIMARY KEY,          -- UUIDv7
+  workflow_id   TEXT NOT NULL,             -- user-chosen, unique among open runs
+  tenant        TEXT NOT NULL DEFAULT 'default',
+  type          TEXT NOT NULL,
+  task_queue    TEXT NOT NULL,
+  status        TEXT NOT NULL,             -- RUNNING|COMPLETED|FAILED|TIMED_OUT|CANCELED
+  next_event_id INTEGER NOT NULL,          -- CAS guard for appends
+  shard_id      INTEGER NOT NULL,          -- hash(workflow_id) % num_shards
+  created_at, updated_at, closed_at
+)
+UNIQUE (workflow_id) WHERE status = 'RUNNING'
+
+events(
+  run_id    TEXT, event_id INTEGER,        -- PK (run_id, event_id), contiguous from 1
+  type      TEXT, payload BLOB (JSON), created_at
+)
+
+tasks(                                     -- both workflow and activity tasks
+  task_id     INTEGER PRIMARY KEY,
+  kind        TEXT,                        -- WORKFLOW|ACTIVITY
+  task_queue  TEXT, tenant TEXT, shard_id INTEGER,
+  run_id      TEXT, scheduled_event_id INTEGER,   -- which ActivityScheduled / which WF task
+  attempt     INTEGER,
+  visible_at  TIMESTAMP,                   -- backoff: not pollable before this
+  lease_owner TEXT NULL, lease_token INTEGER NULL, lease_expires_at TIMESTAMP NULL
+)
+
+timers(                                    -- (M3) time-bucketed
+  shard_id INTEGER, bucket INTEGER,        -- bucket = fire_at truncated to 1s
+  fire_at TIMESTAMP, run_id TEXT, timer_seq INTEGER,
+  PRIMARY KEY (shard_id, bucket, run_id, timer_seq)
+)
+```
+
+### 5.1 Event types
+
+| Event | Key fields | Written when |
+|---|---|---|
+| `WorkflowStarted` | type, input, task_queue, tenant, budget | start |
+| `WorkflowTaskCompleted` | worker id, number of commands | worker returns commands |
+| `ActivityScheduled` | seq, name, input, idempotency_key, retry policy, timeouts | command |
+| `ActivityAttemptFailed` | seq, attempt, error, retryable, usage | non-final failure (kept so budgets/debugger see every paid attempt) |
+| `ActivityCompleted` | seq, attempt, result, usage | success |
+| `ActivityFailed` | seq, attempt, error | final failure (retries exhausted / non-retryable) |
+| `TimerStarted` / `TimerFired` | seq, fire_at | command / timer service |
+| `SignalReceived` | name, payload | external signal |
+| `MarkerRecorded` | seq, name, value | `SideEffect`, `GetVersion`, `Now` |
+| `WorkflowCompleted` / `WorkflowFailed` | result / error | terminal command |
+
+**Idempotency key** = `"{workflow_id}/{run_id}/{seq}"`. It is derived from history, not chosen
+at execution time, so every attempt of the same logical step — on any worker, after any crash —
+carries the same key.
+
+## 6. Invariants
+
+These are checked by tests (unit, property, chaos) and by an offline `tenacity verify` command
+that scans the store.
+
+* **I1 Append-only, gapless.** For each run, event IDs are exactly `1..next_event_id-1`.
+  Events are never updated or deleted.
+* **I2 Single terminal.** A run has at most one terminal event, and if present it is the last
+  event; status in `workflows` agrees with it.
+* **I3 One outcome per step.** Each `ActivityScheduled(seq)` has at most one of
+  `ActivityCompleted(seq)` / `ActivityFailed(seq)`; same for `TimerStarted`/`TimerFired`.
+* **I4 Replay determinism.** Replaying the workflow code over any prefix of its history
+  produces commands equal to the recorded command events of that prefix.
+* **I5 Fencing.** A completion/heartbeat carrying a lease token that is not the task's current
+  token is rejected and has no effect on history.
+* **I6 No duplicate effects.** For each idempotency key, the mock effector's ledger records
+  at most one applied effect. (Holds only for effectors that honour keys; ADR-0003.)
+* **I7 Liveness / no orphans.** Every `RUNNING` run has at least one of: a pending workflow
+  task, a pending activity task, a pending timer, or an outstanding signal wait. Checked at
+  quiescence in tests.
+* **I8 Budget bound.** `recorded_spend ≤ budget + max_cost_of_one_call`. Pre-flight checks
+  reserve estimated cost; the overshoot bound comes from estimate error on the final call.
+  (M5, exact bound in ADR.)
+* **I9 Workflow task exclusivity.** At most one workflow task per run is leased at a time;
+  CAS on `next_event_id` rejects a second writer even if leases misbehave.
+
+## 7. Failure modes
+
+| # | Failure | Detection | Handling |
+|---|---|---|---|
+| F1 | Worker dies holding an activity task | lease expires (no heartbeat within `heartbeat_timeout`, or `start_to_close` elapsed) | task becomes visible again; attempt+1; new lease token. Old worker's late completion fails I5 fencing. Effect may have happened → idempotency key makes the retry a no-op at the effector. |
+| F2 | Worker dies holding a workflow task | lease expires | task re-leased; another worker replays from history. No side effects happen in workflow tasks, so this is always safe. |
+| F3 | Worker dies **after** effect, **before** recording | as F1 | the gap that makes "exactly-once" impossible in general; closed by the key (ADR-0003). Chaos test targets this window explicitly with a kill hook between "effect returned" and "complete RPC". |
+| F4 | Two workers complete the same task (lease expired, original was slow) | lease token mismatch | second (stale) completion rejected: `409 stale lease`. |
+| F5 | Concurrent workflow-task completions for one run | CAS on `next_event_id` fails | loser gets `409 conflict`, discards its commands; a fresh workflow task is (re)scheduled. |
+| F6 | Non-deterministic workflow code | replay command ≠ recorded event | workflow task fails with `NonDeterminismError` containing a structured diff (expected event, got command, seq, both payload hashes). The run is **not** advanced; it stays blocked and visible as `stuck: nondeterminism` until code is fixed and the task retried. Never silently "patched". |
+| F7 | Activity returns retryable error | worker reports failure | `ActivityAttemptFailed` appended; task re-enqueued with `visible_at = now + backoff(attempt)` (exponential, jitter from a seeded RNG, capped); final failure after `max_attempts` → `ActivityFailed`, delivered to workflow code as an error. |
+| F8 | Server crash | process restart | all state is in the store; transactions are atomic, so either the events and their tasks exist or neither does. Leases held at crash time expire normally. Timers are rows, re-scanned on start. |
+| F9 | Store write fails / disk full | error from store | request fails; nothing partially applied (single transaction); client retries. |
+| F10 | Clock skew between server nodes (M4) | — | leases are judged only by the server that owns the shard, using its own monotonic clock; fencing epochs from Raft prevent a deposed owner from writing. Worker clocks are never trusted. |
+| F11 | Network partition / message loss (M4) | simulation | Raft safety under partitions; shard owner without quorum lease stops serving. |
+| F12 | Poison payload / workflow panics | recover() in worker | workflow task fails with the panic; retried with backoff; surfaced in `describe`. Unlike F6, a panic in user code is retried because it may be transient (e.g. OOM). |
+| F13 | Budget exhausted (M5) | pre-flight check against durable spend | activity not dispatched; `BudgetExceeded` error delivered to workflow code, which may degrade or fail. |
+
+## 8. Metric definitions
+
+Every benchmark reports these exactly as defined; EVIDENCE.md records config and hardware.
+
+* **Workflow starts/sec**: number of `StartWorkflow` requests that returned success (i.e.
+  `WorkflowStarted` + first workflow task durably committed) divided by wall-clock duration of
+  the measurement window, with C concurrent closed-loop clients. Reported with C.
+* **Activity dispatch latency**: `t(worker receives activity task from poll) − t(commit of the
+  ActivityScheduled event)`, both taken from the server's monotonic clock (receive time is
+  stamped by the server when the poll response is written). p50/p99 over all activities in the
+  run. Excludes activity execution time.
+* **Workflow end-to-end latency**: `t(WorkflowCompleted commit) − t(WorkflowStarted commit)`.
+* **Recovery time after worker crash**: for each task held by a killed worker,
+  `t(task completed by another worker) − t(kill)`. Dominated by lease/heartbeat timeout; reported
+  together with that timeout, since it is a configuration-bound number, not a speed number.
+* **Throughput vs shards**: completed workflows/sec of a fixed workflow shape (N sequential
+  no-op activities) as shard count grows, worker count fixed and recorded.
+* **Duplicate side effects**: count of idempotency keys with >1 applied entry in the effector
+  ledger. Target and acceptance gate: 0.
+* **Lost workflows**: runs started but not in a terminal state at the end of the run after a
+  quiescence deadline. Target: 0.
+
+## 9. Test strategy
+
+Commands are run separately and their raw output is what gets reported.
+
+| Layer | What | Command |
+|---|---|---|
+| Unit | event codec, backoff math, idempotency key derivation, lease logic, replay matcher | `go test ./... -short` |
+| Property-based | replay state machine: random workflow programs (sequences/branches of activities, timers, signals) × random interleavings of event arrival; check I1–I4 and that replay of any prefix reproduces the commands. Uses `pgregory.net/rapid` (shrinking). | `go test ./internal/replay -run Prop` |
+| Integration | in-process server + SQLite file + real worker loop over HTTP; start/complete/retry/timeout/signal/nondeterminism scenarios | `go test ./test/integration/...` |
+| Crash (M2) | spawn worker processes, kill at random points including the F3 window, assert I5/I6/I7 | `go run ./cmd/chaos -seed S -workflows N` |
+| Simulation (M4) | Raft and shard ownership under a seeded scheduler with simulated network/clock; ≥10k seeds; every failing seed is replayable | `go test ./internal/raft -run Sim -seeds 10000` |
+| Linearizability (M4) | Porcupine over metadata-store client histories from simulation | part of the Sim run |
+| Static | `go vet ./...`, `staticcheck ./...`, `gofmt -l .` | separate commands |
+| Race | `go test -race ./...` (needs cgo on Windows; run in Linux container if unavailable) | separate |
+| Bench | `go run ./cmd/bench ...` with fixed config | separate, results to EVIDENCE.md |
+
+Determinism hygiene: every random source in server/test code is a seeded `*rand.Rand`
+passed explicitly; time comes from a `clock.Clock` interface (real or simulated).
+
+## 10. Milestones (ordered; each must work end to end before the next starts)
+
+- [ ] **M1 Single-node engine**
+  - [ ] store interface + SQLite implementation (pure-Go driver, no cgo)
+  - [ ] history service: start, append-with-CAS, terminal states
+  - [ ] matching: task table, long poll, leases, lease expiry, fencing tokens
+  - [ ] Go SDK: deterministic coroutine scheduler, `ExecuteActivity`, replay matcher with diff
+  - [ ] activity retries with exponential backoff + jitter, start-to-close timeout
+  - [ ] HTTP API, `tenacity server|worker|start|describe|history|list` CLI
+  - [ ] unit + property + integration tests; first EVIDENCE entry
+- [ ] **M2 Crash safety**: heartbeats; mock effector with idempotency ledger; chaos harness that
+  kills worker processes (incl. the F3 window); `tenacity verify` invariant checker;
+  report of lost/duplicated = 0 with recovery-time distribution.
+- [ ] **M3 Sharding, multiple workers, timers**: shard-by-workflow-ID; per-tenant fair
+  scheduling (deficit round-robin); durable time-bucketed timers; 1M-pending-timer test;
+  signals.
+- [ ] **M4 Raft metadata**: own Raft (election, log replication, snapshots minimal), shard
+  ownership with fencing epochs, deterministic simulation harness, Porcupine linearizability.
+- [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
+  reservation-based), human approval via signals + durable timers, replay debugger CLI,
+  OpenTelemetry traces, demo research agent.
+- [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;
+  acceptance-gate command (1,000 agent workflows, random worker kills, final report).
+
+## 11. Open questions
+
+* Sticky workflow caches (avoid full-history replay per task): measure first in M6.
+* Postgres backend: needed for honest multi-node benchmarks (SQLite is single-writer).
+* Continue-as-new for unbounded histories (long-lived agents): likely M5.
