@@ -4,7 +4,7 @@ A durable execution engine for long-running AI-agent workflows, written from scr
 Workflow code is ordinary Go. Every decision it makes is recorded in an append-only event
 log, and a crashed workflow resumes on any worker by deterministically replaying that log.
 
-**Status: Milestone 1 (single-node engine) complete.** See [docs/DESIGN.md](docs/DESIGN.md)
+**Status: Milestones 1 (single-node engine) and 2 (crash safety) complete.** See [docs/DESIGN.md](docs/DESIGN.md)
 for the full plan, [docs/ADR/](docs/ADR/) for the design decisions, and
 [docs/EVIDENCE.md](docs/EVIDENCE.md) for every measured number.
 
@@ -61,8 +61,25 @@ staticcheck ./...
 go test -count=1 ./internal/... ./sdk/...                  # unit
 go test -count=1 ./test/integration/...                    # HTTP end-to-end
 go test -count=1 ./test/property/ -rapid.checks=2000 -rapid.seed=20261117   # property, ~70s
+go test -count=1 ./test/chaos/                             # crash harness + negative control, ~30s
 go test -run '^$' -bench . -benchmem -count=5 ./sdk/workflow/ ./internal/server/
 ```
+
+## Crash test (M2)
+
+One command starts 500 agent workflows, keeps 4 worker processes alive while killing one
+about every second (plus crash hooks, including after a side effect but before its result
+is recorded), and checks that every workflow completed, every side effect was applied
+exactly once, and every history passes the invariant and replay checks:
+
+```bash
+go build -o bin/chaos ./cmd/chaos
+./bin/chaos -workflows 500 -workers 4 -kill-every 1s -seed 1      # exit 0 = pass, report.json in -dir
+./bin/chaos -workflows 500 -workers 4 -kill-every 1s -seed 1 -no-dedup   # negative control: must FAIL
+./bin/tenacity verify -db <dir>/chaos.db -quiescent                # re-check any database offline
+```
+
+Measured results are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (E6, E6b, E7).
 
 ## Layout
 

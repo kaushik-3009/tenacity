@@ -255,6 +255,9 @@ Every benchmark reports these exactly as defined; EVIDENCE.md records config and
 * **Recovery time after worker crash**: for each task held by a killed worker,
   `t(task completed by another worker) − t(kill)`. Dominated by lease/heartbeat timeout; reported
   together with that timeout, since it is a configuration-bound number, not a speed number.
+  It includes retry backoff and queue wait (ADR-0006). Implementation details (how orphans
+  are found and which clock stamps what) are in EVIDENCE E6. Reported alongside it:
+  **detection time** = `t(lease-expiry ActivityAttemptFailed) − t(kill)`.
 * **Throughput vs shards**: completed workflows/sec of a fixed workflow shape (N sequential
   no-op activities) as shard count grows, worker count fixed and recorded.
 * **Duplicate side effects**: count of idempotency keys with >1 applied entry in the effector
@@ -293,9 +296,15 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] unit + property + integration tests; first EVIDENCE entry
   - Deferred from M1: activity heartbeats (M2), `wf.SideEffect`/`GetVersion` markers (M5),
     race-detector run (needs a cgo toolchain).
-- [ ] **M2 Crash safety**: heartbeats; mock effector with idempotency ledger; chaos harness that
-  kills worker processes (incl. the F3 window); `tenacity verify` invariant checker;
-  report of lost/duplicated = 0 with recovery-time distribution.
+- [x] **M2 Crash safety** (done 2026-11-17 at `f86b029`; EVIDENCE E5–E7, ADR-0006)
+  - [x] activity heartbeats (auto, capped at start-to-close), heartbeat-timeout detection
+  - [x] mock effector with idempotency ledger + no-dedup negative control
+  - [x] crash hooks incl. the F3 window; chaos harness killing real worker processes
+  - [x] `tenacity verify` offline invariant checker (I1–I4, I7, I9)
+  - [x] report: lost = 0, duplicated = 0, missing = 0, recovery-time distribution
+  - [x] found and fixed: recovered workflow tasks queued behind the backlog (E7)
+  - Not covered: server crashes at scale (only the n=1 demo, E3), effector crashes,
+    non-key-native effectors (ADR-0003 classes 2–3).
 - [ ] **M3 Sharding, multiple workers, timers**: shard-by-workflow-ID; per-tenant fair
   scheduling (deficit round-robin); durable time-bucketed timers; 1M-pending-timer test;
   signals.

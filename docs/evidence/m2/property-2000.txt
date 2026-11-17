@@ -1,0 +1,6 @@
+=== RUN   TestPropReplayUnderFaults
+    replay_prop_test.go:311: [rapid] OK, passed 2000 tests (1m14.5095519s)
+    replay_prop_test.go:384: fault coverage: {wfTasks:12977 wfCrashes:900 actCompletes:10829 actFails:957 actNonRetry:589 actCrashes:966 lateAccepted:527 lateRejected:188 advances:16010}
+--- PASS: TestPropReplayUnderFaults (74.90s)
+PASS
+ok  	tenacity/test/property	75.104s

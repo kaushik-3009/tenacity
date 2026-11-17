@@ -1,0 +1,18 @@
+chaos: dir=C:/Users/91914/AppData/Local/Temp/claude/04075ed3a25e96a5/5bf98f05-162e-47cd-813b-2c46c4db0ff5/scratchpad/chaos-500-s3 workflows=500 workers=4 kill-every=1s seed=3 dedup=true
+  t= 12.2s running=496 external_kills=8 self_crashes=34
+  t= 21.9s running=493 external_kills=17 self_crashes=46
+  t= 32.4s running=481 external_kills=27 self_crashes=60
+
+==== chaos report ====
+duration            41.2s
+workflows           started=500 completed=500 failed=0 lost=0
+worker deaths       external_kills=34 self_crashes=69 map[after_activity:38 before_activity:20 before_wf_complete:11] (worker processes started=107)
+side effects        dedup=true requests=1056 applied=1000 dedup_hits=56 expected=1000 duplicates=0 missing=0 receipt_mismatch=0
+orphaned tasks      total=404 activity=302 workflow=102 unresolved=0
+recovery (all)      n=404 p50=1941ms p90=2621ms p99=4892ms max=6585ms mean=2022ms
+recovery (activity) n=302 p50=1684ms p90=2655ms p99=4892ms max=6373ms mean=1959ms
+recovery (wf task)  n=102 p50=2074ms p90=2277ms p99=4366ms max=6585ms mean=2210ms
+detect (activity)   n=302 p50=991ms p90=1094ms p99=1524ms max=1530ms mean=981ms
+invariants          runs=500 events=9838 replayed=500 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\chaos-500-s3\report.json

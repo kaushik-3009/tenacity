@@ -204,18 +204,232 @@ ok  	tenacity/internal/server	32.109s
 
 ---
 
+# Milestone 2 — crash safety
+
+Raw reports (full JSON, including every orphaned task) and console output are committed in
+[`docs/evidence/m2/`](evidence/m2/). Each report embeds the commit its binary was built
+from (`vcs.revision`), plus `vcs.modified: false`.
+
+## E5 — Checks at M2 · measured
+
+* Date: 2026-11-17 · Commit: `f86b029` (clean tree) · each command run on its own:
+
+```
+$ gofmt -l .            (no output) exit=0
+$ go vet ./...          (no output) exit=0
+$ staticcheck ./...     (no output) exit=0
+$ go test -count=1 ./internal/... ./sdk/...
+?   	tenacity/internal/chaosapp	[no test files]
+?   	tenacity/internal/clock	[no test files]
+ok  	tenacity/internal/effector	0.743s
+ok  	tenacity/internal/server	1.417s
+ok  	tenacity/internal/store	1.013s
+ok  	tenacity/internal/verify	1.327s
+?   	tenacity/sdk/activity	[no test files]
+?   	tenacity/sdk/client	[no test files]
+?   	tenacity/sdk/worker	[no test files]
+ok  	tenacity/sdk/workflow	0.487s
+exit=0
+$ go test -count=1 ./test/integration/...
+ok  	tenacity/test/integration	3.739s
+exit=0
+$ go test -count=1 ./test/property/ -run TestPropReplayUnderFaults -v -rapid.checks=2000 -rapid.seed=20261117
+    replay_prop_test.go:311: [rapid] OK, passed 2000 tests (1m14.5095519s)
+    replay_prop_test.go:384: fault coverage: {wfTasks:12977 wfCrashes:900 actCompletes:10829 actFails:957 actNonRetry:589 actCrashes:966 lateAccepted:527 lateRejected:188 advances:16010}
+--- PASS: TestPropReplayUnderFaults (74.90s)
+exit=0
+$ go test -count=1 ./test/chaos/
+ok  	tenacity/test/chaos	27.527s
+exit=0
+```
+* The fault-coverage line is identical to E2 (M1): with a fixed seed and a fake clock, the
+  property test is fully deterministic.
+* Race detector: still **not run** (no cgo toolchain), same as E1.
+* Mutation checks run during M2 (not committed): disabling the worker heartbeat loop made
+  `TestAutomaticHeartbeatsKeepSlowActivityAlive` fail with `HeartbeatTimeout`; reverting
+  the queue-position fix made `TestReapedWorkflowTaskKeepsQueuePosition` fail.
+
+## E6 — Chaos runs: 500 agent workflows, real process kills · measured
+
+* Date: 2026-11-17 · Commit: `f86b029` · Hardware: "LAPTOP-A" above. DB on the NVMe SSD
+  (scratchpad under `%TEMP%`).
+* Build + command (one per seed):
+  ```
+  go build -o bin/chaos.exe ./cmd/chaos
+  ./bin/chaos.exe -workflows 500 -workers 4 -kill-every 1s -seed {1,2,3} -dir <dir> -timeout 10m
+  ```
+* Config (harness defaults, recorded in each report's `config`):
+  * **Topology:** the server and the mock effector run in the harness process; 4 worker
+    processes are kept alive and respawned after every death. Each worker has 2 workflow
+    pollers and 8 activity pollers.
+  * **Workload:** all 500 workflows start at t0 (a burst). Each `ChaosAgent` workflow runs a
+    Plan activity (5–40 ms), then 2–4 parallel Tool activities (10–80 ms each), then
+    `SendEmail` and `Charge` against the effector. Each effect is followed by a 0–30 ms
+    sleep to widen the F3 window.
+  * **Faults:** an external `Process.Kill` (TerminateProcess on Windows) of a random worker
+    every U(0.5, 1.5) s. In-process crash hooks (`os.Exit(137)`) fire with probability 0.005
+    before an activity, 0.01 after an activity but before reporting it (F3), and 0.005
+    before completing a workflow task.
+  * **Timeouts and retries:** heartbeat timeout 1 s, start-to-close 10 s, workflow-task
+    lease 2 s, reaper interval 100 ms, retry 200 ms × 2ⁿ capped at 2 s with unlimited
+    attempts.
+  * **Storage and effector:** SQLite `synchronous=FULL`; the effector deduplicates by
+    idempotency key.
+* **What is checked:**
+  * every workflow completed;
+  * every logical effect (`<wf>/email`, `<wf>/charge`) applied exactly once (keyed by a
+    logical ID the workflow chooses, independent of the engine's key);
+  * the receipt recorded in each result equals the receipt the effector issued;
+  * `verify.Check` (I1–I3, I7 at quiescence, I9, plus I4 by replaying every history);
+  * every task a dead worker held was finished by another worker.
+* Raw summaries (console output, verbatim):
+
+```
+### seed 1   (docs/evidence/m2/chaos-500-s1-fix.*)
+duration            24.3s
+workflows           started=500 completed=500 failed=0 lost=0
+worker deaths       external_kills=20 self_crashes=64 map[after_activity:36 before_activity:19 before_wf_complete:9] (worker processes started=88)
+side effects        dedup=true requests=1056 applied=1000 dedup_hits=56 expected=1000 duplicates=0 missing=0 receipt_mismatch=0
+orphaned tasks      total=331 activity=249 workflow=82 unresolved=0
+recovery (all)      n=331 p50=1630ms p90=2124ms p99=4023ms max=5416ms mean=1734ms
+recovery (activity) n=249 p50=1411ms p90=1991ms p99=4023ms max=5416ms mean=1613ms
+recovery (wf task)  n=82 p50=2046ms p90=2146ms p99=4059ms max=4059ms mean=2102ms
+detect (activity)   n=249 p50=1011ms p90=1091ms p99=1251ms max=1251ms mean=1005ms
+invariants          runs=500 events=9775 replayed=500 violations=0
+RESULT              PASS
+
+### seed 2   (docs/evidence/m2/chaos-500-s2.*)
+duration            24.1s
+workflows           started=500 completed=500 failed=0 lost=0
+worker deaths       external_kills=21 self_crashes=53 map[after_activity:28 before_activity:11 before_wf_complete:14] (worker processes started=78)
+side effects        dedup=true requests=1046 applied=1000 dedup_hits=46 expected=1000 duplicates=0 missing=0 receipt_mismatch=0
+orphaned tasks      total=319 activity=243 workflow=76 unresolved=0
+recovery (all)      n=319 p50=1764ms p90=2261ms p99=4145ms max=5699ms mean=1854ms
+recovery (activity) n=243 p50=1565ms p90=2319ms p99=4177ms max=5699ms mean=1770ms
+recovery (wf task)  n=76 p50=2046ms p90=2169ms p99=4145ms max=4145ms mean=2122ms
+detect (activity)   n=243 p50=1012ms p90=1113ms p99=1225ms max=1225ms mean=1001ms
+invariants          runs=500 events=9772 replayed=500 violations=0
+RESULT              PASS
+
+### seed 3   (docs/evidence/m2/chaos-500-s3.*)
+duration            41.2s
+workflows           started=500 completed=500 failed=0 lost=0
+worker deaths       external_kills=34 self_crashes=69 map[after_activity:38 before_activity:20 before_wf_complete:11] (worker processes started=107)
+side effects        dedup=true requests=1056 applied=1000 dedup_hits=56 expected=1000 duplicates=0 missing=0 receipt_mismatch=0
+orphaned tasks      total=404 activity=302 workflow=102 unresolved=0
+recovery (all)      n=404 p50=1941ms p90=2621ms p99=4892ms max=6585ms mean=2022ms
+recovery (activity) n=302 p50=1684ms p90=2655ms p99=4892ms max=6373ms mean=1959ms
+recovery (wf task)  n=102 p50=2074ms p90=2277ms p99=4366ms max=6585ms mean=2210ms
+detect (activity)   n=302 p50=991ms p90=1094ms p99=1524ms max=1530ms mean=981ms
+invariants          runs=500 events=9838 replayed=500 violations=0
+RESULT              PASS
+```
+
+* Totals over the 3 runs (my sums of the lines above): 1,500/1,500 workflows completed;
+  261 worker deaths (75 external kills, 186 crash hooks); 1,054 orphaned tasks, all
+  finished by another worker; 3,000/3,000 logical side effects applied exactly once;
+  158 effect requests deduplicated by key; 29,385 history events, all passing invariant
+  and replay checks.
+* F3 window on side effects specifically: worker logs show 16 / 8 / 14 `after_activity`
+  crash-hook hits on `SendEmail`/`Charge`, where the effect had been applied and the result
+  had not been reported (`grep -E "^CRASH point=after_activity" | grep -cE "activity=(SendEmail|Charge)"`
+  over the worker logs). `dedup_hits` (56/46/56) is larger because external kills and
+  lost HTTP responses also land in that window; I didn't break those down further.
+* **Recovery time definition as implemented:** for each task a dead worker held,
+  `t(ActivityCompleted/Failed for that seq, or next WorkflowTaskCompleted for that run) − t(kill)`.
+  * `t(kill)` is the harness clock just before `Process.Kill`, or the time the harness
+    observed the exit for crash hooks (a few ms late, which shortens the measured
+    recovery).
+  * Event times come from the server clock. Both clocks are the same process's wall clock.
+  * "Detect" is the time until the server recorded the attempt's lease expiry.
+  * Orphans are found by listing tasks leased by the dead worker right after its death and
+    again 500 ms later.
+* Limitations:
+  * One laptop. The server and effector are **not** killed in these runs (server
+    hard-kill: only the n=1 demo in E3); only workers die.
+  * The effector is key-native and in-memory, i.e. ADR-0003 class 1. **"0 duplicates"
+    holds for that class only.**
+  * Workflows start in a burst, so recovery includes queueing behind the startup backlog.
+  * Recovery numbers depend on the configured heartbeat timeout (1 s) and retry backoff
+    (200 ms). They describe this configuration, not an intrinsic speed.
+  * Seeds fix the kill schedule and crash-hook decisions, but OS scheduling makes runs
+    non-reproducible event-for-event. Deterministic simulation is M4.
+  * SQLite single writer.
+
+## E6b — Negative control: effector ignores idempotency keys · measured
+
+* Date: 2026-11-17 · Commit: `f86b029` · same config as E6, seed 1, plus `-no-dedup`
+* Command: `./bin/chaos.exe -workflows 500 -workers 4 -kill-every 1s -seed 1 -no-dedup -dir <dir> -timeout 10m`
+* Raw (`docs/evidence/m2/chaos-500-negctl.*`), exit status 1:
+
+```
+duration            24.6s
+workflows           started=500 completed=500 failed=0 lost=0
+worker deaths       external_kills=19 self_crashes=63 map[after_activity:32 before_activity:13 before_wf_complete:18] (worker processes started=86)
+side effects        dedup=false requests=1050 applied=1050 dedup_hits=0 expected=1000 duplicates=47 missing=0 receipt_mismatch=0
+invariants          runs=500 events=9781 replayed=500 violations=0
+RESULT              FAIL
+  - 47 logical side effects applied more than once
+```
+* Meaning: the same crashes that E6 survives with 0 duplicates produce 47 duplicate side
+  effects when the effector doesn't honour the key. The harness can therefore detect
+  duplicates, and the zero in E6 is a result, not a blind spot. A smaller version of this
+  control runs in the test suite (`test/chaos`) on every `go test ./test/chaos/`.
+
+## E7 — Workflow-task recovery tail: diagnosis and fix · measured
+
+* Before the fix: commit `06537a1`, identical config and seed 1 (`chaos-500-s1.*`):
+  ```
+  recovery (all)      n=335 p50=1806ms p90=5731ms p99=8239ms max=10208ms mean=2684ms
+  recovery (activity) n=250 p50=1427ms p90=2112ms p99=4551ms max=5396ms mean=1694ms
+  recovery (wf task)  n=85 p50=5569ms p90=8175ms p99=10208ms max=10208ms mean=5598ms
+  detect (activity)   n=250 p50=1014ms p90=1095ms p99=1262ms max=1287ms mean=1010ms
+  ```
+* Breakdown by kill time (computed from `orphan_details` in that report): median
+  workflow-task recovery was 6.8 s / 8.1 s / 5.6 s / 4.5 s / 2.1 s for kills in the
+  0–5 / 5–10 / 10–15 / 15–20 / 20–25 s windows, falling to the lease time as the startup
+  backlog drained. Activity medians stayed between 1.2 and 1.8 s throughout.
+* Control: same commit and seed, 100 workflows (`chaos-100-s1.report.json`):
+  `recovery (wf task) n=8 p50=2011ms p90=2554ms max=2554ms`. So detection was fine and the
+  extra time was queueing.
+* Cause: the reaper released expired workflow tasks with `visible_at = now`, putting
+  in-progress work behind every newer task. Fix in `f86b029`: keep the original
+  `visible_at` (age order). Regression test `TestReapedWorkflowTaskKeepsQueuePosition`
+  fails on `06537a1` and passes on `f86b029`.
+* After the fix: same config and seed (E6 seed 1):
+
+| wf-task recovery | p50 | p90 | p99 | max |
+|---|---|---|---|---|
+| before (`06537a1`) | 5,569 ms | 8,175 ms | 10,208 ms | 10,208 ms |
+| after (`f86b029`) | 2,046 ms | 2,146 ms | 4,059 ms | 4,059 ms |
+
+* Limitation: one before/after pair (n=1 run each, 85 vs 82 orphaned workflow tasks). Seeds
+  2 and 3 after the fix show the same shape (p50 2,046 / 2,074 ms).
+
+---
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
 
 * "Designed and built a durable-execution engine in Go: append-only per-workflow event log
   on SQLite, deterministic replay of workflow code via a cooperative coroutine scheduler,
-  fencing-token leases, and retries with exponential backoff." (code at `3ea2950`; E1)
+  fencing-token leases, heartbeats, and retries with exponential backoff." (E1, E5)
 * "Validated replay and lease logic with a property-based test (rapid) running 2,000 seeded
   random fault schedules against the real server: 900 workflow-worker crashes, 966 activity
   crashes and 715 late completions (188 fenced off), checking history invariants on every
   committed prefix. It caught a liveness bug in test code; mutation testing confirmed it
-  catches broken fencing." (E2)
+  catches broken fencing." (E2, E5)
+* "Built a crash-test harness that force-kills worker processes and injects crashes between
+  a side effect and its acknowledgement. Across 3 seeded runs of 500 agent workflows (261
+  worker deaths, 1,054 orphaned tasks), all 1,500 workflows completed with 0 duplicate and
+  0 missing side effects out of 3,000, verified against an external effect ledger; a
+  negative control without idempotency produced 47 duplicates." (E6, E6b)
+* "Diagnosed a recovery-time tail with a controlled experiment (queueing, not detection)
+  and fixed task ordering, cutting workflow-task recovery p99 from 10.2 s to 4.1 s and p50
+  from 5.6 s to 2.0 s in a 500-workflow crash test." (E7)
+* "Median recovery after a worker kill: 1.6–1.9 s (p99 4.0–4.9 s) with a 1 s heartbeat
+  timeout, on a single laptop." (E6; always quote with the heartbeat timeout and hardware.)
 
-Not yet claimable: any throughput, latency, recovery-time or "zero duplicates under
-kill -9" figure. Those come from M2/M6.
+Not yet claimable: throughput (starts/sec), activity dispatch latency, behaviour under
+server crashes at scale, multi-node anything. Those come from M3/M4/M6.
