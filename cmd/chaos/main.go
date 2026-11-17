@@ -217,9 +217,10 @@ type Report struct {
 		Server     int            `json:"server_kills"`
 	} `json:"kills"`
 	Signals struct {
-		Sent       int `json:"sent"`
-		NotRunning int `json:"rejected_not_running"`
-		Failed     int `json:"failed"`
+		Sent       int      `json:"sent"`
+		NotRunning int      `json:"rejected_not_running"`
+		Failed     int      `json:"failed"`
+		Errors     []string `json:"failed_errors,omitempty"`
 	} `json:"signals"`
 	Effects struct {
 		effector.Stats
@@ -523,6 +524,7 @@ func runChaos(args []string) (bool, error) {
 					rep.Signals.NotRunning++
 				default:
 					rep.Signals.Failed++
+					rep.Signals.Errors = append(rep.Signals.Errors, s.id+": "+err.Error())
 				}
 				sigMu.Unlock()
 			}
@@ -868,6 +870,9 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 	}
 	if rep.Signals.Failed > 0 {
 		fail("%d approval signals could not be delivered", rep.Signals.Failed)
+		for _, e := range rep.Signals.Errors {
+			fail("  signal %s", e)
+		}
 	}
 	rep.TimerLag, rep.TimerLagOutage = dist(timerLag), dist(timerLagOutage)
 
@@ -937,6 +942,24 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 			}
 		} else {
 			rep.Orphans.Workflow++
+			// The holder's own completion closed the run just before it died:
+			// its WorkflowTaskCompleted is the last one, stamped before the
+			// death was observed, and no further workflow task was needed.
+			var last *api.Event
+			closed := false
+			for j := range h {
+				switch h[j].Type {
+				case api.EventWorkflowTaskCompleted:
+					last = &h[j]
+				case api.EventWorkflowCompleted, api.EventWorkflowFailed:
+					closed = true
+				}
+			}
+			if closed && last != nil && last.WorkerID == o.WorkerID && last.Time.Before(o.KillAt) {
+				o.FinishedByHolder = true
+				rep.Orphans.FinishedByHolder++
+				continue
+			}
 			for _, ev := range h {
 				if ev.Type == api.EventWorkflowTaskCompleted && ev.Time.After(o.KillAt) {
 					o.RecoverMs = ptr(ms(ev.Time.Sub(o.KillAt)))
