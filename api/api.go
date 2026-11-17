@@ -28,6 +28,8 @@ const (
 	EventActivityAttemptFailed EventType = "ActivityAttemptFailed"
 	EventActivityCompleted     EventType = "ActivityCompleted"
 	EventActivityFailed        EventType = "ActivityFailed"
+	EventTimerStarted          EventType = "TimerStarted"
+	EventTimerFired            EventType = "TimerFired"
 	EventWorkflowCompleted     EventType = "WorkflowCompleted"
 	EventWorkflowFailed        EventType = "WorkflowFailed"
 )
@@ -36,7 +38,7 @@ const (
 // (and therefore must be reproduced exactly on replay).
 func IsCommandEvent(t EventType) bool {
 	switch t {
-	case EventActivityScheduled, EventWorkflowCompleted, EventWorkflowFailed:
+	case EventActivityScheduled, EventTimerStarted, EventWorkflowCompleted, EventWorkflowFailed:
 		return true
 	}
 	return false
@@ -46,14 +48,14 @@ func IsCommandEvent(t EventType) bool {
 // and therefore requires a new workflow task.
 func IsResultEvent(t EventType) bool {
 	switch t {
-	case EventActivityCompleted, EventActivityFailed:
+	case EventActivityCompleted, EventActivityFailed, EventTimerFired:
 		return true
 	}
 	return false
 }
 
 // ResultEventTypes lists every result event type.
-var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed}
+var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired}
 
 // IsTerminal reports whether the event closes the run.
 func IsTerminal(t EventType) bool {
@@ -126,6 +128,11 @@ type Event struct {
 	Attempt             int             `json:"attempt,omitempty"`
 	Result              json.RawMessage `json:"result,omitempty"`
 	Failure             *Failure        `json:"failure,omitempty"`
+
+	// TimerStarted: requested duration and the absolute fire time the server
+	// computed. TimerFired.Time - FireAt is the firing lag.
+	TimerDuration time.Duration `json:"timer_duration,omitempty"`
+	FireAt        *time.Time    `json:"fire_at,omitempty"`
 }
 
 // CommandType enumerates what workflow code can ask the server to do.
@@ -133,6 +140,7 @@ type CommandType string
 
 const (
 	CommandScheduleActivity CommandType = "ScheduleActivity"
+	CommandStartTimer       CommandType = "StartTimer"
 	CommandCompleteWorkflow CommandType = "CompleteWorkflow"
 	CommandFailWorkflow     CommandType = "FailWorkflow"
 )
@@ -142,6 +150,8 @@ func (c CommandType) EventTypeFor() EventType {
 	switch c {
 	case CommandScheduleActivity:
 		return EventActivityScheduled
+	case CommandStartTimer:
+		return EventTimerStarted
 	case CommandCompleteWorkflow:
 		return EventWorkflowCompleted
 	case CommandFailWorkflow:
@@ -159,6 +169,7 @@ type Command struct {
 	RetryPolicy         *RetryPolicy    `json:"retry_policy,omitempty"`
 	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout,omitempty"`
 	HeartbeatTimeout    time.Duration   `json:"heartbeat_timeout,omitempty"`
+	TimerDuration       time.Duration   `json:"timer_duration,omitempty"`
 	Result              json.RawMessage `json:"result,omitempty"`
 	Failure             *Failure        `json:"failure,omitempty"`
 }

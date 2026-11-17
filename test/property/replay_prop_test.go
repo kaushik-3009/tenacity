@@ -28,7 +28,7 @@ import (
 // ---- the workflow under test: an interpreter for random programs ----
 
 type step struct {
-	Kind int `json:"k"` // 0 = single, 1 = parallel, 2 = race
+	Kind int `json:"k"` // 0 = single, 1 = parallel, 2 = race, 3 = durable sleep
 	N    int `json:"n"`
 	V    int `json:"v"`
 }
@@ -90,6 +90,10 @@ func progWF(ctx workflow.Context, prog []step) (int, error) {
 				return 0, err
 			}
 			sum += r
+		case 3:
+			if err := workflow.Sleep(ctx, time.Duration(1+s.V%5)*time.Second); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return sum, nil
@@ -120,7 +124,7 @@ type harness struct {
 }
 
 type stats struct {
-	wfTasks, wfCrashes, actCompletes, actFails, actNonRetry, actCrashes, lateAccepted, lateRejected, advances int
+	wfTasks, wfCrashes, actCompletes, actFails, actNonRetry, actCrashes, lateAccepted, lateRejected, advances, timersFired int
 }
 
 var dbSeq atomic.Int64
@@ -235,6 +239,11 @@ func (h *harness) advance(d time.Duration) {
 	if _, err := h.svc.ReapExpiredLeases(h.ctx); err != nil {
 		h.t.Fatal(err)
 	}
+	fired, err := h.svc.FireDueTimers(h.ctx)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.stats.timersFired += fired
 }
 
 // drain runs the system fault-free until the workflow closes.
@@ -258,9 +267,9 @@ func (h *harness) drain() {
 
 func genProgram(t *rapid.T) []step {
 	return rapid.SliceOfN(rapid.Custom(func(t *rapid.T) step {
-		k := rapid.IntRange(0, 2).Draw(t, "kind")
+		k := rapid.IntRange(0, 3).Draw(t, "kind")
 		n := 1
-		if k > 0 {
+		if k == 1 || k == 2 {
 			n = rapid.IntRange(2, 3).Draw(t, "n")
 		}
 		return step{Kind: k, N: n, V: rapid.IntRange(0, 50).Draw(t, "v")}
@@ -378,11 +387,12 @@ func TestPropReplayUnderFaults(t *testing.T) {
 		total.lateAccepted += s.lateAccepted
 		total.lateRejected += s.lateRejected
 		total.advances += s.advances
+		total.timersFired += s.timersFired
 	})
 	// Shows the faults actually happened (a property test that never
 	// exercises its fault paths proves nothing).
 	t.Logf("fault coverage: %+v", total)
-	if total.wfCrashes == 0 || total.actCrashes == 0 || total.lateRejected == 0 || total.actFails == 0 {
+	if total.wfCrashes == 0 || total.actCrashes == 0 || total.lateRejected == 0 || total.actFails == 0 || total.timersFired == 0 {
 		t.Fatalf("fault paths not exercised: %+v", total)
 	}
 }

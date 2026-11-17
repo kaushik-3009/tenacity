@@ -86,6 +86,13 @@ type TaskFilter struct {
 	RunID      string
 }
 
+// Timer is a pending durable timer.
+type Timer struct {
+	RunID  string
+	Seq    int64
+	FireAt time.Time
+}
+
 // ListFilter filters ListRuns.
 type ListFilter struct {
 	Status api.Status // "" = any
@@ -107,6 +114,11 @@ type Store interface {
 	NextVisibleAt(ctx context.Context, kind TaskKind, queue string) (time.Time, bool, error)
 	// ListTasks lists tasks (tooling, chaos harness, invariant checker).
 	ListTasks(ctx context.Context, f TaskFilter) ([]Task, error)
+	// NextTimer returns the earliest pending fire_at.
+	NextTimer(ctx context.Context) (time.Time, bool, error)
+	// ListTimers lists pending timers (all runs if runID is "").
+	ListTimers(ctx context.Context, runID string) ([]Timer, error)
+	CountTimers(ctx context.Context) (int, error)
 
 	Close() error
 }
@@ -142,4 +154,10 @@ type Tx interface {
 	DeleteTask(id int64) error
 	DeleteRunTasks(runID string) error
 	ExpiredLeases(now time.Time, limit int) ([]Task, error)
+
+	InsertTimer(t Timer) error
+	// DueTimers returns up to limit timers with fire_at <= now, earliest first.
+	DueTimers(now time.Time, limit int) ([]Timer, error)
+	DeleteTimer(runID string, seq int64) error
+	DeleteRunTimers(runID string) error
 }

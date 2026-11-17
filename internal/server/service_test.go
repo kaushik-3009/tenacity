@@ -621,3 +621,64 @@ func TestFailedLeaseAttemptKeepsTaskDispatchable(t *testing.T) {
 		t.Fatalf("task lost after a failed lease attempt: %+v", wt)
 	}
 }
+
+func (f *fixture) startTimer(wt *api.WorkflowTask, seq int64, d time.Duration) {
+	f.t.Helper()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: wt.History[len(wt.History)-1].ID,
+		Commands: []api.Command{{Type: api.CommandStartTimer, Seq: seq, TimerDuration: d}},
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestTimerFiresAtFireTimeAndSurvivesRestart(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.startTimer(f.pollWF(), 1, 10*time.Second)
+	f.clk.Advance(9 * time.Second)
+	if n, _ := f.svc.FireDueTimers(f.ctx); n != 0 {
+		t.Fatalf("fired %d timers early", n)
+	}
+	// "Restart": a new service over the same shard; pending timers are rows.
+	restarted := New([]store.Store{f.st}, f.clk, Config{Seed: 3})
+	f.clk.Advance(time.Second)
+	if n, err := restarted.FireDueTimers(f.ctx); n != 1 || err != nil {
+		t.Fatalf("fired %d (%v)", n, err)
+	}
+	if n, _ := restarted.FireDueTimers(f.ctx); n != 0 {
+		t.Fatal("timer fired twice")
+	}
+	h := f.history("wf1")
+	last := h[len(h)-1]
+	if last.Type != api.EventTimerFired || last.Seq != 1 {
+		t.Fatalf("history tail = %v", types(h))
+	}
+	started := h[len(h)-2]
+	if started.Type != api.EventTimerStarted || started.FireAt == nil || last.Time.Before(*started.FireAt) {
+		t.Fatalf("fired before fire_at: started=%+v fired=%+v", started, last)
+	}
+	if wt, _ := restarted.PollWorkflowTask(f.ctx, api.PollRequest{TaskQueue: "q", WorkerID: "w"}); wt == nil {
+		t.Fatal("firing did not schedule a workflow task")
+	}
+}
+
+func TestClosingRunDeletesPendingTimers(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+		Commands: []api.Command{
+			{Type: api.CommandStartTimer, Seq: 1, TimerDuration: time.Hour},
+			{Type: api.CommandCompleteWorkflow},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := f.st.CountTimers(f.ctx); n != 0 {
+		t.Fatalf("%d timers left after the run closed", n)
+	}
+}

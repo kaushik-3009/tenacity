@@ -73,6 +73,14 @@ func checkShard(ctx context.Context, st store.Store, shard, numShards int, opts 
 	if err != nil {
 		return err
 	}
+	timers, err := st.ListTimers(ctx, "")
+	if err != nil {
+		return err
+	}
+	timersByRun := map[string][]store.Timer{}
+	for _, tm := range timers {
+		timersByRun[tm.RunID] = append(timersByRun[tm.RunID], tm)
+	}
 	tasksByRun := map[string][]store.Task{}
 	for _, t := range tasks {
 		tasksByRun[t.RunID] = append(tasksByRun[t.RunID], t)
@@ -86,7 +94,7 @@ func checkShard(ctx context.Context, st store.Store, shard, numShards int, opts 
 			return err
 		}
 		rep.Events += len(hist)
-		vs := checkRun(run, hist, tasksByRun[run.RunID])
+		vs := checkRun(run, hist, tasksByRun[run.RunID], timersByRun[run.RunID])
 		if want := store.ShardOf(run.WorkflowID, numShards); want != shard {
 			vs = append(vs, Violation{Invariant: "I10", Detail: fmt.Sprintf("run stored in shard %d but workflow ID hashes to shard %d", shard, want)})
 		}
@@ -96,9 +104,9 @@ func checkShard(ctx context.Context, st store.Store, shard, numShards int, opts 
 			}
 			seenWF[run.WorkflowID] = shard
 		}
-		if run.Status == api.StatusRunning && len(tasksByRun[run.RunID]) == 0 {
+		if run.Status == api.StatusRunning && len(tasksByRun[run.RunID]) == 0 && len(timersByRun[run.RunID]) == 0 {
 			if opts.Quiescent {
-				vs = append(vs, Violation{Invariant: "I7", Detail: "RUNNING run has no pending task (stuck or user-code deadlock)"})
+				vs = append(vs, Violation{Invariant: "I7", Detail: "RUNNING run has no pending task or timer (stuck or user-code deadlock)"})
 			} else {
 				rep.Idle = append(rep.Idle, run.WorkflowID)
 			}
@@ -119,7 +127,7 @@ func checkShard(ctx context.Context, st store.Store, shard, numShards int, opts 
 }
 
 // checkRun checks I1, I2, I3, I9 and history/row consistency for one run.
-func checkRun(run store.Run, hist []api.Event, tasks []store.Task) []Violation {
+func checkRun(run store.Run, hist []api.Event, tasks []store.Task, timers []store.Timer) []Violation {
 	var vs []Violation
 	bad := func(inv string, id int64, format string, args ...any) {
 		vs = append(vs, Violation{Invariant: inv, EventID: id, Detail: fmt.Sprintf(format, args...)})
@@ -155,12 +163,12 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task) []Violation {
 			if ev.SeenEventID < 1 || ev.SeenEventID >= ev.ID {
 				bad("I4", ev.ID, "seen_event_id=%d out of range", ev.SeenEventID)
 			}
-		case api.EventActivityScheduled:
+		case api.EventActivityScheduled, api.EventTimerStarted:
 			if prev, ok := scheduled[ev.Seq]; ok {
 				bad("I3", ev.ID, "seq %d already scheduled at event %d", ev.Seq, prev)
 			}
 			scheduled[ev.Seq] = ev.ID
-		case api.EventActivityCompleted, api.EventActivityFailed, api.EventActivityAttemptFailed:
+		case api.EventActivityCompleted, api.EventActivityFailed, api.EventActivityAttemptFailed, api.EventTimerFired:
 			if _, ok := scheduled[ev.Seq]; !ok {
 				bad("I3", ev.ID, "%s for unscheduled seq %d", ev.Type, ev.Seq)
 			}
@@ -187,6 +195,16 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task) []Violation {
 		bad("I2", 0, "status %s disagrees with history (expected %s)", run.Status, want)
 	}
 
+	for _, tm := range timers {
+		if run.Status != api.StatusRunning {
+			bad("I2", 0, "closed run still has pending timer seq %d", tm.Seq)
+		}
+		if _, ok := scheduled[tm.Seq]; !ok {
+			bad("I3", 0, "pending timer seq %d has no TimerStarted event", tm.Seq)
+		} else if _, fired := outcome[tm.Seq]; fired {
+			bad("I3", 0, "timer seq %d is pending but already fired", tm.Seq)
+		}
+	}
 	wfTasks := 0
 	for _, t := range tasks {
 		if t.Kind == store.KindWorkflow {

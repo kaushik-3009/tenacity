@@ -169,6 +169,28 @@ func ExecuteActivity(ctx Context, name string, input any) Future {
 	return f
 }
 
+// NewTimer starts a durable timer and returns a future that becomes ready
+// when it fires. The timer survives worker and server restarts. A duration
+// <= 0 returns an already-ready future and records nothing.
+func NewTimer(ctx Context, d time.Duration) Future {
+	e := ctx.impl().env
+	f := &future{}
+	if d <= 0 {
+		f.settle(nil, nil)
+		return f
+	}
+	seq := e.nextSeq
+	e.nextSeq++
+	e.pending[seq] = f
+	e.issue(api.Command{Type: api.CommandStartTimer, Seq: seq, TimerDuration: d})
+	return f
+}
+
+// Sleep blocks the workflow for d using a durable timer.
+func Sleep(ctx Context, d time.Duration) error {
+	return NewTimer(ctx, d).Get(ctx, nil)
+}
+
 func marshalInput(v any) (json.RawMessage, error) {
 	if raw, ok := v.(json.RawMessage); ok {
 		return raw, nil

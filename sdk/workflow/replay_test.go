@@ -241,3 +241,53 @@ func TestMalformedHistoryRejected(t *testing.T) {
 		t.Fatal("empty history accepted")
 	}
 }
+
+func sleepWF(ctx Context, _ json.RawMessage) (any, error) {
+	if err := Sleep(ctx, 5*time.Second); err != nil {
+		return nil, err
+	}
+	var r string
+	err := ExecuteActivity(ctx, "After", "x").Get(ctx, &r)
+	return r, err
+}
+
+func (h *hb) timerStarted(seq int64, d time.Duration) *hb {
+	return h.add(api.Event{Type: api.EventTimerStarted, Seq: seq, TimerDuration: d})
+}
+
+func (h *hb) timerFired(seq int64) *hb {
+	return h.add(api.Event{Type: api.EventTimerFired, Seq: seq})
+}
+
+func TestReplayTimers(t *testing.T) {
+	h := (&hb{}).started(`null`)
+	res := mustReplay(t, sleepWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].Type != api.CommandStartTimer || res.Commands[0].TimerDuration != 5*time.Second || res.Commands[0].Seq != 1 {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+	h.wtc(1).timerStarted(1, 5*time.Second)
+	if res := mustReplay(t, sleepWF, h); len(res.Commands) != 0 {
+		t.Fatalf("workflow did not wait for the timer: %+v", res.Commands)
+	}
+	h.timerFired(1)
+	res = mustReplay(t, sleepWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].ActivityName != "After" || res.Commands[0].Seq != 2 {
+		t.Fatalf("after firing: %+v", res.Commands)
+	}
+	// Changing the duration in code is detected.
+	bad := (&hb{}).started(`null`).wtc(1).timerStarted(1, 7*time.Second)
+	nd := asND(t, func() error { _, err := Replay(sleepWF, info, bad.evs); return err }())
+	if nd.Reason != "timer duration differs" {
+		t.Fatalf("reason = %q", nd.Reason)
+	}
+}
+
+func TestZeroTimerIsImmediateAndUnrecorded(t *testing.T) {
+	fn := func(ctx Context, _ json.RawMessage) (any, error) {
+		return "ok", Sleep(ctx, 0)
+	}
+	res := mustReplay(t, fn, (&hb{}).started(`null`))
+	if len(res.Commands) != 1 || res.Commands[0].Type != api.CommandCompleteWorkflow {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}

@@ -225,6 +225,8 @@ func (e *env) deliver(ev api.Event) error {
 			fl = *ev.Failure
 		}
 		f.settle(nil, &ActivityError{ActivityName: ev.ActivityName, Seq: ev.Seq, Attempt: ev.Attempt, Failure: fl})
+	case api.EventTimerFired:
+		f.settle(nil, nil)
 	}
 	return nil
 }
@@ -270,6 +272,13 @@ func diff(ev api.Event, c api.Command) string {
 		if hashJSON(ev.Input) != hashJSON(c.Input) {
 			return "activity input differs"
 		}
+	case api.EventTimerStarted:
+		if ev.Seq != c.Seq {
+			return "sequence number differs"
+		}
+		if ev.TimerDuration != c.TimerDuration {
+			return "timer duration differs"
+		}
 	case api.EventWorkflowCompleted:
 		if hashJSON(ev.Result) != hashJSON(c.Result) {
 			return "workflow result differs"
@@ -293,6 +302,8 @@ func hashJSON(raw json.RawMessage) string {
 
 func describeEvent(ev api.Event) string {
 	switch ev.Type {
+	case api.EventTimerStarted, api.EventTimerFired:
+		return fmt.Sprintf("%s seq=%d duration=%v", ev.Type, ev.Seq, ev.TimerDuration)
 	case api.EventActivityScheduled, api.EventActivityCompleted, api.EventActivityFailed:
 		return fmt.Sprintf("%s seq=%d name=%q input_sha=%s", ev.Type, ev.Seq, ev.ActivityName, hashJSON(ev.Input))
 	case api.EventWorkflowCompleted:
@@ -303,6 +314,8 @@ func describeEvent(ev api.Event) string {
 
 func describeCommand(c api.Command) string {
 	switch c.Type {
+	case api.CommandStartTimer:
+		return fmt.Sprintf("%s seq=%d duration=%v", c.Type.EventTypeFor(), c.Seq, c.TimerDuration)
 	case api.CommandScheduleActivity:
 		return fmt.Sprintf("%s seq=%d name=%q input_sha=%s", c.Type.EventTypeFor(), c.Seq, c.ActivityName, hashJSON(c.Input))
 	case api.CommandCompleteWorkflow:

@@ -271,6 +271,7 @@ func runChaos(args []string) (bool, error) {
 	defer cancel()
 	go svc.RunReaper(ctx)
 	go svc.RunTaskScanner(ctx)
+	go svc.RunTimers(ctx)
 	srvURL, stopSrv, err := serve(svc.Handler())
 	if err != nil {
 		return false, err

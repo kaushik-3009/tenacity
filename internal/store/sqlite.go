@@ -67,6 +67,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS tasks_one_wft_per_run ON tasks(run_id) WHERE k
 CREATE INDEX IF NOT EXISTS tasks_poll ON tasks(kind, task_queue, visible_at) WHERE lease_owner IS NULL;
 CREATE INDEX IF NOT EXISTS tasks_lease ON tasks(lease_expires_at) WHERE lease_owner IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tasks_run ON tasks(run_id);
+
+-- Durable timers. The B-tree on fire_at makes "find due timers" O(log n + due)
+-- regardless of how many are pending; pending timers are never held in memory.
+CREATE TABLE IF NOT EXISTS timers (
+  run_id  TEXT NOT NULL,
+  seq     INTEGER NOT NULL,
+  fire_at INTEGER NOT NULL,
+  PRIMARY KEY (run_id, seq)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS timers_fire_at ON timers(fire_at);
 `
 
 // SQLiteOptions configures OpenSQLite.
@@ -121,7 +131,8 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 //
 //	1: M1 schema
 //	2: tasks.started_at (attempt start, caps heartbeat lease extension)
-const schemaVersion = 2
+//	3: timers table (created by the schema script; no data migration)
+const schemaVersion = 3
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
@@ -597,4 +608,71 @@ func expectOne(res sql.Result) error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// ---- timers ----
+
+func (t *sqliteTx) InsertTimer(tm Timer) error {
+	_, err := t.tx.Exec(`INSERT INTO timers (run_id, seq, fire_at) VALUES (?,?,?)`, tm.RunID, tm.Seq, tm.FireAt.UnixNano())
+	return err
+}
+
+func (t *sqliteTx) DueTimers(now time.Time, limit int) ([]Timer, error) {
+	rows, err := t.tx.Query(`SELECT run_id, seq, fire_at FROM timers WHERE fire_at <= ? ORDER BY fire_at LIMIT ?`, now.UnixNano(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTimers(rows)
+}
+
+func (t *sqliteTx) DeleteTimer(runID string, seq int64) error {
+	_, err := t.tx.Exec(`DELETE FROM timers WHERE run_id = ? AND seq = ?`, runID, seq)
+	return err
+}
+
+func (t *sqliteTx) DeleteRunTimers(runID string) error {
+	_, err := t.tx.Exec(`DELETE FROM timers WHERE run_id = ?`, runID)
+	return err
+}
+
+func scanTimers(rows *sql.Rows) ([]Timer, error) {
+	var out []Timer
+	for rows.Next() {
+		var tm Timer
+		var at int64
+		if err := rows.Scan(&tm.RunID, &tm.Seq, &at); err != nil {
+			return nil, err
+		}
+		tm.FireAt = time.Unix(0, at)
+		out = append(out, tm)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) NextTimer(ctx context.Context) (time.Time, bool, error) {
+	var v sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MIN(fire_at) FROM timers`).Scan(&v); err != nil || !v.Valid {
+		return time.Time{}, false, err
+	}
+	return time.Unix(0, v.Int64), true, nil
+}
+
+func (s *SQLite) ListTimers(ctx context.Context, runID string) ([]Timer, error) {
+	q, args := `SELECT run_id, seq, fire_at FROM timers ORDER BY fire_at`, []any{}
+	if runID != "" {
+		q, args = `SELECT run_id, seq, fire_at FROM timers WHERE run_id = ? ORDER BY fire_at`, []any{runID}
+	}
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTimers(rows)
+}
+
+func (s *SQLite) CountTimers(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM timers`).Scan(&n)
+	return n, err
 }

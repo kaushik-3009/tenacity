@@ -50,6 +50,7 @@ func setup(t *testing.T, register func(*worker.Worker)) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	go svc.RunReaper(ctx)
 	go svc.RunTaskScanner(ctx)
+	go svc.RunTimers(ctx)
 
 	c := client.New(ts.URL)
 	w := worker.New(c, worker.Options{TaskQueue: "default", WorkerID: "it-worker", Logger: quiet})
@@ -251,4 +252,88 @@ func TestAutomaticHeartbeatsKeepSlowActivityAlive(t *testing.T) {
 	if info.Status != api.StatusCompleted || string(info.Result) != "1" {
 		t.Fatalf("info = %+v failure=%+v", info, info.Failure)
 	}
+}
+
+// node is one server incarnation over a data dir, plus one worker.
+type node struct {
+	shards []*store.SQLite
+	ts     *httptest.Server
+	cancel context.CancelFunc
+	done   chan struct{}
+	c      *client.Client
+}
+
+func startNode(t *testing.T, dir string, register func(*worker.Worker)) *node {
+	t.Helper()
+	shards, _, err := store.OpenCluster(dir, 3, store.SQLiteOptions{Synchronous: "FULL"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := server.DefaultConfig()
+	cfg.PollTimeout = time.Second
+	cfg.Logger = quiet
+	svc := server.New(store.AsStores(shards), clock.Real{}, cfg)
+	ts := httptest.NewServer(svc.Handler())
+	ctx, cancel := context.WithCancel(context.Background())
+	go svc.RunReaper(ctx)
+	go svc.RunTaskScanner(ctx)
+	go svc.RunTimers(ctx)
+	c := client.New(ts.URL)
+	w := worker.New(c, worker.Options{TaskQueue: "default", WorkerID: "w", Logger: quiet})
+	register(w)
+	done := make(chan struct{})
+	go func() { _ = w.Run(ctx); close(done) }()
+	return &node{shards: shards, ts: ts, cancel: cancel, done: done, c: c}
+}
+
+func (n *node) stop() {
+	n.cancel()
+	<-n.done
+	n.ts.Close()
+	store.CloseAll(n.shards)
+}
+
+func TestDurableTimerSurvivesServerRestart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	register := func(w *worker.Worker) {
+		worker.RegisterWorkflow(w, "Napper", func(ctx workflow.Context, _ any) (string, error) {
+			if err := workflow.Sleep(ctx, 2*time.Second); err != nil {
+				return "", err
+			}
+			return "awake", nil
+		})
+	}
+	n1 := startNode(t, dir, register)
+	if _, err := n1.c.StartWorkflow(context.Background(), "nap-1", "Napper", "default", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		h, _ := n1.c.History(context.Background(), "nap-1")
+		return len(h.Events) >= 3 // TimerStarted committed
+	})
+	n1.stop() // whole server gone while the timer is pending
+
+	time.Sleep(500 * time.Millisecond)
+	n2 := startNode(t, dir, register)
+	defer n2.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	info, err := n2.c.WaitForClose(ctx, "nap-1", 20*time.Millisecond)
+	if err != nil || info.Status != api.StatusCompleted || string(info.Result) != `"awake"` {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	h, _ := n2.c.History(context.Background(), "nap-1")
+	var started, fired *api.Event
+	for i := range h.Events {
+		switch h.Events[i].Type {
+		case api.EventTimerStarted:
+			started = &h.Events[i]
+		case api.EventTimerFired:
+			fired = &h.Events[i]
+		}
+	}
+	if started == nil || fired == nil || fired.Time.Before(*started.FireAt) {
+		t.Fatalf("started=%+v fired=%+v", started, fired)
+	}
+	t.Logf("timer fired %v after fire_at, across a server restart", fired.Time.Sub(*started.FireAt))
 }

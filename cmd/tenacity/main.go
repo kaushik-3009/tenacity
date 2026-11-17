@@ -131,6 +131,7 @@ func runServer(args []string) error {
 	defer cancel()
 	go svc.RunReaper(ctx)
 	go svc.RunTaskScanner(ctx)
+	go svc.RunTimers(ctx)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {

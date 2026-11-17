@@ -153,6 +153,9 @@ type Service struct {
 	rng   *mrand.Rand
 
 	match *matching.Matcher
+	// timerWake[i] is poked when shard i gets a new timer, so its timer loop
+	// re-reads the earliest fire_at instead of sleeping past it.
+	timerWake []chan struct{}
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -161,10 +164,15 @@ func New(shards []store.Store, clk clock.Clock, cfg Config) *Service {
 		panic(fmt.Sprintf("server.New: %d shards (want 1..%d)", len(shards), store.MaxShards))
 	}
 	cfg = cfg.withDefaults()
+	wake := make([]chan struct{}, len(shards))
+	for i := range wake {
+		wake[i] = make(chan struct{}, 1)
+	}
 	return &Service{
 		shards: shards, clk: clk, cfg: cfg, log: cfg.Logger,
-		rng:   mrand.New(mrand.NewSource(cfg.Seed)),
-		match: matching.New(cfg.Scheduling, cfg.TenantWeights, clk.Now),
+		rng:       mrand.New(mrand.NewSource(cfg.Seed)),
+		match:     matching.New(cfg.Scheduling, cfg.TenantWeights, clk.Now),
+		timerWake: wake,
 	}
 }
 
@@ -507,9 +515,10 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, fn func(tx st
 func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
+	var startedTimer bool
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
-		ob = nil
+		ob, startedTimer = nil, false
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -527,6 +536,7 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 
 		events := []api.Event{{Type: api.EventWorkflowTaskCompleted, SeenEventID: req.SeenEventID, WorkerID: req.WorkerID}}
 		var schedules []activitySchedule
+		var timers []store.Timer
 		var terminal *api.Command
 		for i, cmd := range req.Commands {
 			if terminal != nil {
@@ -559,6 +569,13 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 					Input: sch.Input, IdempotencyKey: sch.IdempotencyKey, RetryPolicy: &rp,
 					StartToCloseTimeout: timeout, HeartbeatTimeout: sch.HeartbeatTimeout,
 				})
+			case api.CommandStartTimer:
+				if cmd.Seq < 1 || cmd.TimerDuration < 0 {
+					return api.Errorf(api.CodeBadRequest, "command %d: timer needs seq >= 1 and duration >= 0", i)
+				}
+				fireAt := now.Add(cmd.TimerDuration).UTC()
+				timers = append(timers, store.Timer{RunID: run.RunID, Seq: cmd.Seq, FireAt: fireAt})
+				events = append(events, api.Event{Type: api.EventTimerStarted, Seq: cmd.Seq, TimerDuration: cmd.TimerDuration, FireAt: &fireAt})
 			case api.CommandCompleteWorkflow:
 				terminal = &req.Commands[i]
 				events = append(events, api.Event{Type: api.EventWorkflowCompleted, Result: cmd.Result})
@@ -591,8 +608,18 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 			if err := tx.CloseRun(run.RunID, status, terminal.Result, terminal.Failure, now); err != nil {
 				return err
 			}
-			// Outstanding activities of a closed run are abandoned (I2).
+			// Outstanding activities and timers of a closed run are abandoned (I2).
+			if err := tx.DeleteRunTimers(run.RunID); err != nil {
+				return err
+			}
 			return tx.DeleteRunTasks(run.RunID)
+		}
+
+		for _, tm := range timers {
+			if err := tx.InsertTimer(tm); err != nil {
+				return err
+			}
+			startedTimer = true
 		}
 
 		scheduledIdx := 0
@@ -630,6 +657,9 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		return mapErr(err)
 	}
 	s.publish(ob)
+	if startedTimer {
+		s.wakeTimers(shard)
+	}
 	return nil
 }
 

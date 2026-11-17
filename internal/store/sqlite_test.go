@@ -201,7 +201,7 @@ func TestMigratesV1Database(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v, _ := s.Pragma("user_version"); v != "2" {
+	if v, _ := s.Pragma("user_version"); v != fmt.Sprint(schemaVersion) {
 		t.Fatalf("user_version = %s", v)
 	}
 	if _, err := s.ListTasks(context.Background(), TaskFilter{}); err != nil {
