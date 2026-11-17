@@ -216,8 +216,11 @@ that scans the store.
 * **I8 Budget bound.** `recorded_spend ≤ budget + max_cost_of_one_call`. Pre-flight checks
   reserve estimated cost; the overshoot bound comes from estimate error on the final call.
   (M5, exact bound in ADR.)
-* **I9 Workflow task exclusivity.** At most one workflow task per run is leased at a time;
-  CAS on `next_event_id` rejects a second writer even if leases misbehave.
+* **I9 Workflow task exclusivity.** At most one workflow task exists per run (unique index
+  `tasks_one_wft_per_run`), and only the holder of its current lease token can complete it.
+  The `next_event_id` CAS inside `AppendEvents` is a second, storage-level guard against
+  concurrent appends. It does **not** fence workers: they don't send an expected event ID,
+  because results may legitimately be appended while their task is in flight.
 
 ## 7. Failure modes
 
@@ -227,7 +230,7 @@ that scans the store.
 | F2 | Worker dies holding a workflow task | lease expires | task re-leased; another worker replays from history. No side effects happen in workflow tasks, so this is always safe. |
 | F3 | Worker dies **after** effect, **before** recording | as F1 | the gap that makes "exactly-once" impossible in general; closed by the key (ADR-0003). Chaos test targets this window explicitly with a kill hook between "effect returned" and "complete RPC". |
 | F4 | Two workers complete the same task (lease expired, original was slow) | lease token mismatch | second (stale) completion rejected: `409 stale lease`. |
-| F5 | Concurrent workflow-task completions for one run | CAS on `next_event_id` fails | loser gets `409 conflict`, discards its commands; a fresh workflow task is (re)scheduled. |
+| F5 | Concurrent workflow-task completions for one run (e.g. slow worker after lease expiry) | only one workflow task row per run; lease token mismatch | the stale completion gets `409 stale_lease` and its commands are discarded. Results that arrived while a task was in flight (id > `seen_event_id`) cause the task to be re-dispatched instead of deleted. |
 | F6 | Non-deterministic workflow code | replay command ≠ recorded event | workflow task fails with `NonDeterminismError` containing a structured diff (expected event, got command, seq, both payload hashes). The run is **not** advanced; it stays blocked and visible as `stuck: nondeterminism` until code is fixed and the task retried. Never silently "patched". |
 | F7 | Activity returns retryable error | worker reports failure | `ActivityAttemptFailed` appended; task re-enqueued with `visible_at = now + backoff(attempt)` (exponential, jitter from a seeded RNG, capped); final failure after `max_attempts` → `ActivityFailed`, delivered to workflow code as an error. |
 | F8 | Server crash | process restart | all state is in the store; transactions are atomic, so either the events and their tasks exist or neither does. Leases held at crash time expire normally. Timers are rows, re-scanned on start. |
@@ -280,14 +283,16 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
 
 ## 10. Milestones (ordered; each must work end to end before the next starts)
 
-- [ ] **M1 Single-node engine**
-  - [ ] store interface + SQLite implementation (pure-Go driver, no cgo)
-  - [ ] history service: start, append-with-CAS, terminal states
-  - [ ] matching: task table, long poll, leases, lease expiry, fencing tokens
-  - [ ] Go SDK: deterministic coroutine scheduler, `ExecuteActivity`, replay matcher with diff
-  - [ ] activity retries with exponential backoff + jitter, start-to-close timeout
-  - [ ] HTTP API, `tenacity server|worker|start|describe|history|list` CLI
-  - [ ] unit + property + integration tests; first EVIDENCE entry
+- [x] **M1 Single-node engine** (done 2026-11-17 at `3ea2950`; EVIDENCE E1–E4)
+  - [x] store interface + SQLite implementation (pure-Go driver, no cgo)
+  - [x] history service: start, append-with-CAS, terminal states
+  - [x] matching: task table, long poll, leases, lease expiry, fencing tokens
+  - [x] Go SDK: deterministic coroutine scheduler, `ExecuteActivity`, replay matcher with diff
+  - [x] activity retries with exponential backoff + jitter, start-to-close timeout
+  - [x] HTTP API, `tenacity server|worker|start|describe|history|list` CLI
+  - [x] unit + property + integration tests; first EVIDENCE entry
+  - Deferred from M1: activity heartbeats (M2), `wf.SideEffect`/`GetVersion` markers (M5),
+    race-detector run (needs a cgo toolchain).
 - [ ] **M2 Crash safety**: heartbeats; mock effector with idempotency ledger; chaos harness that
   kills worker processes (incl. the F3 window); `tenacity verify` invariant checker;
   report of lost/duplicated = 0 with recovery-time distribution.
