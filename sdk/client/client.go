@@ -185,3 +185,18 @@ func (c *Client) LeasedTasks(ctx context.Context, owner string) ([]api.LeasedTas
 	_, err := c.do(ctx, http.MethodGet, "/v1/admin/leases?owner="+url.QueryEscape(owner), nil, &out)
 	return out, err
 }
+
+// SignalWorkflow sends a signal to the open run of a workflow. payload is
+// JSON-encoded unless it is already a json.RawMessage.
+func (c *Client) SignalWorkflow(ctx context.Context, workflowID, name string, payload any) error {
+	raw, ok := payload.(json.RawMessage)
+	if !ok {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		raw = b
+	}
+	_, err := c.do(ctx, http.MethodPost, "/v1/workflows/"+url.PathEscape(workflowID)+"/signal", api.SignalRequest{Name: name, Payload: raw}, nil)
+	return err
+}

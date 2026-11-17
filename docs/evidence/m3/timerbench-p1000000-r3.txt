@@ -1,0 +1,6 @@
+loading 1000000 pending timers over 1000 runs...
+firing 20000 timers due over 10s...
+pending=1000000 (left after run: 1000000)  load=91.4s (10945 rows/s)
+fired 20000 timers over 10.0s (2000/s; offered rate 2000/s)
+lag ms: min=0.0 p50=7.7 p90=26.6 p99=44.9 max=63.7
+heap after load=0.4MB after firing=2.7MB  db=81MB

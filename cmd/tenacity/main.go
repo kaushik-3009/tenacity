@@ -6,6 +6,7 @@
 //	tenacity describe ID
 //	tenacity history  ID [-json]
 //	tenacity list     [-status RUNNING] [-limit 20]
+//	tenacity signal   ID -name approve [-input JSON]
 package main
 
 import (
@@ -44,6 +45,7 @@ commands:
   history    print a workflow's event history
   list       list runs
   verify     check history invariants offline (reads the SQLite file)
+  signal     send a signal to a running workflow
 
 Server address for client commands: -server flag or $TENACITY_SERVER
 (default http://127.0.0.1:7233).
@@ -71,6 +73,8 @@ func main() {
 		err = runList(args)
 	case "verify":
 		err = runVerify(args)
+	case "signal":
+		err = runSignal(args)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return
@@ -357,5 +361,27 @@ func runVerify(args []string) error {
 	if !rep.OK() {
 		return fmt.Errorf("%d invariant violation(s)", len(rep.Violations))
 	}
+	return nil
+}
+
+func runSignal(args []string) error {
+	fs := flag.NewFlagSet("signal", flag.ExitOnError)
+	srv := fs.String("server", defaultServer(), "server URL")
+	name := fs.String("name", "", "signal name (required)")
+	input := fs.String("input", "null", "signal payload as JSON")
+	id, err := oneArg(fs, args)
+	if err != nil {
+		return err
+	}
+	if *name == "" {
+		return errors.New("-name is required")
+	}
+	if !json.Valid([]byte(*input)) {
+		return fmt.Errorf("-input is not valid JSON: %s", *input)
+	}
+	if err := client.New(*srv).SignalWorkflow(context.Background(), id, *name, json.RawMessage(*input)); err != nil {
+		return err
+	}
+	fmt.Printf("signalled %s: %s\n", id, *name)
 	return nil
 }

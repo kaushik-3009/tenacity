@@ -300,9 +300,10 @@ func safeCall(ctx context.Context, fn ActivityFunc, in json.RawMessage) (res any
 }
 
 // A stale lease means another attempt owns the task now; our result is
-// discarded by design (I5), which is not a worker error.
+// discarded by design (I5), which is not a worker error. unhandled_events
+// means the server already re-dispatched the task with newer history.
 func ignoreStale(err error) error {
-	if api.IsCode(err, api.CodeStaleLease) {
+	if api.IsCode(err, api.CodeStaleLease) || api.IsCode(err, api.CodeUnhandledEvents) {
 		return nil
 	}
 	return err

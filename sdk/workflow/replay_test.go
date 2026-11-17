@@ -291,3 +291,67 @@ func TestZeroTimerIsImmediateAndUnrecorded(t *testing.T) {
 		t.Fatalf("commands = %+v", res.Commands)
 	}
 }
+
+// approvalWF waits up to 1h for an "approve" signal.
+func approvalWF(ctx Context, _ json.RawMessage) (any, error) {
+	ch := GetSignalChannel(ctx, "approve")
+	ok, err := AwaitWithTimeout(ctx, time.Hour, func() bool { return ch.Len() > 0 })
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return "timed out", nil
+	}
+	var who string
+	if err := ch.Receive(ctx, &who); err != nil {
+		return nil, err
+	}
+	return "approved by " + who, nil
+}
+
+func (h *hb) signal(name, payload string) *hb {
+	return h.add(api.Event{Type: api.EventSignalReceived, SignalName: name, Input: json.RawMessage(payload)})
+}
+
+func TestApprovalSignalPath(t *testing.T) {
+	h := (&hb{}).started(`null`)
+	res := mustReplay(t, approvalWF, h)
+	if len(res.Commands) != 1 || res.Commands[0].Type != api.CommandStartTimer {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+	h.wtc(1).timerStarted(1, time.Hour).signal("approve", `"ada"`)
+	res = mustReplay(t, approvalWF, h)
+	if len(res.Commands) != 1 || string(res.Commands[0].Result) != `"approved by ada"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}
+
+func TestApprovalTimeoutPath(t *testing.T) {
+	h := (&hb{}).started(`null`).wtc(1).timerStarted(1, time.Hour).timerFired(1)
+	res := mustReplay(t, approvalWF, h)
+	if len(res.Commands) != 1 || string(res.Commands[0].Result) != `"timed out"` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}
+
+func TestSignalsBufferedInOrder(t *testing.T) {
+	fn := func(ctx Context, _ json.RawMessage) (any, error) {
+		ch := GetSignalChannel(ctx, "s")
+		var a, b int
+		if err := ch.Receive(ctx, &a); err != nil {
+			return nil, err
+		}
+		if err := ch.Receive(ctx, &b); err != nil {
+			return nil, err
+		}
+		if ok, _ := ch.ReceiveAsync(nil); ok {
+			return nil, errors.New("extra signal")
+		}
+		return a*10 + b, nil
+	}
+	h := (&hb{}).started(`null`).signal("s", `1`).signal("other", `9`).signal("s", `2`)
+	res := mustReplay(t, fn, h)
+	if len(res.Commands) != 1 || string(res.Commands[0].Result) != `12` {
+		t.Fatalf("commands = %+v", res.Commands)
+	}
+}

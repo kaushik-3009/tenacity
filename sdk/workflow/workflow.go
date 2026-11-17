@@ -206,3 +206,67 @@ func failureOf(err error) *api.Failure {
 	}
 	return &api.Failure{Type: api.FailureApplication, Message: err.Error()}
 }
+
+// ReceiveChannel delivers signals of one name in the order they arrived.
+type ReceiveChannel interface {
+	// Receive blocks until a signal is available and decodes it into
+	// valuePtr (which may be nil).
+	Receive(ctx Context, valuePtr any) error
+	// ReceiveAsync takes a signal if one is buffered; it never blocks.
+	ReceiveAsync(valuePtr any) (ok bool, err error)
+	// Len is the number of buffered signals.
+	Len() int
+}
+
+type signalChan struct {
+	env  *env
+	name string
+}
+
+// GetSignalChannel returns the channel for signals named name.
+func GetSignalChannel(ctx Context, name string) ReceiveChannel {
+	return &signalChan{env: ctx.impl().env, name: name}
+}
+
+func (c *signalChan) Len() int { return len(c.env.signals[c.name]) }
+
+func (c *signalChan) ReceiveAsync(valuePtr any) (bool, error) {
+	q := c.env.signals[c.name]
+	if len(q) == 0 {
+		return false, nil
+	}
+	raw := q[0]
+	c.env.signals[c.name] = q[1:]
+	if valuePtr != nil && len(raw) > 0 {
+		if err := json.Unmarshal(raw, valuePtr); err != nil {
+			return true, fmt.Errorf("decode signal %q: %w", c.name, err)
+		}
+	}
+	return true, nil
+}
+
+func (c *signalChan) Receive(ctx Context, valuePtr any) error {
+	c.env.disp.block(func() bool { return c.Len() > 0 })
+	_, err := c.ReceiveAsync(valuePtr)
+	return err
+}
+
+// Await blocks until cond() is true. cond is re-evaluated whenever the
+// workflow makes progress (a result, timer or signal is delivered).
+func Await(ctx Context, cond func() bool) error {
+	ctx.impl().env.disp.block(cond)
+	return nil
+}
+
+// AwaitWithTimeout blocks until cond() is true or d elapses (durable timer).
+// It reports whether cond() was satisfied. If cond wins, the timer stays
+// pending server-side and its later firing is ignored (no cancel command
+// yet; it is deleted when the workflow closes).
+func AwaitWithTimeout(ctx Context, d time.Duration, cond func() bool) (bool, error) {
+	if cond() {
+		return true, nil
+	}
+	timer := NewTimer(ctx, d)
+	ctx.impl().env.disp.block(func() bool { return cond() || timer.IsReady() })
+	return cond(), nil
+}

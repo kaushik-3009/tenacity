@@ -30,6 +30,7 @@ const (
 	EventActivityFailed        EventType = "ActivityFailed"
 	EventTimerStarted          EventType = "TimerStarted"
 	EventTimerFired            EventType = "TimerFired"
+	EventSignalReceived        EventType = "SignalReceived"
 	EventWorkflowCompleted     EventType = "WorkflowCompleted"
 	EventWorkflowFailed        EventType = "WorkflowFailed"
 )
@@ -48,14 +49,14 @@ func IsCommandEvent(t EventType) bool {
 // and therefore requires a new workflow task.
 func IsResultEvent(t EventType) bool {
 	switch t {
-	case EventActivityCompleted, EventActivityFailed, EventTimerFired:
+	case EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived:
 		return true
 	}
 	return false
 }
 
 // ResultEventTypes lists every result event type.
-var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired}
+var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived}
 
 // IsTerminal reports whether the event closes the run.
 func IsTerminal(t EventType) bool {
@@ -133,6 +134,9 @@ type Event struct {
 	// computed. TimerFired.Time - FireAt is the firing lag.
 	TimerDuration time.Duration `json:"timer_duration,omitempty"`
 	FireAt        *time.Time    `json:"fire_at,omitempty"`
+
+	// SignalReceived: signal name; payload is in Input.
+	SignalName string `json:"signal_name,omitempty"`
 }
 
 // CommandType enumerates what workflow code can ask the server to do.
@@ -292,6 +296,12 @@ type ListRunsResponse struct {
 	Runs []RunInfo `json:"runs"`
 }
 
+// SignalRequest sends a signal to the open run of a workflow.
+type SignalRequest struct {
+	Name    string          `json:"name"`
+	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
 type HistoryResponse struct {
 	RunID  string  `json:"run_id"`
 	Events []Event `json:"events"`
@@ -306,7 +316,14 @@ const (
 	CodeStaleLease     = "stale_lease"
 	CodeConflict       = "conflict"
 	CodeBadRequest     = "bad_request"
-	CodeInternal       = "internal"
+	// CodeNotRunning: the workflow has no open run (e.g. signalling a closed workflow).
+	CodeNotRunning = "not_running"
+	// CodeUnhandledEvents: a workflow task tried to close the workflow although
+	// events it had not seen (signals, results) arrived meanwhile. The server
+	// discarded the commands and re-dispatched the task; the worker should
+	// drop it.
+	CodeUnhandledEvents = "unhandled_events"
+	CodeInternal        = "internal"
 )
 
 // Error is the error body returned by the server and surfaced by the client.

@@ -27,6 +27,12 @@ func (s *Service) Handler() http.Handler {
 		resp, err := s.History(r.Context(), r.PathValue("id"))
 		reply(w, resp, err)
 	})
+	mux.HandleFunc("POST /v1/workflows/{id}/signal", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		rpc(func(ctx context.Context, req api.SignalRequest) (*empty, error) {
+			return &empty{}, s.SignalWorkflow(ctx, id, req)
+		})(w, r)
+	})
 	mux.HandleFunc("POST /v1/tasks/workflow/poll", rpc(s.PollWorkflowTask))
 	mux.HandleFunc("POST /v1/tasks/workflow/complete", rpc(noResp(s.CompleteWorkflowTask)))
 	mux.HandleFunc("POST /v1/tasks/workflow/fail", rpc(noResp(s.FailWorkflowTask)))
@@ -90,7 +96,7 @@ func statusFor(code string) int {
 	switch code {
 	case api.CodeNotFound:
 		return http.StatusNotFound
-	case api.CodeAlreadyStarted, api.CodeStaleLease, api.CodeConflict:
+	case api.CodeAlreadyStarted, api.CodeStaleLease, api.CodeConflict, api.CodeNotRunning, api.CodeUnhandledEvents:
 		return http.StatusConflict
 	case api.CodeBadRequest:
 		return http.StatusBadRequest

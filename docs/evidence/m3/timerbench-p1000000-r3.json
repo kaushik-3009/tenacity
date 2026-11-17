@@ -1,0 +1,23 @@
+{
+  "Pending": 1000000,
+  "PendingRuns": 1000,
+  "Due": 20000,
+  "DueWindowS": 10,
+  "LeadS": 3,
+  "Synchronous": "FULL",
+  "load_pending_s": 91.3691175,
+  "load_pending_rows_per_s": 10944.617036494852,
+  "fired_span_s": 10.0010423,
+  "fired_per_s": 1999.7915617255214,
+  "LagMs": {
+    "max": 63.672598,
+    "min": 0.000134,
+    "p50": 7.720978,
+    "p90": 26.645328,
+    "p99": 44.917371
+  },
+  "heap_after_load_mb": 0.41675567626953125,
+  "heap_after_fire_mb": 2.6509933471679688,
+  "db_size_mb": 81.21484375,
+  "pending_left": 1000000
+}

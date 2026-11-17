@@ -301,6 +301,10 @@ func (t *sqliteTx) GetRun(runID string) (Run, error) {
 	return scanRun(t.tx.QueryRow(`SELECT `+runCols+` FROM workflows WHERE run_id = ?`, runID))
 }
 
+func (t *sqliteTx) GetLatestRun(workflowID string) (Run, error) {
+	return scanRun(t.tx.QueryRow(`SELECT `+runCols+` FROM workflows WHERE workflow_id = ? ORDER BY created_at DESC, run_id DESC LIMIT 1`, workflowID))
+}
+
 func (t *sqliteTx) CloseRun(runID string, status api.Status, result json.RawMessage, failure *api.Failure, now time.Time) error {
 	fb, err := encodeFailure(failure)
 	if err != nil {

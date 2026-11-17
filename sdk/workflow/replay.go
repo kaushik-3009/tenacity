@@ -19,6 +19,7 @@ type env struct {
 	nextSeq   int64
 	coSeq     int
 	pending   map[int64]*future
+	signals   map[string][]json.RawMessage
 	issued    []api.Command
 	now       time.Time
 	replaying bool
@@ -114,6 +115,7 @@ func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
 	e := &env{
 		info: info, disp: &dispatcher{}, nextSeq: 1,
 		pending: map[int64]*future{}, now: history[0].Time,
+		signals: map[string][]json.RawMessage{},
 	}
 	defer e.disp.close()
 
@@ -211,6 +213,12 @@ func (e *env) wrapND(err error, wt int) error {
 }
 
 func (e *env) deliver(ev api.Event) error {
+	if ev.Type == api.EventSignalReceived {
+		// Signals are buffered per name in arrival order; the workflow
+		// consumes them through GetSignalChannel.
+		e.signals[ev.SignalName] = append(e.signals[ev.SignalName], ev.Input)
+		return nil
+	}
 	f, ok := e.pending[ev.Seq]
 	if !ok {
 		return &deliverErr{ev: ev, reason: "history has a result for an activity the replayed code never scheduled"}

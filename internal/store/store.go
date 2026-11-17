@@ -127,6 +127,8 @@ type Store interface {
 type Tx interface {
 	InsertRun(r Run) error // ErrAlreadyStarted if an open run has the same workflow ID
 	GetRun(runID string) (Run, error)
+	// GetLatestRun returns the newest run of a workflow ID.
+	GetLatestRun(workflowID string) (Run, error)
 	CloseRun(runID string, status api.Status, result json.RawMessage, failure *api.Failure, now time.Time) error
 	SetLastTaskFailure(runID string, f *api.Failure, now time.Time) error
 

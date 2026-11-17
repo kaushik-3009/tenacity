@@ -682,3 +682,65 @@ func TestClosingRunDeletesPendingTimers(t *testing.T) {
 		t.Fatalf("%d timers left after the run closed", n)
 	}
 }
+
+func TestSignalDeliveryAndClosedWorkflow(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.startTimer(f.pollWF(), 1, time.Hour) // workflow now waits
+	if err := f.svc.SignalWorkflow(f.ctx, "wf1", api.SignalRequest{Name: "approve", Payload: json.RawMessage(`"ada"`)}); err != nil {
+		t.Fatal(err)
+	}
+	h := f.history("wf1")
+	if last := h[len(h)-1]; last.Type != api.EventSignalReceived || last.SignalName != "approve" || string(last.Input) != `"ada"` {
+		t.Fatalf("tail = %+v", last)
+	}
+	wt := f.pollWF()
+	if wt == nil {
+		t.Fatal("signal did not schedule a workflow task")
+	}
+	if err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: wt.History[len(wt.History)-1].ID,
+		Commands: []api.Command{{Type: api.CommandCompleteWorkflow}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := f.svc.SignalWorkflow(f.ctx, "wf1", api.SignalRequest{Name: "approve"})
+	if !api.IsCode(err, api.CodeNotRunning) {
+		t.Fatalf("signal to closed workflow: want not_running, got %v", err)
+	}
+	if err := f.svc.SignalWorkflow(f.ctx, "nope", api.SignalRequest{Name: "x"}); !api.IsCode(err, api.CodeNotFound) {
+		t.Fatalf("signal to unknown workflow: want not_found, got %v", err)
+	}
+}
+
+// A workflow task that tries to complete the workflow without having seen
+// a signal that arrived meanwhile is rejected and re-dispatched, so the
+// signal is never silently dropped.
+func TestCompletionWithUnseenSignalIsRejected(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	wt := f.pollWF() // history = [WorkflowStarted]
+	if err := f.svc.SignalWorkflow(f.ctx, "wf1", api.SignalRequest{Name: "late"}); err != nil {
+		t.Fatal(err)
+	}
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: 1,
+		Commands: []api.Command{{Type: api.CommandCompleteWorkflow}},
+	})
+	if !api.IsCode(err, api.CodeUnhandledEvents) {
+		t.Fatalf("want unhandled_events, got %v", err)
+	}
+	if got := types(f.history("wf1")); !eq(got, []api.EventType{api.EventWorkflowStarted, api.EventSignalReceived}) {
+		t.Fatalf("rejected completion changed history: %v", got)
+	}
+	wt2 := f.pollWF()
+	if wt2 == nil || wt2.History[len(wt2.History)-1].Type != api.EventSignalReceived {
+		t.Fatalf("task not re-dispatched with the signal: %+v", wt2)
+	}
+	if err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt2.TaskID, LeaseToken: wt2.LeaseToken, SeenEventID: 2,
+		Commands: []api.Command{{Type: api.CommandCompleteWorkflow}},
+	}); err != nil {
+		t.Fatalf("completion after seeing the signal: %v", err)
+	}
+}

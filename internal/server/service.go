@@ -515,10 +515,10 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, fn func(tx st
 func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
-	var startedTimer bool
+	var startedTimer, rejected bool
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
-		ob, startedTimer = nil, false
+		ob, startedTimer, rejected = nil, false, false
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -592,6 +592,16 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		if err != nil {
 			return err
 		}
+		if terminal != nil && newResults {
+			// The workflow decided to close without seeing events that have
+			// since arrived (e.g. a signal). Accepting would silently drop
+			// them, so discard the commands and re-dispatch: the next replay
+			// sees the events and decides again.
+			task.LeaseOwner, task.LeaseExpiresAt, task.Attempt, task.VisibleAt = "", time.Time{}, 1, now
+			ob.add(shard, task)
+			rejected = true
+			return tx.UpdateTask(task)
+		}
 		appended, err := tx.AppendEvents(run.RunID, now, events)
 		if err != nil {
 			return err
@@ -657,9 +667,47 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		return mapErr(err)
 	}
 	s.publish(ob)
+	if rejected {
+		return api.Errorf(api.CodeUnhandledEvents, "events arrived after seen_event_id %d; workflow task re-dispatched", req.SeenEventID)
+	}
 	if startedTimer {
 		s.wakeTimers(shard)
 	}
+	return nil
+}
+
+// SignalWorkflow delivers a signal to the open run of a workflow: it appends
+// SignalReceived and ensures a workflow task, in one transaction.
+func (s *Service) SignalWorkflow(ctx context.Context, workflowID string, req api.SignalRequest) error {
+	if req.Name == "" {
+		return api.Errorf(api.CodeBadRequest, "signal name is required")
+	}
+	now := s.clk.Now()
+	shard, st := s.shardFor(workflowID)
+	var ob outbox
+	err := st.Tx(ctx, func(tx store.Tx) error {
+		ob = nil
+		// Resolve inside the transaction so the run can't close between
+		// the lookup and the append. (Never use st.* here: the shard has a
+		// single connection and this transaction holds it.)
+		run, err := tx.GetLatestRun(workflowID)
+		if err != nil {
+			return err
+		}
+		if run.Status != api.StatusRunning {
+			return api.Errorf(api.CodeNotRunning, "workflow %s is %s", workflowID, run.Status)
+		}
+		if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{Type: api.EventSignalReceived, SignalName: req.Name, Input: req.Payload}}); err != nil {
+			return err
+		}
+		id, created, err := tx.EnsureWorkflowTask(run, now)
+		ob.addNewWorkflowTask(shard, run, id, created, now)
+		return err
+	})
+	if err != nil {
+		return mapErr(err)
+	}
+	s.publish(ob)
 	return nil
 }
 

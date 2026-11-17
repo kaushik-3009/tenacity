@@ -337,3 +337,43 @@ func TestDurableTimerSurvivesServerRestart(t *testing.T) {
 	}
 	t.Logf("timer fired %v after fire_at, across a server restart", fired.Time.Sub(*started.FireAt))
 }
+
+func TestHumanApprovalOverHTTP(t *testing.T) {
+	e := setup(t, func(w *worker.Worker) {
+		worker.RegisterWorkflow(w, "Approval", func(ctx workflow.Context, timeout time.Duration) (string, error) {
+			ch := workflow.GetSignalChannel(ctx, "approve")
+			ok, err := workflow.AwaitWithTimeout(ctx, timeout, func() bool { return ch.Len() > 0 })
+			if err != nil || !ok {
+				return "timed out", err
+			}
+			var who string
+			err = ch.Receive(ctx, &who)
+			return "approved by " + who, err
+		})
+	})
+	// Approved path: signal arrives while the workflow waits on a 1h timeout.
+	if _, err := e.c.StartWorkflow(e.ctx, "appr-1", "Approval", "default", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		h, _ := e.c.History(e.ctx, "appr-1")
+		return len(h.Events) >= 3 // TimerStarted: workflow is waiting
+	})
+	if err := e.c.SignalWorkflow(e.ctx, "appr-1", "approve", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
+	defer cancel()
+	info, err := e.c.WaitForClose(ctx, "appr-1", 20*time.Millisecond)
+	if err != nil || string(info.Result) != `"approved by ada"` {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	// Timeout path: nobody approves within 300ms.
+	info = e.run(t, "appr-2", "Approval", 300*time.Millisecond)
+	if string(info.Result) != `"timed out"` {
+		t.Fatalf("info=%+v", info)
+	}
+	if err := e.c.SignalWorkflow(e.ctx, "appr-2", "approve", "late"); !api.IsCode(err, api.CodeNotRunning) {
+		t.Fatalf("signal after close: want not_running, got %v", err)
+	}
+}
