@@ -1,5 +1,5 @@
-base 5a3f7d3 + working tree (cluster mode slice)
-2026-11-17T08:31:15Z
+base 261bb74 + working tree (cluster mode slice, after forward fix)
+2026-11-17T08:41:37Z
 go version go1.27.4 windows/amd64
 == gofmt -l .
 == go vet ./...
@@ -9,68 +9,68 @@ staticcheck ok
 == go build ./...
 build ok
 == go test -short -count=1 -p 2 ./...
-ok  	tenacity/internal/effector	0.737s
-ok  	tenacity/internal/kv	0.428s
-ok  	tenacity/internal/kvsim	3.150s
-ok  	tenacity/internal/linz	0.684s
-ok  	tenacity/internal/matching	0.695s
-ok  	tenacity/internal/meta	1.585s
-ok  	tenacity/internal/ownership	1.021s
-ok  	tenacity/internal/ownership/ownsim	11.212s
-ok  	tenacity/internal/raft	0.444s
-ok  	tenacity/internal/raftsim	6.182s
-ok  	tenacity/internal/server	2.032s
-ok  	tenacity/internal/store	9.589s
-ok  	tenacity/internal/verify	1.602s
-ok  	tenacity/sdk/workflow	0.776s
-ok  	tenacity/test/chaos	0.647s
-ok  	tenacity/test/integration	8.803s
-ok  	tenacity/test/property	0.858s
+ok  	tenacity/internal/effector	0.642s
+ok  	tenacity/internal/kv	0.564s
+ok  	tenacity/internal/kvsim	2.786s
+ok  	tenacity/internal/linz	0.504s
+ok  	tenacity/internal/matching	0.574s
+ok  	tenacity/internal/meta	1.685s
+ok  	tenacity/internal/ownership	0.972s
+ok  	tenacity/internal/ownership/ownsim	8.915s
+ok  	tenacity/internal/raft	0.483s
+ok  	tenacity/internal/raftsim	5.446s
+ok  	tenacity/internal/server	0.646s
+ok  	tenacity/internal/store	7.613s
+ok  	tenacity/internal/verify	1.293s
+ok  	tenacity/sdk/workflow	0.586s
+ok  	tenacity/test/chaos	0.605s
+ok  	tenacity/test/integration	8.340s
+ok  	tenacity/test/property	0.587s
 == go test -count=1 -run TestConcurrentOpenOfNewFile -v ./internal/store
 === RUN   TestConcurrentOpenOfNewFile
---- PASS: TestConcurrentOpenOfNewFile (1.31s)
+--- PASS: TestConcurrentOpenOfNewFile (1.20s)
 PASS
-ok  	tenacity/internal/store	2.380s
+ok  	tenacity/internal/store	2.098s
 == go test -count=1 -run 'TestCluster' -v ./test/integration (x10)
-    cluster_test.go:167: node 3 killed; all 4 shards served again after 655ms (map[0:3 1:3 2:2 3:2] -> map[0:1 1:1 2:2 3:2])
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 705ms (map[0:2 1:2 2:3 3:3] -> map[0:1 1:1 2:3 3:3])
+--- PASS: TestClusterFailover (2.33s)
+PASS
+ok  	tenacity/test/integration	2.533s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 707ms (map[0:3 1:2 2:2 3:3] -> map[0:1 1:2 2:2 3:1])
 --- PASS: TestClusterFailover (2.29s)
 PASS
-ok  	tenacity/test/integration	2.504s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 604ms (map[0:1 1:1 2:3 3:3] -> map[0:2 1:2 2:3 3:3])
---- PASS: TestClusterFailover (2.01s)
+ok  	tenacity/test/integration	2.492s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.258s (map[0:1 1:1 2:2 3:2] -> map[0:3 1:3 2:2 3:2])
+--- PASS: TestClusterFailover (2.68s)
 PASS
-ok  	tenacity/test/integration	2.167s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 711ms (map[0:1 1:2 2:2 3:1] -> map[0:3 1:2 2:2 3:3])
---- PASS: TestClusterFailover (2.19s)
+ok  	tenacity/test/integration	2.868s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 755ms (map[0:3 1:3 2:2 3:2] -> map[0:1 1:1 2:2 3:2])
+--- PASS: TestClusterFailover (2.32s)
 PASS
-ok  	tenacity/test/integration	2.375s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 754ms (map[0:1 1:1 2:2 3:2] -> map[0:3 1:3 2:2 3:2])
---- PASS: TestClusterFailover (2.10s)
+ok  	tenacity/test/integration	2.488s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.013s (map[0:1 1:1 2:3 3:3] -> map[0:2 1:2 2:3 3:3])
+--- PASS: TestClusterFailover (2.45s)
 PASS
-ok  	tenacity/test/integration	2.283s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 609ms (map[0:1 1:2 2:2 3:1] -> map[0:3 1:2 2:2 3:3])
---- PASS: TestClusterFailover (2.03s)
+ok  	tenacity/test/integration	2.617s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 1.26s (map[0:3 1:3 2:1 3:1] -> map[0:2 1:2 2:1 3:1])
+--- PASS: TestClusterFailover (2.59s)
 PASS
-ok  	tenacity/test/integration	2.197s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.258s (map[0:1 1:1 2:2 3:3] -> map[0:3 1:2 2:2 3:3])
---- PASS: TestClusterFailover (2.92s)
+ok  	tenacity/test/integration	2.762s
+    cluster_test.go:167: node 1 killed; all 4 shards served again after 705ms (map[0:1 1:3 2:3 3:1] -> map[0:2 1:3 2:3 3:2])
+--- PASS: TestClusterFailover (2.17s)
 PASS
-ok  	tenacity/test/integration	3.078s
-    cluster_test.go:167: node 3 killed; all 4 shards served again after 771ms (map[0:3 1:1 2:1 3:3] -> map[0:2 1:1 2:1 3:2])
---- PASS: TestClusterFailover (2.24s)
+ok  	tenacity/test/integration	2.331s
+    cluster_test.go:167: node 3 killed; all 4 shards served again after 704ms (map[0:3 1:2 2:3 3:2] -> map[0:1 1:2 2:1 3:2])
+--- PASS: TestClusterFailover (2.08s)
 PASS
-ok  	tenacity/test/integration	2.435s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.056s (map[0:1 1:1 2:3 3:3] -> map[0:2 1:2 2:3 3:3])
---- PASS: TestClusterFailover (2.39s)
+ok  	tenacity/test/integration	2.263s
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 754ms (map[0:2 1:2 2:3 3:3] -> map[0:1 1:1 2:3 3:3])
+--- PASS: TestClusterFailover (2.17s)
 PASS
-ok  	tenacity/test/integration	2.604s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.258s (map[0:1 1:1 2:3 3:3] -> map[0:2 1:2 2:3 3:3])
---- PASS: TestClusterFailover (2.90s)
+ok  	tenacity/test/integration	2.364s
+    cluster_test.go:167: node 2 killed; all 4 shards served again after 1.108s (map[0:2 1:2 2:1 3:1] -> map[0:3 1:3 2:1 3:1])
+--- PASS: TestClusterFailover (2.56s)
 PASS
-ok  	tenacity/test/integration	3.068s
-    cluster_test.go:167: node 1 killed; all 4 shards served again after 1.107s (map[0:1 1:1 2:2 3:2] -> map[0:3 1:3 2:2 3:2])
---- PASS: TestClusterFailover (2.61s)
-PASS
-ok  	tenacity/test/integration	2.775s
+ok  	tenacity/test/integration	2.734s
 == go test -count=1 ./test/chaos (full)
-ok  	tenacity/test/chaos	26.558s
+ok  	tenacity/test/chaos	23.439s

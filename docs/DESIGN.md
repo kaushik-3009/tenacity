@@ -336,14 +336,20 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] chaos v2: server hard-kills + timers + approval signals on 4 shards
   - Deferred: `CancelTimer`, signal request-ID dedup, paged repair scan, multiple server
     nodes (M4), throughput-vs-shards benchmark (M6).
-- [ ] **M4 Raft metadata**: own Raft (election, log replication, snapshots minimal), shard
-  ownership with fencing epochs, deterministic simulation harness, linearizability check.
-  - [x] Raft core as a pure state machine (ADR-0011); no snapshots yet
+- [x] **M4 Raft metadata** (done 2026-11-17, tag `v0.4.0`; EVIDENCE E12–E18, ADR-0011–0014): own
+  Raft (election, log replication, snapshots minimal), shard ownership with fencing epochs, deterministic simulation harness, linearizability check.
+  - [x] Raft core as a pure state machine (ADR-0011); **no snapshots yet (deferred, below)**
   - [x] deterministic simulator: swarm profiles, leader-targeted crashes, clock skew,
     safety + liveness checks; found and fixed a liveness bug (E12); 5/5 planted bugs caught (E13)
   - [x] replicated metadata KV with client sessions; linearizability checker (ADR-0012, E14)
   - [x] shard ownership with fencing epochs on every shard write (ADR-0013, E16)
-  - [ ] multiple server nodes using it
+  - [x] multiple server nodes using it: `tenacity server -node-id -peers`, request forwarding,
+    multi-node workers; chaos harness kills real node processes (ADR-0014, E18)
+  - Deferred: Raft log snapshots / compaction (reads go through the log too, so each
+    ownership round appends 1 + (other nodes) + shards entries per node: about 14/s per node at the
+    500 ms default with 3 nodes and 4 shards; long-lived clusters need compaction), rebalancing when a node
+    returns, data replication across machines (shared storage only), fenced reads,
+    measuring the epoch-check cost (M6).
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
   reservation-based), human approval via signals + durable timers, replay debugger CLI,
   OpenTelemetry traces, demo research agent.

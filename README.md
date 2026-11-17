@@ -4,8 +4,9 @@ A durable execution engine for long-running AI-agent workflows, written from scr
 Workflow code is ordinary Go. Every decision it makes is recorded in an append-only event
 log, and a crashed workflow resumes on any worker by deterministically replaying that log.
 
-**Status: Milestones 1–3 complete** (single-node engine; crash safety; sharding, fair
-matching, durable timers and signals). See [docs/DESIGN.md](docs/DESIGN.md) for the full
+**Status: Milestones 1–4 complete** (single-node engine; crash safety; sharding, fair
+matching, durable timers and signals; own Raft with deterministic simulation, shard
+ownership with fencing, and a multi-node cluster mode). See [docs/DESIGN.md](docs/DESIGN.md) for the full
 plan, [docs/ADR/](docs/ADR/) for the design decisions, and
 [docs/EVIDENCE.md](docs/EVIDENCE.md) for every measured number.
 

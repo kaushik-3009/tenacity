@@ -761,6 +761,74 @@ heap after firing: 2.6–2.7 MB in every saved run, with or without 1M pending
 * E14 and E15 were run with the stricter (false-positive-prone) checker and found 0
   violations, so their results stand.
 
+## E18 — Cluster mode: real node processes killed · measured
+
+* Date: 2026-11-17 · Windows 11, 8 logical CPUs, go1.27.4 · everything on one laptop (3
+  node processes + 4 worker processes + the harness)
+* Final runs at SHA 261bb74 (clean tree), `bin/chaos` built from it, one run at a time:
+  `chaos -cluster-nodes 3 -shards 4 -workers 4 -kill-every 1s -server-kill-every 3s
+  -server-down 2s -dead-after 1s -sleep-max 20s -approval-timeout 30s -signal-delay-max 20s
+  -workflows 1000 -seed {1,2,3}` → raw `docs/evidence/m4/cluster-chaos-1000-seed{1,2,3}.txt` / `.json`.
+  Each node kill is a `TerminateProcess` of one random node (one node down at a time); the
+  node restarts on the same port and data after 2 s.
+* Checks at the same SHA (fmt, vet, staticcheck, build, all tests, `TestClusterFailover`
+  10/10, full `test/chaos`): raw `docs/evidence/m4/checks-cluster.txt`
+
+| seed | workflows completed | node kills | worker deaths | effects applied | duplicates / missing | signals failed | invariant violations | result |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1000/1000 | 18 | 183 | 1,999 | 0 / 0 | 0 | 0 | PASS |
+| 2 | 1000/1000 | 23 | 194 | 1,989 | 0 / 0 | 0 | 0 | PASS |
+| 3 | 1000/1000 | 23 | 193 | 1,990 | 0 / 0 | 0 | 0 | PASS |
+| control `-no-dedup` (300 wf, seed 7) | 300/300 | 8 | 70 | 624 | **23** / 0 | 0 | 0 | FAIL (expected) |
+
+Time from killing a node that served shards until every shard was served again (each
+shard by exactly one live node, polled every 20 ms via `GET /v1/admin/ownership`), with a
+1 s failure-detection timeout:
+
+| seed | n (kills of shard-holding nodes) | p50 | p90 | max |
+|---|---|---|---|---|
+| 1 | 12 | 1,351 ms | 1,479 ms | 1,531 ms |
+| 2 | 14 | 1,472 ms | 1,674 ms | 2,201 ms |
+| 3 | 17 | 1,544 ms | 2,152 ms | 2,272 ms |
+
+Recovery of tasks held by dead workers (kill → task finished by someone else), all task
+kinds: p50 2.07 / 2.15 / 2.20 s, p99 7.5 / 7.4 / 9.0 s, max 11.1 / 11.7 / 31.0 s (seeds
+1/2/3; heartbeat timeout 1 s, workflow-task lease 2 s).
+
+**Found on the way (all fixed before the final runs):**
+* *Startup race (real bug).* `TestClusterFailover` failed 1 of 5 with `apply schema:
+  database is locked`: nodes starting together opened the same new shard file, and
+  auto-commit DDL / the first WAL switch can return SQLITE_BUSY without honouring
+  `busy_timeout`. Fix: schema + migration in one `BEGIN IMMEDIATE` transaction, retried on
+  BUSY (SHA 00d89d0). `TestConcurrentOpenOfNewFile` fails on the old code. Afterwards
+  20/20 then 10/10 runs pass.
+* *Dropped client requests (real bug).* v1 runs (SHA 99c3084, raw
+  `docs/evidence/m4/e18-v1/`) had 1–3 undelivered approval signals per 1,000-workflow run
+  (otherwise 0 lost, 0 duplicates). Cause: a node forwards on its own ownership view; when
+  the shard had moved again, the stale owner's `421 not_owner` was passed to the client,
+  which treats it as final. Fix: a forward answered with 421 becomes `503 unavailable`,
+  which clients retry (SHA 363265e; `TestClusterHandlerStaleOwnerIsUnavailable` fails on
+  the old code). v2: 0 failed signals in 3 runs.
+* *Harness false alarms.* A worker that committed its own result a few ms before dying
+  (event stamped before the harness observed the death, commit visible after its lease
+  sweep) was counted as an unresolved orphan (once in a 300-workflow run, once in the v1
+  control). Histories show the attempt ran once and was never retried. Such leases are now
+  reported as `finished_by_holder` (0–2 per run) instead of being dropped silently.
+
+**Limitations:**
+* One machine; all nodes share the shard files (ADR-0014). No rebalancing after a node
+  returns. "server downtime" in these reports is the node restart time (2 s pause plus
+  1–2 s startup), not service downtime; the shard table above is the client-visible gap.
+* The 31 s maximum task recovery in seed 3 (a workflow task of `agent-00811` on shard 1,
+  during a window with 7 node kills in 35 s) is not root-caused. p99 stayed at 9.0 s.
+* Approval signals that arrived after the workflow had given up (`not_running`, 10–11 per
+  run) are expected behaviour, not failures.
+* The epoch check's cost per write is still unmeasured; no throughput numbers here.
+* The metadata Raft log has no snapshots or compaction: every ownership round appends
+  1 + (other nodes) + shards entries per node (reads go through the log), about 14/s per node at
+  the 500 ms default (70/s at the 100 ms used here). Fine for these runs; not for a
+  long-lived cluster.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -815,6 +883,14 @@ Only claims fully backed by an entry above:
   fencing let stale writes through on 608 of 1,000 seeds." (E16)
 * "Found and fixed a false positive in my own Raft invariant checker by tracing a failing
   seed, then re-ran mutation testing to show the fix did not weaken it." (E17)
+* "Ran the engine as a 3-node cluster (Raft-decided shard ownership, fenced writes, request
+  forwarding) and extended the crash harness to hard-kill real node processes. Across 3
+  seeded runs of 1,000 agent workflows (64 node kills, 570 worker deaths), all 3,000
+  workflows completed with 0 duplicate and 0 missing side effects out of 5,978; all shards
+  were served again within 1.4–1.5 s median (2.3 s max) of a node kill with a 1 s
+  failure detector. The runs exposed two real bugs (a SQLite startup race and dropped
+  requests on stale ownership), both fixed with regression tests." (E18; one machine.)
 
 Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
-shard count, multi-node anything, timer *lag* figures. Those come from M4/M6.
+shard count, multi-machine deployment, the cost of fencing, timer *lag* figures. Those come
+from M6.
