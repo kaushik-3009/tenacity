@@ -350,3 +350,13 @@ func IsCode(err error, code string) bool {
 func Errorf(code, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }
+
+// OwnershipStatus is a cluster node's view, served at GET /v1/admin/ownership
+// (cluster mode only, ADR-0014).
+type OwnershipStatus struct {
+	Node       string         `json:"node"`
+	Held       map[int]uint64 `json:"held"` // shard -> epoch this node serves
+	RaftState  string         `json:"raft_state"`
+	RaftTerm   uint64         `json:"raft_term"`
+	RaftLeader string         `json:"raft_leader"`
+}

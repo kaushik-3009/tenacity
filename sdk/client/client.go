@@ -10,40 +10,75 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"tenacity/api"
 )
 
-// Client talks to a Tenacity server.
+// Client talks to a Tenacity server or cluster.
 type Client struct {
-	base string
-	hc   *http.Client
+	bases []string
+	next  atomic.Uint32 // index of the base to try first
+	hc    *http.Client
 }
 
-// New returns a client for the server at base (e.g. http://127.0.0.1:7233).
+// Bases splits a comma-separated server list into base URLs.
+func Bases(s string) []string {
+	var out []string
+	for _, b := range strings.Split(s, ",") {
+		if b = strings.TrimRight(strings.TrimSpace(b), "/"); b != "" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// New returns a client for the server at base (e.g. http://127.0.0.1:7233),
+// or for a cluster given as a comma-separated list of node URLs: any node
+// accepts any request (it forwards to the shard's owner), and the client
+// moves to the next node when one is unreachable or answers "unavailable".
+// Workers should poll every node (one client per node): a node only
+// dispatches tasks of the shards it serves.
 func New(base string) *Client {
 	return &Client{
-		base: strings.TrimRight(base, "/"),
+		bases: Bases(base),
 		// Must exceed the server's long-poll timeout.
 		hc: &http.Client{Timeout: 90 * time.Second},
 	}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) (int, error) {
-	var body io.Reader
+	var payload []byte
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
 			return 0, err
 		}
-		body = bytes.NewReader(b)
+		payload = b
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	n := uint32(len(c.bases))
+	start := c.next.Load()
+	for i := uint32(0); ; i++ {
+		status, err := c.doOnce(ctx, c.bases[(start+i)%n], method, path, payload, in != nil, out)
+		failover := err != nil && ctx.Err() == nil && (status == 0 || api.IsCode(err, api.CodeUnavailable))
+		if !failover || i+1 >= n {
+			return status, err
+		}
+		c.next.Store((start + i + 1) % n)
+	}
+}
+
+func (c *Client) doOnce(ctx context.Context, base, method, path string, payload []byte, hasBody bool, out any) (int, error) {
+	var body io.Reader
+	if hasBody {
+		body = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {
 		return 0, err
 	}
-	if in != nil {
+	if hasBody {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.hc.Do(req)
@@ -211,5 +246,13 @@ type QueueStats struct {
 func (c *Client) QueueStats(ctx context.Context, kind, queue string) (QueueStats, error) {
 	var out QueueStats
 	_, err := c.do(ctx, http.MethodGet, "/v1/admin/queue?kind="+url.QueryEscape(kind)+"&queue="+url.QueryEscape(queue), nil, &out)
+	return out, err
+}
+
+// Ownership returns the shards one cluster node serves (use a client for a
+// single node: the answer is about whichever node handles the request).
+func (c *Client) Ownership(ctx context.Context) (api.OwnershipStatus, error) {
+	var out api.OwnershipStatus
+	_, err := c.do(ctx, http.MethodGet, "/v1/admin/ownership", nil, &out)
 	return out, err
 }

@@ -10,6 +10,7 @@ package cluster
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"tenacity/api"
 	"tenacity/internal/clock"
 	"tenacity/internal/meta"
 	"tenacity/internal/ownership"
@@ -125,6 +127,11 @@ func Start(cfg Config) (*Node, error) {
 	mh := mn.Handler()
 	mux.Handle("/raft/", mh)
 	mux.Handle("/meta/", mh)
+	mux.HandleFunc("GET /v1/admin/ownership", func(w http.ResponseWriter, r *http.Request) {
+		st := mn.Status()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(api.OwnershipStatus{Node: me, Held: n.Ctrl.Held(), RaftState: st.State.String(), RaftTerm: st.Term, RaftLeader: Name(st.Lead)})
+	})
 	mux.Handle("/", server.ClusterHandler(svc.Handler(), ownerURL))
 	n.Handler = mux
 
