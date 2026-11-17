@@ -141,6 +141,12 @@ func forward(w http.ResponseWriter, r *http.Request, hc *http.Client, base strin
 		return false
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusMisdirectedRequest {
+		// Our view of the owner was stale (the shard moved again). Passing
+		// not_owner through would make clients give up; the caller answers
+		// "unavailable" instead, which they retry.
+		return false
+	}
 	for k, v := range resp.Header {
 		w.Header()[k] = v
 	}
