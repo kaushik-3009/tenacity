@@ -33,6 +33,11 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tasks/activity/poll", rpc(s.PollActivityTask))
 	mux.HandleFunc("POST /v1/tasks/activity/complete", rpc(noResp(s.CompleteActivityTask)))
 	mux.HandleFunc("POST /v1/tasks/activity/fail", rpc(noResp(s.FailActivityTask)))
+	mux.HandleFunc("POST /v1/tasks/activity/heartbeat", rpc(noResp(s.RecordActivityHeartbeat)))
+	mux.HandleFunc("GET /v1/admin/leases", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.LeasedTasks(r.Context(), r.URL.Query().Get("owner"))
+		reply(w, resp, err)
+	})
 	return mux
 }
 

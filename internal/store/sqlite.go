@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   lease_owner        TEXT,
   lease_token        INTEGER NOT NULL DEFAULT 0,
   lease_expires_at   INTEGER,
+  started_at         INTEGER,
   payload            BLOB,
   created_at         INTEGER NOT NULL
 );
@@ -358,16 +359,16 @@ func readHistory(q querier, runID string) ([]api.Event, error) {
 	return out, rows.Err()
 }
 
-const taskCols = `task_id, kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, lease_owner, lease_token, lease_expires_at, payload, created_at`
+const taskCols = `task_id, kind, task_queue, tenant, run_id, workflow_id, scheduled_event_id, attempt, visible_at, lease_owner, lease_token, lease_expires_at, started_at, payload, created_at`
 
 func scanTask(row rowScanner) (Task, error) {
 	var t Task
 	var kind string
 	var visible, created int64
 	var owner sql.NullString
-	var expires sql.NullInt64
+	var expires, started sql.NullInt64
 	var payload []byte
-	err := row.Scan(&t.ID, &kind, &t.TaskQueue, &t.Tenant, &t.RunID, &t.WorkflowID, &t.ScheduledEventID, &t.Attempt, &visible, &owner, &t.LeaseToken, &expires, &payload, &created)
+	err := row.Scan(&t.ID, &kind, &t.TaskQueue, &t.Tenant, &t.RunID, &t.WorkflowID, &t.ScheduledEventID, &t.Attempt, &visible, &owner, &t.LeaseToken, &expires, &started, &payload, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
 	}
@@ -380,6 +381,9 @@ func scanTask(row rowScanner) (Task, error) {
 	t.LeaseOwner = owner.String
 	if expires.Valid {
 		t.LeaseExpiresAt = time.Unix(0, expires.Int64)
+	}
+	if started.Valid {
+		t.StartedAt = time.Unix(0, started.Int64)
 	}
 	if len(payload) > 0 {
 		t.Payload = json.RawMessage(payload)
@@ -440,8 +444,9 @@ func (t *sqliteTx) LeaseNextTask(kind TaskKind, queue, owner string, now, leaseU
 	task.LeaseOwner = owner
 	task.LeaseToken++
 	task.LeaseExpiresAt = leaseUntil
-	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ? WHERE task_id = ? AND lease_owner IS NULL`,
-		owner, task.LeaseToken, leaseUntil.UnixNano(), task.ID)
+	task.StartedAt = now
+	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ?, started_at = ? WHERE task_id = ? AND lease_owner IS NULL`,
+		owner, task.LeaseToken, leaseUntil.UnixNano(), now.UnixNano(), task.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -452,8 +457,8 @@ func (t *sqliteTx) LeaseNextTask(kind TaskKind, queue, owner string, now, leaseU
 }
 
 func (t *sqliteTx) UpdateTask(task Task) error {
-	res, err := t.tx.Exec(`UPDATE tasks SET attempt = ?, visible_at = ?, lease_owner = ?, lease_token = ?, lease_expires_at = ?, payload = ? WHERE task_id = ?`,
-		task.Attempt, task.VisibleAt.UnixNano(), nullOwner(task.LeaseOwner), task.LeaseToken, nullTime(task.LeaseExpiresAt), nullBytes(task.Payload), task.ID)
+	res, err := t.tx.Exec(`UPDATE tasks SET attempt = ?, visible_at = ?, lease_owner = ?, lease_token = ?, lease_expires_at = ?, started_at = ?, payload = ? WHERE task_id = ?`,
+		task.Attempt, task.VisibleAt.UnixNano(), nullOwner(task.LeaseOwner), task.LeaseToken, nullTime(task.LeaseExpiresAt), nullTime(task.StartedAt), nullBytes(task.Payload), task.ID)
 	if err != nil {
 		return err
 	}
@@ -468,6 +473,35 @@ func (t *sqliteTx) DeleteTask(id int64) error {
 func (t *sqliteTx) DeleteRunTasks(runID string) error {
 	_, err := t.tx.Exec(`DELETE FROM tasks WHERE run_id = ?`, runID)
 	return err
+}
+
+// ListTasks lists tasks, optionally filtered by lease owner and/or run.
+func (s *SQLite) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
+	q := `SELECT ` + taskCols + ` FROM tasks WHERE 1=1`
+	var args []any
+	if f.LeaseOwner != "" {
+		q += ` AND lease_owner = ?`
+		args = append(args, f.LeaseOwner)
+	}
+	if f.RunID != "" {
+		q += ` AND run_id = ?`
+		args = append(args, f.RunID)
+	}
+	q += ` ORDER BY task_id`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		task, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, task)
+	}
+	return out, rows.Err()
 }
 
 func (t *sqliteTx) ExpiredLeases(now time.Time, limit int) ([]Task, error) {

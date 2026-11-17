@@ -27,6 +27,19 @@ type TaskService interface {
 	PollActivityTask(context.Context, api.PollRequest) (*api.ActivityTask, error)
 	CompleteActivityTask(context.Context, api.CompleteActivityTaskRequest) error
 	FailActivityTask(context.Context, api.FailActivityTaskRequest) error
+	RecordActivityHeartbeat(context.Context, api.HeartbeatRequest) error
+}
+
+// Hooks are fault-injection points for crash testing. Production workers
+// leave them nil. Each hook may terminate the process.
+type Hooks struct {
+	// BeforeActivity runs after an activity task is leased, before user code.
+	BeforeActivity func(*api.ActivityTask)
+	// AfterActivity runs after user code returned (the side effect, if any,
+	// has happened) and before the result is reported: failure window F3.
+	AfterActivity func(*api.ActivityTask)
+	// BeforeWorkflowComplete runs after replay, before commands are reported.
+	BeforeWorkflowComplete func(*api.WorkflowTask)
 }
 
 // ActivityFunc is the type-erased activity function.
@@ -39,6 +52,7 @@ type Options struct {
 	WorkflowPollers int    // default 2
 	ActivityPollers int    // default 4 (= max concurrent activities)
 	Logger          *slog.Logger
+	Hooks           *Hooks // test-only fault injection
 }
 
 // Worker polls one task queue.
@@ -172,6 +186,9 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 		}
 		return w.failWF(ctx, t, f)
 	}
+	if h := w.opts.Hooks; h != nil && h.BeforeWorkflowComplete != nil {
+		h.BeforeWorkflowComplete(t)
+	}
 	err = w.svc.CompleteWorkflowTask(ctx, api.CompleteWorkflowTaskRequest{
 		TaskID: t.TaskID, LeaseToken: t.LeaseToken, WorkerID: w.opts.WorkerID,
 		SeenEventID: res.SeenEventID, Commands: res.Commands,
@@ -190,6 +207,10 @@ func (w *Worker) ProcessActivityTask(ctx context.Context, t *api.ActivityTask) e
 		// Retryable: another worker on the queue may have it registered.
 		return w.failAct(ctx, t, api.Failure{Type: api.FailureUnknownType, Message: "activity not registered: " + t.ActivityName})
 	}
+	hooks := w.opts.Hooks
+	if hooks != nil && hooks.BeforeActivity != nil {
+		hooks.BeforeActivity(t)
+	}
 	deadline := time.Now().Add(t.StartToCloseTimeout)
 	actx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -197,7 +218,12 @@ func (w *Worker) ProcessActivityTask(ctx context.Context, t *api.ActivityTask) e
 		WorkflowID: t.WorkflowID, RunID: t.RunID, ActivityName: t.ActivityName, Seq: t.Seq,
 		Attempt: t.Attempt, IdempotencyKey: t.IdempotencyKey, Deadline: deadline,
 	})
+	stopHB := w.heartbeat(actx, cancel, t)
 	result, err := safeCall(actx, fn, t.Input)
+	stopHB()
+	if hooks != nil && hooks.AfterActivity != nil {
+		hooks.AfterActivity(t)
+	}
 	if ctx.Err() != nil {
 		// Worker shutting down: abandon; the lease will expire.
 		return nil
@@ -216,6 +242,42 @@ func (w *Worker) ProcessActivityTask(ctx context.Context, t *api.ActivityTask) e
 
 func (w *Worker) failAct(ctx context.Context, t *api.ActivityTask, f api.Failure) error {
 	return ignoreStale(w.svc.FailActivityTask(ctx, api.FailActivityTaskRequest{TaskID: t.TaskID, LeaseToken: t.LeaseToken, Failure: f}))
+}
+
+// heartbeat sends automatic heartbeats every HeartbeatTimeout/3 while the
+// activity runs. This detects a dead *worker process*; a hung activity is
+// still bounded by start-to-close. If the server says the lease is gone,
+// the activity's context is cancelled. Returns a stop function.
+func (w *Worker) heartbeat(ctx context.Context, cancel context.CancelFunc, t *api.ActivityTask) func() {
+	if t.HeartbeatTimeout <= 0 {
+		return func() {}
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(max(t.HeartbeatTimeout/3, 10*time.Millisecond))
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			err := w.svc.RecordActivityHeartbeat(ctx, api.HeartbeatRequest{TaskID: t.TaskID, LeaseToken: t.LeaseToken})
+			if api.IsCode(err, api.CodeStaleLease) {
+				w.log.Warn("activity lease lost; cancelling", "task", t.TaskID, "activity", t.ActivityName)
+				cancel()
+				return
+			}
+			if err != nil && ctx.Err() == nil {
+				w.log.Warn("heartbeat failed", "task", t.TaskID, "err", err)
+			}
+		}
+	}()
+	return func() { close(stop); <-done }
 }
 
 func safeCall(ctx context.Context, fn ActivityFunc, in json.RawMessage) (res any, err error) {

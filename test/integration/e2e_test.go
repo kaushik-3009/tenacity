@@ -19,6 +19,7 @@ import (
 	"tenacity/internal/clock"
 	"tenacity/internal/server"
 	"tenacity/internal/store"
+	"tenacity/sdk/activity"
 	"tenacity/sdk/client"
 	"tenacity/sdk/worker"
 	"tenacity/sdk/workflow"
@@ -219,5 +220,33 @@ func TestAPIErrors(t *testing.T) {
 	}
 	if _, err := e.c.StartWorkflow(e.ctx, "dup", "Greeting", "nobody-polls-this", json.RawMessage(raw)); !api.IsCode(err, api.CodeAlreadyStarted) {
 		t.Fatalf("want already_started, got %v", err)
+	}
+}
+
+// A slow activity survives because the worker heartbeats automatically;
+// without heartbeats its 300ms heartbeat timeout would expire repeatedly.
+func TestAutomaticHeartbeatsKeepSlowActivityAlive(t *testing.T) {
+	e := setup(t, func(w *worker.Worker) {
+		worker.RegisterWorkflow(w, "Slow", func(ctx workflow.Context, _ any) (int, error) {
+			ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+				StartToCloseTimeout: 10 * time.Second, HeartbeatTimeout: 300 * time.Millisecond,
+				RetryPolicy: &api.RetryPolicy{MaximumAttempts: 1},
+			})
+			var attempt int
+			err := workflow.ExecuteActivity(ctx, "SlowOp", nil).Get(ctx, &attempt)
+			return attempt, err
+		})
+		worker.RegisterActivity(w, "SlowOp", func(ctx context.Context, _ any) (int, error) {
+			select {
+			case <-time.After(1200 * time.Millisecond):
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+			return activity.GetInfo(ctx).Attempt, nil
+		})
+	})
+	info := e.run(t, "slow-1", "Slow", nil)
+	if info.Status != api.StatusCompleted || string(info.Result) != "1" {
+		t.Fatalf("info = %+v failure=%+v", info, info.Failure)
 	}
 }

@@ -173,3 +173,15 @@ func (c *Client) FailActivityTask(ctx context.Context, req api.FailActivityTaskR
 	_, err := c.do(ctx, http.MethodPost, "/v1/tasks/activity/fail", req, nil)
 	return err
 }
+
+func (c *Client) RecordActivityHeartbeat(ctx context.Context, req api.HeartbeatRequest) error {
+	_, err := c.do(ctx, http.MethodPost, "/v1/tasks/activity/heartbeat", req, nil)
+	return err
+}
+
+// LeasedTasks lists tasks leased by owner ("" = all owners).
+func (c *Client) LeasedTasks(ctx context.Context, owner string) ([]api.LeasedTask, error) {
+	var out []api.LeasedTask
+	_, err := c.do(ctx, http.MethodGet, "/v1/admin/leases?owner="+url.QueryEscape(owner), nil, &out)
+	return out, err
+}

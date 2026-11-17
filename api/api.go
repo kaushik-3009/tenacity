@@ -91,6 +91,7 @@ func (f *Failure) Error() string {
 const (
 	FailureApplication    = "ApplicationError"
 	FailureTimeout        = "StartToCloseTimeout"
+	FailureHeartbeat      = "HeartbeatTimeout"
 	FailureNonDeterminism = "NonDeterminism"
 	FailurePanic          = "Panic"
 	FailureUnknownType    = "UnknownType"
@@ -121,6 +122,7 @@ type Event struct {
 	IdempotencyKey      string          `json:"idempotency_key,omitempty"`
 	RetryPolicy         *RetryPolicy    `json:"retry_policy,omitempty"`
 	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout,omitempty"`
+	HeartbeatTimeout    time.Duration   `json:"heartbeat_timeout,omitempty"`
 	Attempt             int             `json:"attempt,omitempty"`
 	Result              json.RawMessage `json:"result,omitempty"`
 	Failure             *Failure        `json:"failure,omitempty"`
@@ -156,6 +158,7 @@ type Command struct {
 	Input               json.RawMessage `json:"input,omitempty"`
 	RetryPolicy         *RetryPolicy    `json:"retry_policy,omitempty"`
 	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout,omitempty"`
+	HeartbeatTimeout    time.Duration   `json:"heartbeat_timeout,omitempty"`
 	Result              json.RawMessage `json:"result,omitempty"`
 	Failure             *Failure        `json:"failure,omitempty"`
 }
@@ -221,6 +224,28 @@ type ActivityTask struct {
 	Attempt             int             `json:"attempt"`
 	IdempotencyKey      string          `json:"idempotency_key"`
 	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout"`
+	// HeartbeatTimeout > 0: the worker must heartbeat at least this often or
+	// the attempt is considered dead (worker crash detection).
+	HeartbeatTimeout time.Duration `json:"heartbeat_timeout,omitempty"`
+}
+
+// HeartbeatRequest extends an activity lease.
+type HeartbeatRequest struct {
+	TaskID     int64 `json:"task_id"`
+	LeaseToken int64 `json:"lease_token"`
+}
+
+// LeasedTask describes a task currently leased (used by tooling/chaos).
+type LeasedTask struct {
+	TaskID           int64     `json:"task_id"`
+	Kind             string    `json:"kind"`
+	RunID            string    `json:"run_id"`
+	WorkflowID       string    `json:"workflow_id"`
+	ScheduledEventID int64     `json:"scheduled_event_id"`
+	Seq              int64     `json:"seq,omitempty"`
+	Attempt          int       `json:"attempt"`
+	LeaseOwner       string    `json:"lease_owner"`
+	LeaseExpiresAt   time.Time `json:"lease_expires_at"`
 }
 
 type CompleteActivityTaskRequest struct {

@@ -355,3 +355,101 @@ func TestDuplicateStartRejected(t *testing.T) {
 		t.Fatalf("want already_started, got %v", err)
 	}
 }
+
+func (f *fixture) scheduleHB(wt *api.WorkflowTask, stc, hb time.Duration) {
+	f.t.Helper()
+	err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{
+		TaskID: wt.TaskID, LeaseToken: wt.LeaseToken, SeenEventID: wt.History[len(wt.History)-1].ID,
+		Commands: []api.Command{{Type: api.CommandScheduleActivity, Seq: 1, ActivityName: "A", StartToCloseTimeout: stc, HeartbeatTimeout: hb}},
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) reap() int {
+	f.t.Helper()
+	n, err := f.svc.ReapExpiredLeases(f.ctx)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
+func lastFailure(t *testing.T, h []api.Event) *api.Failure {
+	t.Helper()
+	for i := len(h) - 1; i >= 0; i-- {
+		if h[i].Failure != nil {
+			return h[i].Failure
+		}
+	}
+	t.Fatalf("no failure in %v", types(h))
+	return nil
+}
+
+func TestHeartbeatExtendsLeaseAndMissedHeartbeatExpires(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleHB(f.pollWF(), 30*time.Second, 2*time.Second)
+	at := f.pollAct()
+	if at.HeartbeatTimeout != 2*time.Second {
+		t.Fatalf("task heartbeat timeout = %v", at.HeartbeatTimeout)
+	}
+	f.clk.Advance(1500 * time.Millisecond)
+	if err := f.svc.RecordActivityHeartbeat(f.ctx, api.HeartbeatRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken}); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.Advance(1500 * time.Millisecond) // t=3s: without the heartbeat the lease would have expired at 2s
+	if n := f.reap(); n != 0 {
+		t.Fatalf("heartbeated lease reaped (%d)", n)
+	}
+	f.clk.Advance(time.Second) // t=4s > 1.5s+2s
+	if n := f.reap(); n != 1 {
+		t.Fatalf("missed heartbeat not reaped (%d)", n)
+	}
+	if fl := lastFailure(t, f.history("wf1")); fl.Type != api.FailureHeartbeat {
+		t.Fatalf("failure = %+v", fl)
+	}
+	err := f.svc.RecordActivityHeartbeat(f.ctx, api.HeartbeatRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken})
+	if !api.IsCode(err, api.CodeStaleLease) {
+		t.Fatalf("heartbeat after expiry: want stale_lease, got %v", err)
+	}
+}
+
+func TestHeartbeatCannotExceedStartToClose(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleHB(f.pollWF(), 5*time.Second, 2*time.Second)
+	at := f.pollAct()
+	for i := 0; i < 4; i++ {
+		f.clk.Advance(time.Second)
+		if f.reap() != 0 {
+			t.Fatalf("reaped early at t=%ds", i+1)
+		}
+		_ = f.svc.RecordActivityHeartbeat(f.ctx, api.HeartbeatRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken})
+	}
+	f.clk.Advance(time.Second) // t=5s: start-to-close reached despite heartbeats
+	if n := f.reap(); n != 1 {
+		t.Fatalf("start-to-close not enforced (%d)", n)
+	}
+	if fl := lastFailure(t, f.history("wf1")); fl.Type != api.FailureTimeout {
+		t.Fatalf("failure = %+v", fl)
+	}
+}
+
+func TestLeasedTasksByOwner(t *testing.T) {
+	f := newFixture(t)
+	f.start("wf1")
+	f.scheduleOne(f.pollWF(), 1)
+	at := f.pollAct()
+	lt, err := f.svc.LeasedTasks(f.ctx, "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lt) != 1 || lt[0].TaskID != at.TaskID || lt[0].Seq != 1 || lt[0].Kind != "ACTIVITY" {
+		t.Fatalf("leased = %+v", lt)
+	}
+	if lt, _ := f.svc.LeasedTasks(f.ctx, "nobody"); len(lt) != 0 {
+		t.Fatalf("other owner sees %+v", lt)
+	}
+}

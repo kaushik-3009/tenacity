@@ -71,12 +71,19 @@ type Task struct {
 	LeaseOwner       string // "" = not leased
 	LeaseToken       int64  // incremented on every lease grant; fencing token
 	LeaseExpiresAt   time.Time
+	StartedAt        time.Time       // when the current lease was granted (attempt start)
 	Payload          json.RawMessage // activity: copy of the ActivityScheduled event
 	CreatedAt        time.Time
 }
 
 // Leased reports whether the task currently has an owner.
 func (t Task) Leased() bool { return t.LeaseOwner != "" }
+
+// TaskFilter filters ListTasks. Empty fields match everything.
+type TaskFilter struct {
+	LeaseOwner string
+	RunID      string
+}
 
 // ListFilter filters ListRuns.
 type ListFilter struct {
@@ -97,6 +104,8 @@ type Store interface {
 	// NextVisibleAt returns the earliest visible_at among unleased tasks of
 	// the queue, so long polls can wake when a backed-off task becomes due.
 	NextVisibleAt(ctx context.Context, kind TaskKind, queue string) (time.Time, bool, error)
+	// ListTasks lists tasks (tooling, chaos harness, invariant checker).
+	ListTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 
 	Close() error
 }

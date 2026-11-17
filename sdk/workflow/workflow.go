@@ -35,7 +35,11 @@ type Context interface {
 // ActivityOptions configure ExecuteActivity.
 type ActivityOptions struct {
 	StartToCloseTimeout time.Duration
-	RetryPolicy         *api.RetryPolicy
+	// HeartbeatTimeout > 0 makes the worker heartbeat automatically while
+	// the activity runs; a dead worker is then detected within this time
+	// instead of after StartToCloseTimeout.
+	HeartbeatTimeout time.Duration
+	RetryPolicy      *api.RetryPolicy
 }
 
 type wctx struct {
@@ -160,6 +164,7 @@ func ExecuteActivity(ctx Context, name string, input any) Future {
 	e.issue(api.Command{
 		Type: api.CommandScheduleActivity, Seq: seq, ActivityName: name, Input: raw,
 		RetryPolicy: c.opts.RetryPolicy, StartToCloseTimeout: c.opts.StartToCloseTimeout,
+		HeartbeatTimeout: c.opts.HeartbeatTimeout,
 	})
 	return f
 }

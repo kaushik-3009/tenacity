@@ -144,6 +144,20 @@ type activitySchedule struct {
 	IdempotencyKey      string          `json:"idempotency_key"`
 	RetryPolicy         api.RetryPolicy `json:"retry_policy"`
 	StartToCloseTimeout time.Duration   `json:"start_to_close_timeout"`
+	HeartbeatTimeout    time.Duration   `json:"heartbeat_timeout,omitempty"`
+}
+
+// leaseUntil returns the lease expiry for an attempt that started at
+// `started`, evaluated at `now`: never beyond start-to-close, and with
+// heartbeats only one heartbeat timeout ahead (fast crash detection).
+func (s activitySchedule) leaseUntil(started, now time.Time) time.Time {
+	deadline := started.Add(s.StartToCloseTimeout)
+	if s.HeartbeatTimeout > 0 {
+		if hb := now.Add(s.HeartbeatTimeout); hb.Before(deadline) {
+			return hb
+		}
+	}
+	return deadline
 }
 
 func newRunID() string {
@@ -271,7 +285,7 @@ func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*a
 			if err := json.Unmarshal(t.Payload, &sch); err != nil {
 				return fmt.Errorf("corrupt activity payload for task %d: %w", t.ID, err)
 			}
-			t.LeaseExpiresAt = now.Add(sch.StartToCloseTimeout)
+			t.LeaseExpiresAt = sch.leaseUntil(now, now)
 			if err := tx.UpdateTask(*t); err != nil {
 				return err
 			}
@@ -279,6 +293,7 @@ func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*a
 				TaskID: t.ID, LeaseToken: t.LeaseToken, RunID: t.RunID, WorkflowID: t.WorkflowID,
 				Seq: sch.Seq, ActivityName: sch.ActivityName, Input: sch.Input, Attempt: t.Attempt,
 				IdempotencyKey: sch.IdempotencyKey, StartToCloseTimeout: sch.StartToCloseTimeout,
+				HeartbeatTimeout: sch.HeartbeatTimeout,
 			}
 			return nil
 		})
@@ -381,12 +396,13 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 					IdempotencyKey:      api.IdempotencyKey(run.WorkflowID, run.RunID, cmd.Seq),
 					RetryPolicy:         rp,
 					StartToCloseTimeout: timeout,
+					HeartbeatTimeout:    max(cmd.HeartbeatTimeout, 0),
 				}
 				schedules = append(schedules, sch)
 				events = append(events, api.Event{
 					Type: api.EventActivityScheduled, Seq: sch.Seq, ActivityName: sch.ActivityName,
 					Input: sch.Input, IdempotencyKey: sch.IdempotencyKey, RetryPolicy: &rp,
-					StartToCloseTimeout: timeout,
+					StartToCloseTimeout: timeout, HeartbeatTimeout: sch.HeartbeatTimeout,
 				})
 			case api.CommandCompleteWorkflow:
 				terminal = &req.Commands[i]
@@ -598,6 +614,57 @@ func (s *Service) applyActivityFailure(tx store.Tx, task store.Task, f api.Failu
 	return run.TaskQueue, "", tx.EnsureWorkflowTask(run, now)
 }
 
+// RecordActivityHeartbeat extends an activity lease by one heartbeat
+// timeout (capped at the attempt's start-to-close deadline). A stale_lease
+// error tells the worker its attempt was given away and it should stop.
+func (s *Service) RecordActivityHeartbeat(ctx context.Context, req api.HeartbeatRequest) error {
+	now := s.clk.Now()
+	err := s.st.Tx(ctx, func(tx store.Tx) error {
+		task, err := leasedTask(tx, store.KindActivity, req.TaskID, req.LeaseToken)
+		if err != nil {
+			return err
+		}
+		var sch activitySchedule
+		if err := json.Unmarshal(task.Payload, &sch); err != nil {
+			return err
+		}
+		if sch.HeartbeatTimeout <= 0 {
+			return nil // lease already covers start-to-close
+		}
+		task.LeaseExpiresAt = sch.leaseUntil(task.StartedAt, now)
+		return tx.UpdateTask(task)
+	})
+	return mapErr(err)
+}
+
+// LeasedTasks lists tasks currently leased by owner (all owners if "").
+// Used by the chaos harness to find the work a killed worker was holding.
+func (s *Service) LeasedTasks(ctx context.Context, owner string) ([]api.LeasedTask, error) {
+	tasks, err := s.st.ListTasks(ctx, store.TaskFilter{LeaseOwner: owner})
+	if err != nil {
+		return nil, err
+	}
+	out := []api.LeasedTask{}
+	for _, t := range tasks {
+		if !t.Leased() {
+			continue
+		}
+		lt := api.LeasedTask{
+			TaskID: t.ID, Kind: string(t.Kind), RunID: t.RunID, WorkflowID: t.WorkflowID,
+			ScheduledEventID: t.ScheduledEventID, Attempt: t.Attempt,
+			LeaseOwner: t.LeaseOwner, LeaseExpiresAt: t.LeaseExpiresAt,
+		}
+		if t.Kind == store.KindActivity {
+			var sch activitySchedule
+			if json.Unmarshal(t.Payload, &sch) == nil {
+				lt.Seq = sch.Seq
+			}
+		}
+		out = append(out, lt)
+	}
+	return out, nil
+}
+
 // ReapExpiredLeases handles tasks whose lease expired (worker died or is too
 // slow). Workflow tasks are released; activity tasks count as a timed-out
 // attempt and go through the normal retry path. Returns how many it handled.
@@ -621,9 +688,12 @@ func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
 				}
 				notes = append(notes, note{wf: t.TaskQueue})
 			case store.KindActivity:
-				wf, act, err := s.applyActivityFailure(tx, t, api.Failure{
-					Type: api.FailureTimeout, Message: fmt.Sprintf("lease held by %q expired", t.LeaseOwner),
-				}, now)
+				f := api.Failure{Type: api.FailureHeartbeat, Message: fmt.Sprintf("no heartbeat from %q within heartbeat timeout", t.LeaseOwner)}
+				var sch activitySchedule
+				if err := json.Unmarshal(t.Payload, &sch); err == nil && !now.Before(t.StartedAt.Add(sch.StartToCloseTimeout)) {
+					f = api.Failure{Type: api.FailureTimeout, Message: fmt.Sprintf("attempt by %q exceeded start-to-close %v", t.LeaseOwner, sch.StartToCloseTimeout)}
+				}
+				wf, act, err := s.applyActivityFailure(tx, t, f, now)
 				if err != nil {
 					return err
 				}
