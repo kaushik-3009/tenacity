@@ -141,10 +141,15 @@ type Sim struct {
 	// checker state
 	leaderOf  map[uint64]raft.NodeID // term -> leader
 	committed map[uint64]entryID     // index -> (term, data digest), from any node's Ready
-	maxCommit uint64
-	viol      []Violation
-	hash      uint64
-	stats     Stats
+	// commitTerm: lowest current term of any node when it applied the index.
+	// Never below the term in which the entry was really committed (a node
+	// learns of a commit from a leader of that term or later), so checking
+	// leaders only against entries with commitTerm < their term is sound.
+	commitTerm map[uint64]uint64
+	maxCommit  uint64
+	viol       []Violation
+	hash       uint64
+	stats      Stats
 }
 
 type entryID struct {
@@ -166,7 +171,7 @@ func digest(b []byte) uint64 {
 func New(cfg Config, d Driver) *Sim {
 	s := &Sim{
 		cfg: cfg, rng: rand.New(rand.NewPCG(cfg.Seed, 0x5eed)), driver: d, faults: true,
-		leaderOf: map[uint64]raft.NodeID{}, committed: map[uint64]entryID{}, hash: 14695981039346656037,
+		leaderOf: map[uint64]raft.NodeID{}, committed: map[uint64]entryID{}, commitTerm: map[uint64]uint64{}, hash: 14695981039346656037,
 	}
 	for i := 1; i <= cfg.Nodes; i++ {
 		s.peers = append(s.peers, raft.NodeID(i))
@@ -274,6 +279,7 @@ func (s *Sim) injectFaults() {
 		s.nodes[l-1].node = nil
 		s.stats.Crashes++
 		s.mix(8, uint64(l))
+		s.trace("crash leader n%d", l)
 		up = up[:0]
 		for _, sn := range s.nodes {
 			if sn.node != nil {
@@ -286,11 +292,13 @@ func (s *Sim) injectFaults() {
 		sn.node = nil // memory lost; sn.st (durable) kept
 		s.stats.Crashes++
 		s.mix(1, uint64(sn.id))
+		s.trace("crash n%d", sn.id)
 	}
 	if len(down) > 0 && s.rng.Float64() < s.cfg.PRestart {
 		sn := down[s.rng.IntN(len(down))]
 		s.start(sn)
 		s.stats.Restarts++
+		s.trace("restart n%d (log last %d, hardstate %+v)", sn.id, sn.st.LastIndex(), sn.st.HardState())
 		s.mix(2, uint64(sn.id))
 		if s.driver != nil {
 			s.driver.Restart(s, sn.id)
@@ -302,10 +310,12 @@ func (s *Sim) injectFaults() {
 			s.group[id] = s.rng.IntN(2)
 		}
 		s.stats.Partitions++
+		s.trace("partition %v", s.group)
 		s.mix(3)
 	} else if s.group != nil && s.rng.Float64() < s.cfg.PHeal {
 		s.group = nil
 		s.mix(4)
+		s.trace("heal")
 	}
 }
 
@@ -334,6 +344,9 @@ func (s *Sim) deliver() {
 		}
 		s.stats.Delivered++
 		s.mix(5, uint64(m.Type), uint64(m.From), uint64(m.To), m.Term, m.Index, m.PrevIndex, uint64(len(m.Entries)))
+		if DebugTrace != nil && m.Type != raft.MsgAppResp && (m.Type != raft.MsgApp || len(m.Entries) > 0) {
+			s.trace("deliver %+v", m)
+		}
 		dst.node.Step(m)
 	}
 }
@@ -378,10 +391,14 @@ func (s *Sim) checkApply(sn *simNode, e raft.Entry) {
 		s.violate("StateMachineSafety", fmt.Sprintf("node %d applied (term %d) at index %d, another node applied (term %d)", sn.id, e.Term, e.Index, prev.term))
 	}
 	s.committed[e.Index] = id
+	if t := sn.node.Status().Term; s.commitTerm[e.Index] == 0 || t < s.commitTerm[e.Index] {
+		s.commitTerm[e.Index] = t
+	}
 	if e.Index > s.maxCommit {
 		s.maxCommit = e.Index
 	}
 	s.mix(6, uint64(sn.id), e.Index, e.Term, id.digest)
+	s.trace("apply n%d idx %d term %d", sn.id, e.Index, e.Term)
 }
 
 // Election Safety and Leader Completeness, checked when a node is leader.
@@ -403,6 +420,7 @@ func (s *Sim) checkLeaders() {
 				s.stats.Elections++
 			}
 			if !sn.wasLeader {
+				s.trace("leader n%d term %d log%s", sn.id, st.Term, s.logTerms(sn))
 				s.checkCompleteness(sn, st.Term)
 			}
 		}
@@ -410,11 +428,19 @@ func (s *Sim) checkLeaders() {
 	}
 }
 
+// Leader Completeness (Raft paper, Figure 3): an entry committed in term t
+// is in the log of every leader of a term > t. A leader of an older term
+// can be elected after a newer term committed entries (a delayed vote
+// reply) and need not have them; it cannot commit anything either, since a
+// majority has moved on. Found as a false positive at ownsim seed 9736.
 func (s *Sim) checkCompleteness(sn *simNode, term uint64) {
 	last := sn.st.LastIndex()
 	// Committed indexes are contiguous (ApplyOrder), so iterate in order:
 	// map iteration would make the reported violation nondeterministic.
 	for idx := uint64(1); idx <= s.maxCommit; idx++ {
+		if s.commitTerm[idx] >= term {
+			continue // committed in this term or later: not required
+		}
 		id := s.committed[idx]
 		if idx > last {
 			s.violate("LeaderCompleteness", fmt.Sprintf("leader %d (term %d) lacks committed index %d (its last index %d)", sn.id, term, idx, last))
@@ -571,4 +597,24 @@ func SwarmConfig(seed uint64) Config {
 	c.MaxEntriesPerMsg = []int{1, 2, 4, 16, 64}[r.IntN(5)]
 	c.HealSteps = 3000
 	return c
+}
+
+// DebugTrace, when set (debugging only), receives a line per notable event:
+// faults, deliveries of non-heartbeat messages, applies, new leaders.
+// Tracing does not consume randomness, so a traced run is the same run.
+var DebugTrace func(string)
+
+func (s *Sim) trace(format string, args ...any) {
+	if DebugTrace != nil {
+		DebugTrace(fmt.Sprintf("t=%d ", s.Now) + fmt.Sprintf(format, args...))
+	}
+}
+
+// logTerms renders a node's log as " index:term" pairs.
+func (s *Sim) logTerms(sn *simNode) string {
+	out := ""
+	for i := uint64(1); i <= sn.st.LastIndex(); i++ {
+		out += fmt.Sprintf(" %d:%d", i, sn.st.Term(i))
+	}
+	return out
 }

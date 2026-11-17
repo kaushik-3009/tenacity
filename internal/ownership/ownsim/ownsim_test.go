@@ -71,3 +71,14 @@ func TestNegativeControls(t *testing.T) {
 		}
 	}
 }
+
+// Regression: a term-24 leader elected (delayed vote reply) after term 25
+// had committed index 8 was reported as a Leader Completeness violation. The
+// property only covers entries committed in earlier terms; the checker now
+// tracks the term each index was committed in (raftsim.checkCompleteness).
+func TestRegressionSeed9736StaleTermLeaderIsNotAViolation(t *testing.T) {
+	kc, oc := SwarmConfig(9736)
+	if res := Run(kc, oc); len(res.Violations) != 0 {
+		t.Fatalf("%v", res.Violations)
+	}
+}
