@@ -1,0 +1,143 @@
+// Command raftsim runs many seeded Raft simulations in parallel and reports
+// every property violation. Each seed is deterministic; parallelism only
+// changes which CPU runs it.
+//
+//	go run ./cmd/raftsim -seeds 10000
+//	go run ./cmd/raftsim -seed 74 -v    # replay one seed
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"runtime"
+	"runtime/debug"
+	"sort"
+	"sync"
+	"time"
+
+	"tenacity/internal/raftsim"
+)
+
+type summary struct {
+	Seeds        int                 `json:"seeds"`
+	FirstSeed    uint64              `json:"first_seed"`
+	Config       raftsim.Config      `json:"config_of_first_seed"`
+	Failed       int                 `json:"failed_seeds"`
+	ByKind       map[string]int      `json:"violations_by_kind"`
+	FirstFailure []raftsim.Violation `json:"first_failures"`
+	Totals       map[string]int      `json:"totals"`
+	ConvergeP    map[string]int      `json:"heal_steps_to_converge"`
+	WallS        float64             `json:"wall_s"`
+	Parallel     int                 `json:"parallel"`
+	Env          map[string]any      `json:"environment"`
+}
+
+func main() {
+	n := flag.Int("seeds", 1000, "number of seeds")
+	first := flag.Uint64("seed", 1, "first seed")
+	nodes := flag.Int("nodes", 5, "cluster size")
+	steps := flag.Int("steps", 2000, "fault-phase steps per seed")
+	par := flag.Int("parallel", max(1, runtime.NumCPU()/4), "parallel simulations (default: a quarter of the CPUs, so the machine stays usable)")
+	nice := flag.Bool("nice", true, "run at below-normal OS priority")
+	memLimit := flag.Int64("mem-limit-mb", 256, "soft Go heap limit in MB (0 = none)")
+	verbose := flag.Bool("v", false, "print every violation")
+	swarm := flag.Bool("swarm", true, "draw a per-seed fault profile (SwarmConfig); false = DefaultConfig for every seed")
+	out := flag.String("out", "", "write JSON summary here")
+	flag.Parse()
+	if *nice {
+		if err := lowerPriority(); err != nil {
+			fmt.Fprintln(os.Stderr, "warning: could not lower priority:", err)
+		}
+	}
+	if *memLimit > 0 {
+		debug.SetMemoryLimit(*memLimit << 20)
+	}
+
+	cfgFor := func(seed uint64) raftsim.Config {
+		if *swarm {
+			return raftsim.SwarmConfig(seed)
+		}
+		c := raftsim.DefaultConfig(seed)
+		c.Nodes, c.Steps = *nodes, *steps
+		return c
+	}
+	type res struct {
+		seed uint64
+		r    raftsim.Result
+	}
+	results := make([]res, *n)
+	var wg sync.WaitGroup
+	next := make(chan int)
+	start := time.Now()
+	for w := 0; w < *par; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				seed := *first + uint64(i)
+				results[i] = res{seed, raftsim.New(cfgFor(seed), nil).Run()}
+			}
+		}()
+	}
+	for i := 0; i < *n; i++ {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+
+	s := summary{Seeds: *n, FirstSeed: *first, Config: cfgFor(*first), ByKind: map[string]int{}, Totals: map[string]int{},
+		ConvergeP: map[string]int{}, WallS: time.Since(start).Seconds(), Parallel: *par,
+		Env: map[string]any{"go": runtime.Version(), "goos": runtime.GOOS, "num_cpu": runtime.NumCPU()}}
+	var conv []int
+	for _, r := range results {
+		st := r.r.Stats
+		s.Totals["delivered"] += st.Delivered
+		s.Totals["dropped"] += st.Dropped
+		s.Totals["duplicated"] += st.Duplicated
+		s.Totals["crashes"] += st.Crashes
+		s.Totals["restarts"] += st.Restarts
+		s.Totals["partitions"] += st.Partitions
+		s.Totals["elections"] += st.Elections
+		s.Totals["committed_entries"] += st.Committed
+		if st.HealStepsToConverge >= 0 {
+			conv = append(conv, st.HealStepsToConverge)
+		}
+		if len(r.r.Violations) > 0 {
+			s.Failed++
+			if len(s.FirstFailure) < 10 {
+				s.FirstFailure = append(s.FirstFailure, r.r.Violations[0])
+			}
+		}
+		for _, v := range r.r.Violations {
+			s.ByKind[v.Kind]++
+			if *verbose {
+				fmt.Println(v)
+			}
+		}
+	}
+	sort.Ints(conv)
+	if len(conv) > 0 {
+		at := func(p float64) int { return conv[min(len(conv)-1, int(p*float64(len(conv))))] }
+		s.ConvergeP = map[string]int{"p50": at(.5), "p99": at(.99), "max": conv[len(conv)-1]}
+	}
+
+	fmt.Printf("seeds %d..%d  nodes=%d steps=%d  parallel=%d  wall=%.1fs\n", *first, *first+uint64(*n)-1, *nodes, *steps, *par, s.WallS)
+	fmt.Printf("totals: %v\n", s.Totals)
+	fmt.Printf("heal steps to converge: %v\n", s.ConvergeP)
+	fmt.Printf("failed seeds: %d  violations by kind: %v\n", s.Failed, s.ByKind)
+	for _, v := range s.FirstFailure {
+		fmt.Println("  ", v)
+	}
+	if *out != "" {
+		b, _ := json.MarshalIndent(s, "", "  ")
+		if err := os.WriteFile(*out, b, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
+	if s.Failed > 0 {
+		os.Exit(1)
+	}
+}

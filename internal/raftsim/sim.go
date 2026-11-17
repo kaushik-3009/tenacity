@@ -39,6 +39,12 @@ type Config struct {
 	PRestart   float64 // restart one random down node
 	PPartition float64 // install a random partition
 	PHeal      float64 // remove the partition
+	// PCrashLeader: crash the current leader (targets leader-churn bugs
+	// such as Figure 8 that random crashes rarely hit).
+	PCrashLeader float64
+	// MaxEntriesPerMsg bounds replication batches (small values leave long
+	// divergent suffixes on followers). 0 = 64.
+	MaxEntriesPerMsg int
 
 	// ClockSkew: each node ticks once every 1..3 steps (fixed per node per
 	// incarnation), so timers run at different rates.
@@ -199,7 +205,7 @@ func (s *Sim) Leader() raft.NodeID {
 func (s *Sim) start(sn *simNode) {
 	cfg := raft.Config{
 		ID: sn.id, Peers: s.peers, ElectionTick: s.cfg.ElectionTick, HeartbeatTick: s.cfg.HeartbeatTick,
-		Rand: rand.New(rand.NewPCG(s.rng.Uint64(), s.rng.Uint64())), MaxEntriesPerMsg: 64,
+		Rand: rand.New(rand.NewPCG(s.rng.Uint64(), s.rng.Uint64())), MaxEntriesPerMsg: s.batch(),
 	}
 	sn.tickEvery = 1
 	if s.cfg.ClockSkew {
@@ -255,6 +261,17 @@ func (s *Sim) injectFaults() {
 			up = append(up, sn)
 		} else {
 			down = append(down, sn)
+		}
+	}
+	if l := s.Leader(); l != 0 && s.rng.Float64() < s.cfg.PCrashLeader {
+		s.nodes[l-1].node = nil
+		s.stats.Crashes++
+		s.mix(8, uint64(l))
+		up = up[:0]
+		for _, sn := range s.nodes {
+			if sn.node != nil {
+				up = append(up, sn)
+			}
 		}
 	}
 	if len(up) > 0 && s.rng.Float64() < s.cfg.PCrash {
@@ -449,7 +466,15 @@ func (s *Sim) step() {
 }
 
 // Run executes the fault phase, then heals and checks liveness.
-func (s *Sim) Run() Result {
+func (s *Sim) Run() (res Result) {
+	defer func() {
+		// A panic inside Raft (e.g. an impossible log access) is a found bug,
+		// not a crash of the harness.
+		if r := recover(); r != nil {
+			s.violate("Panic", fmt.Sprint(r))
+			res = Result{Violations: s.viol, Stats: s.stats, TraceHash: s.hash}
+		}
+	}()
 	for s.Now < s.cfg.Steps && len(s.viol) == 0 {
 		s.step()
 	}
@@ -506,4 +531,37 @@ func (s *Sim) allApplied(idx uint64) bool {
 		}
 	}
 	return true
+}
+
+func (s *Sim) batch() int {
+	if s.cfg.MaxEntriesPerMsg > 0 {
+		return s.cfg.MaxEntriesPerMsg
+	}
+	return 64
+}
+
+// SwarmConfig draws a per-seed fault profile ("swarm testing"): every seed
+// gets its own cluster size, loss/dup/delay, crash, leader-crash and
+// partition rates, clock skew, batch size and load. A single fixed profile
+// explores a narrow band of schedules; varying it is what finds bugs that
+// need unusual combinations (measured: EVIDENCE E12).
+func SwarmConfig(seed uint64) Config {
+	r := rand.New(rand.NewPCG(seed, 0x5a4a))
+	f := func(lo, hi float64) float64 { return lo + r.Float64()*(hi-lo) }
+	c := DefaultConfig(seed)
+	c.Nodes = []int{3, 5, 5}[r.IntN(3)]
+	c.Steps = 1000 + r.IntN(2001)
+	c.MaxDelay = 1 + r.IntN(10)
+	c.DropRate = f(0, 0.3)
+	c.DupRate = f(0, 0.1)
+	c.PCrash = f(0, 0.03)
+	c.PCrashLeader = f(0, 0.03)
+	c.PRestart = f(0.01, 0.1)
+	c.PPartition = f(0, 0.02)
+	c.PHeal = f(0.005, 0.05)
+	c.ClockSkew = r.IntN(2) == 0
+	c.ProposeRate = f(0.05, 0.9)
+	c.MaxEntriesPerMsg = []int{1, 2, 4, 16, 64}[r.IntN(5)]
+	c.HealSteps = 3000
+	return c
 }
