@@ -28,6 +28,9 @@ func (s *Service) wakeTimers(shard int) {
 func (s *Service) FireDueTimers(ctx context.Context) (int, error) {
 	total := 0
 	for i := range s.shards {
+		if !s.Serves(i) {
+			continue
+		}
 		for {
 			n, err := s.fireShard(ctx, i)
 			total += n
@@ -50,7 +53,7 @@ func (s *Service) fireShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
 	var ob outbox
 	n := 0
-	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		ob, n = nil, 0
 		due, err := tx.DueTimers(now, timerBatch)
 		if err != nil {
@@ -99,6 +102,15 @@ func (s *Service) RunTimers(ctx context.Context) {
 
 func (s *Service) timerLoop(ctx context.Context, shard int) {
 	for ctx.Err() == nil {
+		if !s.Serves(shard) {
+			select { // not ours: wait to be woken by SetServing
+			case <-ctx.Done():
+				return
+			case <-s.timerWake[shard]:
+			case <-s.clk.After(timerMaxSleep):
+			}
+			continue
+		}
 		n, err := s.fireShard(ctx, shard)
 		if err != nil {
 			if ctx.Err() == nil {

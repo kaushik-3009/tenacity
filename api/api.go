@@ -324,12 +324,18 @@ const (
 	// drop it.
 	CodeUnhandledEvents = "unhandled_events"
 	CodeInternal        = "internal"
+	// CodeNotOwner: cluster mode, the shard is served by another node (the
+	// receiving node normally forwards the request; clients rarely see it).
+	CodeNotOwner = "not_owner"
+	// CodeUnavailable: retry later (e.g. the shard's owner is failing over).
+	CodeUnavailable = "unavailable"
 )
 
 // Error is the error body returned by the server and surfaced by the client.
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Shard   *int   `json:"shard,omitempty"` // with not_owner
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }

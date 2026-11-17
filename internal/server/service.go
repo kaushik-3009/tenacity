@@ -17,6 +17,7 @@ import (
 	mrand "math/rand"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tenacity/api"
@@ -156,6 +157,11 @@ type Service struct {
 	// timerWake[i] is poked when shard i gets a new timer, so its timer loop
 	// re-reads the earliest fire_at instead of sleeping past it.
 	timerWake []chan struct{}
+
+	// Cluster mode (cluster.go): owned[i] = this node serves shard i.
+	// nil = single-node mode, every shard served.
+	owned    []atomic.Bool
+	onFenced func(shard int)
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -274,9 +280,9 @@ func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowReques
 		WorkflowType: req.WorkflowType, TaskQueue: req.TaskQueue,
 		Status: api.StatusRunning, NextEventID: 1, CreatedAt: now,
 	}
-	shard, st := s.shardFor(req.WorkflowID)
+	shard, _ := s.shardFor(req.WorkflowID)
 	var ob outbox
-	err := st.Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		if err := tx.InsertRun(run); err != nil {
 			return err
 		}
@@ -362,7 +368,7 @@ func (s *Service) PollWorkflowTask(ctx context.Context, req api.PollRequest) (*a
 func (s *Service) leaseWorkflowTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.WorkflowTask, error) {
 	var out *api.WorkflowTask
 	shard := ref.Shard
-	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		t, ok, err := tx.LeaseTask(ref.TaskID, req.WorkerID, now, now.Add(s.cfg.WorkflowTaskTimeout))
 		if err != nil || !ok {
 			s.requeueIfPending(store.KindWorkflow, req.TaskQueue, shard, t)
@@ -400,7 +406,7 @@ func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*a
 func (s *Service) leaseActivityTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.ActivityTask, error) {
 	var out *api.ActivityTask
 	shard := ref.Shard
-	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		// The lease must not outlive start-to-close, but we only know the
 		// timeout after reading the payload; lease with the default first
 		// and fix it up in the same transaction.
@@ -451,6 +457,9 @@ func (s *Service) poll(ctx context.Context, kind store.TaskKind, queue string, t
 				break
 			}
 			got, err := try(ref, s.clk.Now())
+			if api.IsCode(err, api.CodeNotOwner) {
+				continue // shard moved to another node: its owner dispatches it
+			}
 			if err != nil {
 				// The lease transaction failed (e.g. the poller's context was
 				// cancelled because the worker died), so it rolled back and the
@@ -508,7 +517,7 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, fn func(tx st
 	if err != nil {
 		return err
 	}
-	return s.shards[shard].Tx(ctx, func(tx store.Tx) error { return fn(tx, local) })
+	return s.tx(ctx, shard, func(tx store.Tx) error { return fn(tx, local) })
 }
 
 // CompleteWorkflowTask records the commands produced by a workflow task.
@@ -683,9 +692,9 @@ func (s *Service) SignalWorkflow(ctx context.Context, workflowID string, req api
 		return api.Errorf(api.CodeBadRequest, "signal name is required")
 	}
 	now := s.clk.Now()
-	shard, st := s.shardFor(workflowID)
+	shard, _ := s.shardFor(workflowID)
 	var ob outbox
-	err := st.Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		ob = nil
 		// Resolve inside the transaction so the run can't close between
 		// the lookup and the append. (Never use st.* here: the shard has a
@@ -908,6 +917,9 @@ func (s *Service) LeasedTasks(ctx context.Context, owner string) ([]api.LeasedTa
 func (s *Service) ReapExpiredLeases(ctx context.Context) (int, error) {
 	total := 0
 	for i := range s.shards {
+		if !s.Serves(i) {
+			continue
+		}
 		n, err := s.reapShard(ctx, i)
 		total += n
 		if err != nil {
@@ -921,7 +933,7 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
 	var ob outbox
 	var n int
-	err := s.shards[shard].Tx(ctx, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, func(tx store.Tx) error {
 		ob = nil
 		expired, err := tx.ExpiredLeases(now, 256)
 		if err != nil {
@@ -967,15 +979,14 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 // index was missing).
 func (s *Service) ScanTasks(ctx context.Context) (int, error) {
 	added := 0
-	for shard, st := range s.shards {
-		tasks, err := st.ListTasks(ctx, store.TaskFilter{Unleased: true})
+	for shard := range s.shards {
+		if !s.Serves(shard) {
+			continue
+		}
+		n, err := s.scanShard(ctx, shard)
+		added += n
 		if err != nil {
 			return added, err
-		}
-		for _, t := range tasks {
-			if s.match.Add(string(t.Kind), t.TaskQueue, matching.Ref{Shard: shard, TaskID: t.ID, Tenant: t.Tenant, VisibleAt: t.VisibleAt}) {
-				added++
-			}
 		}
 	}
 	return added, nil

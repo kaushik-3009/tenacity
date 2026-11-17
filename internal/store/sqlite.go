@@ -95,6 +95,10 @@ type SQLiteOptions struct {
 	// Synchronous is the SQLite synchronous pragma. "FULL" (default) is
 	// required for the durability claims in DESIGN.md; tests may use "OFF".
 	Synchronous string
+	// RequireFence (cluster mode): refuse write transactions (ErrFenced)
+	// until Acquire has succeeded on this handle, so a node can never write
+	// a shard it was not given, even through a bug in its ownership checks.
+	RequireFence bool
 }
 
 // SQLite implements Store on a single SQLite file.
@@ -102,7 +106,8 @@ type SQLite struct {
 	db *sql.DB
 	// fence is the ownership epoch this handle holds (0 = unfenced: the
 	// single-node mode, where no other process may open the file).
-	fence atomic.Uint64
+	fence        atomic.Uint64
+	requireFence bool
 }
 
 // OpenSQLite opens (creating if needed) the database at path.
@@ -138,7 +143,7 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &SQLite{db: db}, nil
+	return &SQLite{db: db, requireFence: opts.RequireFence}, nil
 }
 
 // schemaVersion is stored in PRAGMA user_version.
@@ -234,6 +239,10 @@ func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
 	}
 	// The fencing check runs inside the same IMMEDIATE transaction as the
 	// writes, so no Acquire can commit between the check and the writes.
+	if s.requireFence && s.fence.Load() == 0 {
+		_ = tx.Rollback()
+		return fmt.Errorf("%w: shard not acquired by this node", ErrFenced)
+	}
 	if f := s.fence.Load(); f != 0 {
 		var cur uint64
 		if err := tx.QueryRow(`SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {

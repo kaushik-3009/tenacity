@@ -58,11 +58,37 @@ func OpenCluster(dir string, numShards int, opts SQLiteOptions) ([]*SQLite, Clus
 		}
 		meta = ClusterMeta{FormatVersion: 1, NumShards: numShards, CreatedAt: time.Now().UTC()}
 		out, _ := json.MarshalIndent(meta, "", "  ")
-		tmp := metaPath + ".tmp"
-		if err := os.WriteFile(tmp, out, 0o644); err != nil {
-			return nil, meta, err
-		}
-		if err := os.Rename(tmp, metaPath); err != nil {
+		// Several cluster nodes may create the directory at once: exactly
+		// one creates the file (O_EXCL); the others adopt it, retrying the
+		// read while the creator is still writing it.
+		f, err := os.OpenFile(metaPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		switch {
+		case err == nil:
+			_, werr := f.Write(out)
+			if cerr := f.Close(); werr == nil {
+				werr = cerr
+			}
+			if werr != nil {
+				return nil, meta, werr
+			}
+		case errors.Is(err, os.ErrExist):
+			var rerr error
+			for i := 0; i < 40; i++ {
+				var b []byte
+				if b, rerr = os.ReadFile(metaPath); rerr == nil {
+					if rerr = json.Unmarshal(b, &meta); rerr == nil {
+						break
+					}
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+			if rerr != nil {
+				return nil, meta, fmt.Errorf("read %s: %w", metaPath, rerr)
+			}
+			if meta.NumShards != numShards {
+				return nil, meta, fmt.Errorf("data dir %s was created concurrently with %d shards (asked for %d)", dir, meta.NumShards, numShards)
+			}
+		default:
 			return nil, meta, err
 		}
 	default:

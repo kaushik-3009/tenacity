@@ -185,3 +185,20 @@ func TestFencingUnderConcurrentTakeover(t *testing.T) {
 		}
 	}
 }
+
+func TestRequireFenceRefusesUnacquiredWrites(t *testing.T) {
+	s, err := OpenSQLite(filepath.Join(t.TempDir(), "s.db"), SQLiteOptions{Synchronous: "OFF", RequireFence: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := insertTask(s, "r"); !errors.Is(err, ErrFenced) {
+		t.Fatalf("write before Acquire: %v", err)
+	}
+	if err := s.Acquire(context.Background(), "n1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := insertTask(s, "r"); err != nil {
+		t.Fatal(err)
+	}
+}
