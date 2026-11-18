@@ -1,0 +1,8 @@
+﻿binary: tenacity built from branch perf/meta-idle-cost (tenacity server defaults: MetaTick 50ms, OwnershipInterval 500ms)
+node 1: working_set_mb=21 cpu_s_in_30s=0.95
+node 2: working_set_mb=22.8 cpu_s_in_30s=1.89
+node 3: working_set_mb=21.1 cpu_s_in_30s=1.16
+total: cpu_s=4 avg_cores=0.133 run_elapsed_s=40
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-tenacity\meta-1.db: log_entries=243 noops=1 durable_commit=241
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-tenacity\meta-2.db: log_entries=243 noops=1 durable_commit=242
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-tenacity\meta-3.db: log_entries=243 noops=1 durable_commit=241

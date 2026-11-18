@@ -1,0 +1,69 @@
+date: 2026-11-18T00:17:03Z  branch: perf/meta-idle-cost (uncommitted changes on 70b2c62)  go version go1.27.4 windows/amd64
+== gofmt -l .
+== go vet ./...
+vet ok
+== staticcheck ./...
+staticcheck ok
+== go build ./...
+build ok
+== go test -short -count=1 -p 2 ./...
+?   	tenacity/api	[no test files]
+?   	tenacity/cmd/chaos	[no test files]
+?   	tenacity/cmd/fairbench	[no test files]
+?   	tenacity/cmd/raftsim	[no test files]
+?   	tenacity/cmd/tenacity	[no test files]
+?   	tenacity/cmd/timerbench	[no test files]
+?   	tenacity/examples	[no test files]
+?   	tenacity/internal/chaosapp	[no test files]
+?   	tenacity/internal/clock	[no test files]
+?   	tenacity/internal/cluster	[no test files]
+ok  	tenacity/internal/effector	1.014s
+ok  	tenacity/internal/kv	0.592s
+ok  	tenacity/internal/kvsim	3.988s
+ok  	tenacity/internal/linz	0.878s
+ok  	tenacity/internal/matching	0.780s
+ok  	tenacity/internal/meta	1.782s
+ok  	tenacity/internal/ownership	1.265s
+ok  	tenacity/internal/ownership/ownsim	12.765s
+ok  	tenacity/internal/raft	0.668s
+ok  	tenacity/internal/raftsim	6.530s
+ok  	tenacity/internal/server	0.745s
+ok  	tenacity/internal/store	6.543s
+ok  	tenacity/internal/verify	1.460s
+?   	tenacity/sdk/activity	[no test files]
+?   	tenacity/sdk/client	[no test files]
+?   	tenacity/sdk/worker	[no test files]
+ok  	tenacity/sdk/workflow	0.603s
+ok  	tenacity/test/chaos	0.669s
+ok  	tenacity/test/integration	8.028s
+ok  	tenacity/test/property	0.810s
+== go test -count=1 -run 'TestCluster' ./test/integration (x10)
+ok  	tenacity/test/integration	2.789s
+ok  	tenacity/test/integration	2.241s
+ok  	tenacity/test/integration	2.124s
+ok  	tenacity/test/integration	1.977s
+ok  	tenacity/test/integration	2.109s
+ok  	tenacity/test/integration	1.899s
+ok  	tenacity/test/integration	2.003s
+ok  	tenacity/test/integration	1.796s
+ok  	tenacity/test/integration	1.803s
+ok  	tenacity/test/integration	1.892s
+== go test -count=1 -p 2 ./... (full, not -short)
+ok  	tenacity/internal/effector	0.748s
+ok  	tenacity/internal/kv	0.480s
+ok  	tenacity/internal/kvsim	5.662s
+ok  	tenacity/internal/linz	0.676s
+ok  	tenacity/internal/matching	0.658s
+ok  	tenacity/internal/meta	1.365s
+ok  	tenacity/internal/ownership	1.036s
+ok  	tenacity/internal/ownership/ownsim	13.423s
+ok  	tenacity/internal/raft	0.564s
+ok  	tenacity/internal/raftsim	17.459s
+ok  	tenacity/internal/server	0.663s
+ok  	tenacity/internal/store	6.608s
+ok  	tenacity/internal/verify	1.331s
+ok  	tenacity/sdk/workflow	0.682s
+ok  	tenacity/test/chaos	32.807s
+ok  	tenacity/test/integration	8.381s
+ok  	tenacity/test/property	2.880s
+note: the tree tested above was committed unchanged as 19462e8
