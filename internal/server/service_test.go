@@ -744,3 +744,13 @@ func TestCompletionWithUnseenSignalIsRejected(t *testing.T) {
 		t.Fatalf("completion after seeing the signal: %v", err)
 	}
 }
+
+func TestStoreStatsCountCommits(t *testing.T) {
+	f := newFixture(t)
+	f.start("a")
+	f.start("b")
+	st := f.svc.StoreStats()
+	if len(st) != 1 || st[0].Txs < 2 || st[0].Batches < 1 || st[0].Batches > st[0].Txs {
+		t.Fatalf("stats %+v", st)
+	}
+}

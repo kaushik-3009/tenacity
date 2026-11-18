@@ -45,6 +45,9 @@ func (s *Service) Handler() http.Handler {
 		q := r.URL.Query()
 		reply(w, s.MatcherStats(store.TaskKind(q.Get("kind")), q.Get("queue")), nil)
 	})
+	mux.HandleFunc("GET /v1/admin/store", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, s.StoreStats(), nil)
+	})
 	mux.HandleFunc("GET /v1/admin/leases", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.LeasedTasks(r.Context(), r.URL.Query().Get("owner"))
 		reply(w, resp, err)
