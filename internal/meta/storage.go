@@ -16,12 +16,21 @@ import (
 	"tenacity/internal/raft"
 )
 
-// Storage is a durable raft.Storage: every write is a synchronous SQLite
-// transaction (synchronous=FULL), with the log also kept in memory for
-// reads. Metadata traffic is small, and there are no snapshots (ADR-0011).
+// Storage is a durable raft.Storage: log appends and term/vote changes are
+// synchronous SQLite transactions (synchronous=FULL), with the log also kept
+// in memory for reads. There are no snapshots (ADR-0011).
+//
+// The commit index is the exception: a change of commit alone is kept in
+// memory and written with the next Append (or Close), not in a transaction
+// of its own. Raft treats commitIndex as volatile state (Figure 2); a node
+// that restarts with an older durable commit replays fewer entries at once
+// and learns the rest from the leader's next append or heartbeat. Before
+// this, every commit advance on every node cost a synced write, half of
+// the metadata group's write load (EVIDENCE E19).
 type Storage struct {
-	db  *sql.DB
-	mem raft.MemoryStorage
+	db      *sql.DB
+	mem     raft.MemoryStorage
+	durable raft.HardState // last hard state written to the database
 }
 
 // OpenStorage opens (creating if needed) the Raft log at path.
@@ -55,6 +64,7 @@ CREATE TABLE IF NOT EXISTS log (idx INTEGER PRIMARY KEY, term INTEGER NOT NULL, 
 		return nil, err
 	}
 	s.mem.SetHardState(hs)
+	s.durable = hs
 	rows, err := db.Query(`SELECT idx, term, noop, data FROM log ORDER BY idx`)
 	if err != nil {
 		db.Close()
@@ -83,8 +93,21 @@ CREATE TABLE IF NOT EXISTS log (idx INTEGER PRIMARY KEY, term INTEGER NOT NULL, 
 	return s, nil
 }
 
-// Close the database.
-func (s *Storage) Close() error { return s.db.Close() }
+// Close writes a pending commit index and closes the database.
+func (s *Storage) Close() error {
+	if hs := s.mem.HardState(); hs != s.durable {
+		if _, err := s.db.Exec(upsertHardState, hs.Term, uint64(hs.Vote), hs.Commit); err == nil {
+			s.durable = hs
+		}
+	}
+	return s.db.Close()
+}
+
+// closeWithoutFlush closes like a crash would leave it (tests only).
+func (s *Storage) closeWithoutFlush() error { return s.db.Close() }
+
+const upsertHardState = `INSERT INTO hard_state(id, term, vote, commit_idx) VALUES (0, ?, ?, ?)
+	ON CONFLICT(id) DO UPDATE SET term = excluded.term, vote = excluded.vote, commit_idx = excluded.commit_idx`
 
 func (s *Storage) HardState() raft.HardState { return s.mem.HardState() }
 func (s *Storage) LastIndex() uint64         { return s.mem.LastIndex() }
@@ -93,19 +116,23 @@ func (s *Storage) Entries(lo, hi uint64) []raft.Entry {
 	return s.mem.Entries(lo, hi)
 }
 
-// SetHardState persists term, vote and commit (skipped if unchanged).
+// SetHardState persists term and vote before returning. A change of commit
+// alone is deferred to the next Append or Close (see Storage).
 func (s *Storage) SetHardState(h raft.HardState) {
 	if h == s.mem.HardState() {
 		return
 	}
-	if _, err := s.db.Exec(`INSERT INTO hard_state(id, term, vote, commit_idx) VALUES (0, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET term = excluded.term, vote = excluded.vote, commit_idx = excluded.commit_idx`,
-		h.Term, uint64(h.Vote), h.Commit); err != nil {
+	if h.Term == s.durable.Term && h.Vote == s.durable.Vote {
+		s.mem.SetHardState(h)
+		return
+	}
+	if _, err := s.db.Exec(upsertHardState, h.Term, uint64(h.Vote), h.Commit); err != nil {
 		// Raft's safety depends on this write; continuing without it could
 		// double-vote after a restart. Crash instead.
 		panic(fmt.Sprintf("meta: persist hard state: %v", err))
 	}
 	s.mem.SetHardState(h)
+	s.durable = h
 }
 
 // Append persists entries, replacing any existing suffix from entries[0].
@@ -126,8 +153,16 @@ func (s *Storage) Append(es []raft.Entry) {
 			panic(fmt.Sprintf("meta: append: %v", err))
 		}
 	}
+	// Carry a pending commit index in the same transaction (no extra sync).
+	hs := s.mem.HardState()
+	if hs != s.durable {
+		if _, err := tx.Exec(upsertHardState, hs.Term, uint64(hs.Vote), hs.Commit); err != nil {
+			panic(fmt.Sprintf("meta: append: %v", err))
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		panic(fmt.Sprintf("meta: append: %v", err))
 	}
+	s.durable = hs
 	s.mem.Append(es)
 }

@@ -1,0 +1,8 @@
+﻿binary: tenacity built from 70b2c62 (tenacity server defaults: MetaTick 50ms, OwnershipInterval 500ms)
+node 1: working_set_mb=66.1 cpu_s_in_30s=2.75
+node 2: working_set_mb=22.3 cpu_s_in_30s=2.28
+node 3: working_set_mb=21.9 cpu_s_in_30s=1.95
+total: cpu_s=6.98 avg_cores=0.233 run_elapsed_s=40
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-tenacity\meta-1.db: log_entries=1632 noops=1 durable_commit=1630
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-tenacity\meta-2.db: log_entries=1631 noops=1 durable_commit=1629
+C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-tenacity\meta-3.db: log_entries=1632 noops=1 durable_commit=1629

@@ -827,7 +827,82 @@ kinds: p50 2.07 / 2.15 / 2.20 s, p99 7.5 / 7.4 / 9.0 s, max 11.1 / 11.7 / 31.0 s
 * The metadata Raft log has no snapshots or compaction: every ownership round appends
   1 + (other nodes) + shards entries per node (reads go through the log), about 14/s per node at
   the 500 ms default (70/s at the 100 ms used here). Fine for these runs; not for a
-  long-lived cluster.
+  long-lived cluster. (Reduced to 1 entry per round in E19.)
+
+## E19 — CPU and memory; idle cost of the metadata group cut · measured
+
+* Date: 2026-11-18 · LAPTOP-A (above), normal desktop load, one run at a time.
+* **Before:** `bin/` built from `70b2c62` (= tag v0.4.0 content). **After:** built from the
+  tree committed as `19462e8` (the change below; only docs were committed after it).
+* Tools (in `docs/evidence/e19/`): `sample.ps1` samples every `chaos.exe` process once a
+  second (working set, private bytes, cumulative CPU); `summarize.sh` sums CPU-seconds
+  per role (each process's last sample) and the peak total working set; `idle.ps1` starts
+  3 nodes with no clients, waits 10 s, then measures 30 s. Raft log entries were counted
+  from the `meta-<n>.db` files after each idle run (a throwaway reader, not committed).
+* Design record: ADR-0015. Checks at `19462e8` (fmt, vet, staticcheck, build, short and full tests,
+  `TestCluster*` 10/10): raw `docs/evidence/e19/checks.txt`, all pass.
+
+**Diagnosis.** Three idle nodes at the chaos timings used 2.6–2.75 cores. A 10 s CPU
+profile of the Raft leader (scratch build with `net/http/pprof`, not committed): 37% under
+`meta.(*Node).run`, of which 19% persisting the hard state after a commit advance and 17%
+appending proposals; 13% in the HTTP sender and 10% in the message handler (profile file
+not kept). Each ownership round made 7 KV ops
+(heartbeat, 2 peer reads, 4 shard reads), each a Raft entry, and every commit advance on
+every node was its own synced SQLite transaction.
+
+**Change (`19462e8`).** (1) `kv.Op.Also`: extra keys read in the same log entry, so a
+round is 1 entry (claims stay separate CAS ops). (2) `meta.Storage` writes a commit-only
+hard-state change with the next append or on close instead of syncing it alone; term and
+vote are still synced first. New tests: a crash that loses the pending commit still
+recovers every committed entry; the commit is carried by the next append.
+
+Idle 3-node cluster, 4 shards (raw `before/idle-*.txt`, `after/idle-*.txt`):
+
+| timings | CPU over 30 s, 3 nodes (before → after) | Raft log entries in ~40 s run (before → after) | working set per node |
+|---|---|---|---|
+| `tenacity server` defaults (50 ms tick, 500 ms rounds) | 6.98 s = 0.23 cores → 4.00 s = 0.13 cores | 1,632 → 243 | 22–66 MB → 21–23 MB |
+| chaos harness (20 ms tick, 100 ms rounds) | 82.4 s = 2.75 cores → 4.97 s = 0.17 cores | 5,702 → 1,190 | 24–67 MB → 21–23 MB |
+
+243 entries in 40 s is the expected 3 nodes × 2 rounds/s. The idle remainder (0.13 cores at
+the defaults) was not profiled.
+
+Load, 1,000 workflows, 4 workers, 4 shards, no kills or injected crashes:
+`chaos [-cluster-nodes 3] -workflows 1000 -workers 4 -kill-every 0 -p-before 0 -p-after 0 -p-wf 0`
+(raw `before/load-*`, `after/load-*`: samples CSV + report JSON; all PASS, 0 duplicates):
+
+| run | wall time (chaos report) | server CPU-seconds | worker CPU-seconds | peak working set, all processes |
+|---|---|---|---|---|
+| single node, before | 43.6 s | 27.3 | 9.3 | 140 MB |
+| single node, after (code path unchanged) | 71.6 s; rerun 24.7 s | 31.4; rerun 28.2 | 9.4; 9.1 | 139; 138 MB |
+| 3-node cluster (chaos timings), before | 51.1 s | 100.8 | 7.5 | 288 MB |
+| 3-node cluster (chaos timings), after | 39.0 s | 34.6 | 8.4 | 197 MB |
+
+Server memory stays 34–39 MB per process and workers 20–32 MB in every run.
+
+Kill runs, the E18 command at `19462e8` (raw `after/cluster-chaos-1000-seed{1,2,3}.*`):
+
+| seed | completed | node kills | worker deaths | effects applied | dup / missing | signals failed | approval timeouts | violations | all shards served again p50 / max | result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1000/1000 | 21 | 198 | 1,976 | 0 / 0 | 0 | 24 | 0 | 1,166 / 1,935 ms | PASS |
+| 2 | 1000/1000 | 12 | 165 | 1,997 | 0 / 0 | 0 | 3 | 0 | 1,133 / 1,921 ms | PASS |
+| 3 | 1000/1000 | 20 | 170 | 1,996 | 0 / 0 | 0 | 4 | 0 | 1,156 / 1,919 ms | PASS |
+
+E18 had 1,351–1,544 ms p50 and 2,272 ms max for the same measurement.
+
+**Limitations:**
+* One run per configuration (two for the single-node load). Wall time on this laptop is
+  noisy: the single-node run, whose code did not change, took 24.7–71.6 s. Compare
+  CPU-seconds, not durations; even those vary by about 15% (27.3–31.4 s single node).
+* Sampling is once a second per process; the last second of each process may be missing.
+  Disk I/O and network traffic were not measured.
+* The kill-run gain in shard re-serve time (about 1.15 s vs 1.35–1.54 s median) is three
+  runs each, different kill schedules; plausible (shorter ownership rounds) but not a
+  controlled comparison. Approval timeouts were 31 in total vs 22 in E18; they count
+  workflows whose 30 s approval window closed first, not failures.
+* Lazy commit persistence is covered by unit tests and these runs, not by the
+  deterministic simulator (raftsim uses in-memory storage).
+* The metadata log still has no compaction; it now grows by 1 entry per node per round
+  (2/s per node at the defaults).
 
 ## Resume-ready claims so far
 
@@ -890,6 +965,11 @@ Only claims fully backed by an entry above:
   were served again within 1.4–1.5 s median (2.3 s max) of a node kill with a 1 s
   failure detector. The runs exposed two real bugs (a SQLite startup race and dropped
   requests on stale ownership), both fixed with regression tests." (E18; one machine.)
+* "Profiled an idle 3-node cluster burning 2.75 cores, traced it to per-read Raft entries
+  and a synced write per commit advance, and cut it to 0.17 cores (0.23 → 0.13 at default
+  settings) and Raft log growth 6.7× at defaults; under a 1,000-workflow load at the test timings, server CPU
+  fell from 101 to 35 CPU-seconds, with crash tests still at 0 duplicates." (E19; one
+  laptop, one run per configuration.)
 
 Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
 shard count, multi-machine deployment, the cost of fencing, timer *lag* figures. Those come
