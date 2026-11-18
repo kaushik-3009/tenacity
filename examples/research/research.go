@@ -356,6 +356,9 @@ type Tools struct {
 	Search func(ctx context.Context, query string) (string, error)
 	Read   func(ctx context.Context, title string) (string, error)
 	OutDir string // where approved reports are written
+	// Publish, if set, replaces writing the report to OutDir (the
+	// acceptance gate sends it to an exactly-once effector instead).
+	Publish func(ctx context.Context, in PublishInput) (string, error)
 }
 
 // Register registers the workflow and its tool activities. The LLM provider
@@ -365,6 +368,9 @@ func Register(w *worker.Worker, t Tools) {
 	worker.RegisterActivity(w, ActivitySearch, t.Search)
 	worker.RegisterActivity(w, ActivityRead, t.Read)
 	worker.RegisterActivity(w, ActivityPublish, func(ctx context.Context, in PublishInput) (string, error) {
+		if t.Publish != nil {
+			return t.Publish(ctx, in)
+		}
 		// Idempotent: the file name is the workflow ID, so a retried
 		// attempt overwrites the same file with the same content.
 		info := activity.GetInfo(ctx)
