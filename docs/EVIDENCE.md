@@ -902,7 +902,97 @@ E18 had 1,351–1,544 ms p50 and 2,272 ms max for the same measurement.
 * Lazy commit persistence is covered by unit tests and these runs, not by the
   deterministic simulator (raftsim uses in-memory storage).
 * The metadata log still has no compaction; it now grows by 1 entry per node per round
-  (2/s per node at the defaults).
+  (2/s per node at the defaults). (Compaction added in E20.)
+
+## E20 — Raft snapshots; a message-storm bug found on the way · measured
+
+* Date: 2026-11-18 · LAPTOP-A · code: `f27d315` (snapshots, ADR-0016) + `4940e7f`
+  (bounded reply-driven appends). Simulator results are from the tree committed as
+  `4940e7f` (raft.go and sim.go byte-identical; only a test's pinned seeds changed after).
+* All raw output is in `docs/evidence/e20/`. The final simulator batch is in
+  `sim-runs.txt` with `.json` summaries. `sim-runs-v1-oom.txt`, `-v2-…` and `-v3-…` are
+  the rejected attempts described below.
+* Checks (fmt, vet, staticcheck, build, full tests, `TestCluster*` 10/10, meta snapshot
+  tests 5×): `checks.txt`, all pass.
+
+**Simulator, final code** (`raftsim`, 2 parallel, swarm profiles; 4 in 5 seeds compact,
+every 2–100 entries):
+
+| run | seeds | result | snapshots made / installed |
+|---|---|---|---|
+| Raft core | 10,000 | **0 violations** (heal p50 26, p99 572, max 2,643 steps) | 1,591,082 / 336,920 |
+| replicated KV + linearizability (`-kv`) | 2,000 | 0 violations, 96,018 ops, 23,785 retries deduplicated | 82,312 / 46,046 |
+| shard ownership + fencing (`-own`) | 1,000 | 0 violations, 110,677 stale writes fenced | 53,469 / 23,661 |
+| control: leaders read locally | 10,000 | 41 seeds flagged (expected) | |
+| control: no dedup | 1,000 | 785 seeds flagged (expected) | |
+
+New check, *Snapshot Safety*: an installed snapshot must carry the state digest every
+node had at that index, end on the committed entry's term, and never move a node
+backwards. Log Matching and Leader Completeness skip compacted prefixes.
+
+**Mutation testing** (`PARALLEL=2 bash scripts/mutate-raft.sh 1000`; `raft.go` sha256
+identical before and after):
+
+| planted bug | seeds failing (of 1,000) | first violation |
+|---|---|---|
+| leader commits old-term entries (Figure 8) | 4 | LeaderCompleteness |
+| vote ignores log up-to-date check | 906 | LeaderCompleteness |
+| follower commits past last new entry | 14 | StateMachineSafety |
+| vote not persisted | 2 | ElectionSafety |
+| truncate on every append | 271 | LeaderCompleteness / Liveness |
+| *new:* installed snapshot not handed to the state machine | 729 | Panic (apply gap) |
+| *new:* stale snapshot installed (rolls back) | 408 | Panic (compacted access) |
+| *new:* snapshot records the current term, not the entry's | 448 | Panic (Compact check) |
+| *new:* follower acks its last index instead of its commit | 13 | Panic / Liveness |
+
+9 of 9 caught. The new mutants mostly trip internal assertions (panics, recorded as
+violations) before a property check fires.
+
+**Bug found: reply-driven message storms (old, not caused by snapshots).** The first
+10,000-seed run on `f27d315` died with `out of memory` (`sim-runs-v1-oom.txt`). A guard
+added to raftsim (more than 200,000 messages in flight is a `MessageStorm` violation)
+found 7 seeds. Seeds 2502, 8221 and 8615 also storm on the pre-snapshot code `cc1a9f5`
+with the same guard. Cause: a leader answered every `MsgAppResp` with another append, so
+duplicated messages multiplied reply chains. E15 did not flag it because nothing bounded
+in-flight messages; its 58M duplicated messages and 1,636 s wall time fit that. Here the
+same seed count needed 9.4M and 198 s.
+
+Fixes tried:
+* **v2:** send only on progress and ignore stale rejections. Storms were gone, but
+  7 seeds failed liveness: catch-up fell to one batch per round trip.
+* **Probe/replicate pipelining:** 2 seeds still failed liveness. Out-of-order batches
+  kept forcing probes.
+* **v3:** a per-tick budget on all reply-driven appends. 2 seeds failed liveness
+  (44 and 4477, which pass on the old code).
+* **Final:** replies that advance `match` always send (at most one per advance); stale,
+  duplicated or rejecting replies send only within a budget of 8 per follower per tick.
+  All 16 problem seeds pass, and so do all 10,000.
+
+**Real cluster:** the E18 command at `4940e7f`, 3 node processes, default
+`SnapshotEvery` 1,000 (raw `cluster-chaos-1000-seed*.txt/.json`, meta logs
+`*-metalog.txt`):
+
+| seed | completed | node kills | dup / missing | signals failed | approval timeouts | violations | shards re-served p50 / max | meta log after run |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1000/1000 | 14 | 0 / 0 | 0 | 91 (rerun: 22) | 0 | 1,175 / 2,083 ms | snapshot @1000 (1,384 B) + 600 entries |
+| 2 | 1000/1000 | 14 | 0 / 0 | 0 | 41 | 0 | 1,156 / 1,668 ms | snapshot @1000 (1,630 B) + 515 entries |
+| 3 | 1000/1000 | 19 | 0 / 0 | 0 | 54 | 0 | 1,201 / 2,573 ms | snapshot @2000 (2,601 B) + 95 entries |
+
+Every node compacted, and nodes killed and restarted mid-run caught up (all three logs
+end at the same index).
+
+**Limitations:**
+* **Approval timeouts are noisy:** seed 1 gave 91 and then 22 on this code, and 24 (E19)
+  and 38 (`baseline-cc1a9f5-seed1.txt`) on the previous commit. They count workflows whose
+  30 s approval window closed first, not failures, but 91 is the highest seen and the
+  spread is not explained.
+* **Session growth:** snapshots grow with client sessions (one per node process; never
+  expired). 1.4–2.6 KB here.
+* **No HTTP snapshot transfer in the simulator:** raftsim exercises snapshot transfer in
+  its own network model. Over HTTP it is covered by `TestClusterFollowerCatchesUpViaSnapshot`
+  and these runs.
+* **Budget not tuned:** the value 8 was picked, not tuned. Heal-time convergence stays
+  close to the 3,000-step bound for the worst profiles (max 2,643).
 
 ## Resume-ready claims so far
 
@@ -965,6 +1055,12 @@ Only claims fully backed by an entry above:
   were served again within 1.4–1.5 s median (2.3 s max) of a node kill with a 1 s
   failure detector. The runs exposed two real bugs (a SQLite startup race and dropped
   requests on stale ownership), both fixed with regression tests." (E18; one machine.)
+* "Added Raft log compaction and snapshot transfer, with a new Snapshot Safety check in the
+  deterministic simulator: 0 violations over 10,000 seeds with 1.59M compactions and 337k
+  snapshot installs; 9 of 9 planted Raft and snapshot bugs caught. Testing exposed an old
+  message-storm bug (reply chains amplified by duplication; 200k+ messages in flight) that
+  earlier runs had missed; bounded it and confirmed liveness on the same 10,000 seeds."
+  (E20, E15)
 * "Profiled an idle 3-node cluster burning 2.75 cores, traced it to per-read Raft entries
   and a synced write per commit advance, and cut it to 0.17 cores (0.23 → 0.13 at default
   settings) and Raft log growth 6.7× at defaults; under a 1,000-workflow load at the test timings, server CPU

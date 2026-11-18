@@ -51,7 +51,8 @@ func OpenStorage(path string) (*Storage, error) {
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`
 CREATE TABLE IF NOT EXISTS hard_state (id INTEGER PRIMARY KEY CHECK (id = 0), term INTEGER NOT NULL, vote INTEGER NOT NULL, commit_idx INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS log (idx INTEGER PRIMARY KEY, term INTEGER NOT NULL, noop INTEGER NOT NULL, data BLOB);`); err != nil {
+CREATE TABLE IF NOT EXISTS log (idx INTEGER PRIMARY KEY, term INTEGER NOT NULL, noop INTEGER NOT NULL, data BLOB);
+CREATE TABLE IF NOT EXISTS snapshot (id INTEGER PRIMARY KEY CHECK (id = 0), idx INTEGER NOT NULL, term INTEGER NOT NULL, data BLOB NOT NULL);`); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -65,7 +66,18 @@ CREATE TABLE IF NOT EXISTS log (idx INTEGER PRIMARY KEY, term INTEGER NOT NULL, 
 	}
 	s.mem.SetHardState(hs)
 	s.durable = hs
-	rows, err := db.Query(`SELECT idx, term, noop, data FROM log ORDER BY idx`)
+	var snap raft.Snapshot
+	switch err := db.QueryRow(`SELECT idx, term, data FROM snapshot WHERE id = 0`).Scan(&snap.Index, &snap.Term, &snap.Data); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		db.Close()
+		return nil, err
+	default:
+		s.mem.InstallSnapshot(snap)
+	}
+	// Compact and InstallSnapshot delete covered entries in the same
+	// transaction that writes the snapshot; the filter is only defensive.
+	rows, err := db.Query(`SELECT idx, term, noop, data FROM log WHERE idx > ? ORDER BY idx`, snap.Index)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -110,8 +122,44 @@ const upsertHardState = `INSERT INTO hard_state(id, term, vote, commit_idx) VALU
 	ON CONFLICT(id) DO UPDATE SET term = excluded.term, vote = excluded.vote, commit_idx = excluded.commit_idx`
 
 func (s *Storage) HardState() raft.HardState { return s.mem.HardState() }
+func (s *Storage) Snapshot() raft.Snapshot   { return s.mem.Snapshot() }
+func (s *Storage) FirstIndex() uint64        { return s.mem.FirstIndex() }
 func (s *Storage) LastIndex() uint64         { return s.mem.LastIndex() }
-func (s *Storage) Term(i uint64) uint64      { return s.mem.Term(i) }
+
+// Compact writes snap and deletes the log it covers, in one transaction.
+func (s *Storage) Compact(snap raft.Snapshot) {
+	s.writeSnapshot(snap, `DELETE FROM log WHERE idx <= ?`, snap.Index)
+	s.mem.Compact(snap)
+}
+
+// InstallSnapshot writes snap and deletes the whole log, in one transaction.
+func (s *Storage) InstallSnapshot(snap raft.Snapshot) {
+	s.writeSnapshot(snap, `DELETE FROM log`)
+	s.mem.InstallSnapshot(snap)
+}
+
+func (s *Storage) writeSnapshot(snap raft.Snapshot, del string, args ...any) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		panic(fmt.Sprintf("meta: snapshot: %v", err))
+	}
+	defer tx.Rollback()
+	data := snap.Data
+	if data == nil {
+		data = []byte{}
+	}
+	if _, err := tx.Exec(`INSERT INTO snapshot(id, idx, term, data) VALUES (0, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET idx = excluded.idx, term = excluded.term, data = excluded.data`, snap.Index, snap.Term, data); err != nil {
+		panic(fmt.Sprintf("meta: snapshot: %v", err))
+	}
+	if _, err := tx.Exec(del, args...); err != nil {
+		panic(fmt.Sprintf("meta: snapshot: %v", err))
+	}
+	if err := tx.Commit(); err != nil {
+		panic(fmt.Sprintf("meta: snapshot: %v", err))
+	}
+}
+func (s *Storage) Term(i uint64) uint64 { return s.mem.Term(i) }
 func (s *Storage) Entries(lo, hi uint64) []raft.Entry {
 	return s.mem.Entries(lo, hi)
 }

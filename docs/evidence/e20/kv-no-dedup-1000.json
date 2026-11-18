@@ -1,0 +1,122 @@
+{
+  "seeds": 1000,
+  "first_seed": 1,
+  "config_of_first_seed": {
+    "Seed": 1,
+    "Nodes": 3,
+    "Steps": 1709,
+    "ElectionTick": 10,
+    "HeartbeatTick": 1,
+    "MinDelay": 1,
+    "MaxDelay": 2,
+    "DropRate": 0.1823524508715571,
+    "DupRate": 0.03706781945404032,
+    "PCrash": 0.015944052511127373,
+    "PRestart": 0.03627240839806812,
+    "PPartition": 0.016211852555670144,
+    "PHeal": 0.025728078458735388,
+    "PCrashLeader": 0.018955939696495058,
+    "MaxEntriesPerMsg": 1,
+    "ClockSkew": true,
+    "ProposeRate": 0.7338126314579532,
+    "HealSteps": 3000,
+    "SnapshotEvery": 5
+  },
+  "failed_seeds": 785,
+  "violations_by_kind": {
+    "Linearizability": 785
+  },
+  "first_failures": [
+    {
+      "Seed": 1,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "11-op history on key \"k1\" is not linearizable"
+    },
+    {
+      "Seed": 2,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "19-op history on key \"k1\" is not linearizable"
+    },
+    {
+      "Seed": 3,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "16-op history on key \"k1\" is not linearizable"
+    },
+    {
+      "Seed": 5,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "92-op history on key \"k0\" is not linearizable"
+    },
+    {
+      "Seed": 7,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "21-op history on key \"k3\" is not linearizable"
+    },
+    {
+      "Seed": 8,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "30-op history on key \"k0\" is not linearizable"
+    },
+    {
+      "Seed": 9,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "21-op history on key \"k1\" is not linearizable"
+    },
+    {
+      "Seed": 10,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "20-op history on key \"k1\" is not linearizable"
+    },
+    {
+      "Seed": 11,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "19-op history on key \"k0\" is not linearizable"
+    },
+    {
+      "Seed": 12,
+      "Step": 0,
+      "Kind": "Linearizability",
+      "Detail": "60-op history on key \"k0\" is not linearizable"
+    }
+  ],
+  "totals": {
+    "committed_entries": 80817,
+    "crashes": 38226,
+    "delivered": 6230677,
+    "dropped": 1872206,
+    "duplicated": 373151,
+    "elections": 20502,
+    "partitions": 19931,
+    "restarts": 37356,
+    "snapshots": 42930,
+    "snapshots_installed": 23479
+  },
+  "heal_steps_to_converge": {
+    "max": 174,
+    "p50": 55,
+    "p99": 133
+  },
+  "kv": {
+    "Ops": 48829,
+    "Retries": 234903,
+    "Redirects": 116747,
+    "DupCommits": 0,
+    "MaxHistoryOp": 174
+  },
+  "wall_s": 9.2570699,
+  "parallel": 2,
+  "environment": {
+    "go": "go1.27.4",
+    "goos": "windows",
+    "num_cpu": 8
+  }
+}

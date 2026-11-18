@@ -1,0 +1,300 @@
+SHA f27d315 2026-11-18T04:46:24Z
+== raftsim -seeds 10000 -parallel 2 (swarm)
+runtime: VirtualAlloc of 1528143872 bytes failed with errno=1455
+fatal error: out of memory
+
+runtime stack:
+runtime.throw({0x7ff6490eefaa?, 0x97339ff580?})
+	C:/Program Files/Go/src/runtime/panic.go:1245 +0x4d fp=0x97339ff548 sp=0x97339ff518 pc=0x7ff64900e58d
+runtime.sysUsedOS(0x12916572a000, 0x5b15a000)
+	C:/Program Files/Go/src/runtime/mem_windows.go:83 +0x1e5 fp=0x97339ff5c8 sp=0x97339ff548 pc=0x7ff648fb5605
+runtime.sysUsed(...)
+	C:/Program Files/Go/src/runtime/mem.go:91
+runtime.(*mheap).allocSpan(0x7ff649296940, 0x2d8ad, 0x0, 0x0)
+	C:/Program Files/Go/src/runtime/mheap.go:1395 +0x4a7 fp=0x97339ff678 sp=0x97339ff5c8 pc=0x7ff648fca427
+runtime.(*mheap).alloc.func1()
+	C:/Program Files/Go/src/runtime/mheap.go:1008 +0x5c fp=0x97339ff6c0 sp=0x97339ff678 pc=0x7ff649006a3c
+runtime.systemstack(0x128f45ce6f00)
+	C:/Program Files/Go/src/runtime/asm_amd64.s:531 +0x49 fp=0x97339ff6d0 sp=0x97339ff6c0 pc=0x7ff649012ca9
+
+goroutine 8 gp=0x128f45ce7680 m=4 mp=0x128f45cf1808 [running]:
+runtime.systemstack_switch()
+	C:/Program Files/Go/src/runtime/asm_amd64.s:481 +0x8 fp=0x128f45cbf180 sp=0x128f45cbf170 pc=0x7ff649012c48
+runtime.(*mheap).alloc(0x5b15a000?, 0x2d8ad?, 0x8?)
+	C:/Program Files/Go/src/runtime/mheap.go:1002 +0x57 fp=0x128f45cbf1c8 sp=0x128f45cbf180 pc=0x7ff648fc9bb7
+runtime.(*mcache).allocLarge(0x128f45cbf290?, 0x5b15a000, 0x0)
+	C:/Program Files/Go/src/runtime/mcache.go:257 +0x7f fp=0x128f45cbf218 sp=0x128f45cbf1c8 pc=0x7ff648fb2c7f
+runtime.mallocgcLarge(0x128f45ce7680?, 0x7ff649262330, 0x1)
+	C:/Program Files/Go/src/runtime/malloc.go:1709 +0x79 fp=0x128f45cbf270 sp=0x128f45cbf218 pc=0x7ff648fac819
+runtime.mallocgc(0x5b15a000, 0x7ff649262330, 0x1)
+	C:/Program Files/Go/src/runtime/malloc.go:1137 +0x11a fp=0x128f45cbf2a0 sp=0x128f45cbf270 pc=0x7ff64900c9ba
+runtime.growslice(0x1290455c4000, 0x6db9a6?, 0x6db9a5?, 0x1?, 0x7ff649262330)
+	C:/Program Files/Go/src/runtime/slice.go:273 +0x507 fp=0x128f45cbf310 sp=0x128f45cbf2a0 pc=0x7ff649010007
+tenacity/internal/raftsim.(*Sim).deliver(0x128f45c8e000)
+	D:/Projects/tenacity/internal/raftsim/sim.go:348 +0x2ac fp=0x128f45cbf628 sp=0x128f45cbf310 pc=0x7ff6490d232c
+tenacity/internal/raftsim.(*Sim).step(0x128f45c8e000)
+	D:/Projects/tenacity/internal/raftsim/sim.go:571 +0x26 fp=0x128f45cbf690 sp=0x128f45cbf628 pc=0x7ff6490d5a86
+tenacity/internal/raftsim.(*Sim).Run(0x128f45c8e000)
+	D:/Projects/tenacity/internal/raftsim/sim.go:599 +0x9e fp=0x128f45cbf848 sp=0x128f45cbf690 pc=0x7ff6490d5d5e
+main.main.func2()
+	D:/Projects/tenacity/cmd/raftsim/main.go:116 +0x82e fp=0x128f45cbffe0 sp=0x128f45cbf848 pc=0x7ff6490ebfae
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cbffe8 sp=0x128f45cbffe0 pc=0x7ff6490147c1
+created by main.main in goroutine 1
+	D:/Projects/tenacity/cmd/raftsim/main.go:93 +0x5d1
+
+goroutine 1 gp=0x128f45ce6000 m=nil [sync.WaitGroup.Wait, 7 minutes]:
+runtime.gopark(0x7ff649296280?, 0x9733bff638?, 0x60?, 0xb2?, 0x128f461976f8?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f46197670 sp=0x128f46197650 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.semacquire1(0x128f45c9a258, 0x0, 0x1, 0x0, 0x19)
+	C:/Program Files/Go/src/runtime/sema.go:192 +0x245 fp=0x128f461976d8 sp=0x128f46197670 pc=0x7ff648fecda5
+sync.runtime_SemacquireWaitGroup(0x128f461979b8?, 0x1?)
+	C:/Program Files/Go/src/runtime/sema.go:114 +0x2e fp=0x128f46197710 sp=0x128f461976d8 pc=0x7ff64900f88e
+sync.(*WaitGroup).Wait(0x128f45c9a250)
+	C:/Program Files/Go/src/sync/waitgroup.go:206 +0x85 fp=0x128f46197738 sp=0x128f46197710 pc=0x7ff64901ffa5
+main.main()
+	D:/Projects/tenacity/cmd/raftsim/main.go:124 +0x7c5 fp=0x128f46197eb8 sp=0x128f46197738 pc=0x7ff6490ea0e5
+runtime.main()
+	C:/Program Files/Go/src/runtime/proc.go:302 +0x3fb fp=0x128f46197fe0 sp=0x128f46197eb8 pc=0x7ff648fdc7bb
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f46197fe8 sp=0x128f46197fe0 pc=0x7ff6490147c1
+
+goroutine 2 gp=0x128f45ce6780 m=nil [force gc (idle), 25 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45ce9fa8 sp=0x128f45ce9f88 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.forcegchelper()
+	C:/Program Files/Go/src/runtime/proc.go:387 +0xb8 fp=0x128f45ce9fe0 sp=0x128f45ce9fa8 pc=0x7ff648fdca58
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45ce9fe8 sp=0x128f45ce9fe0 pc=0x7ff6490147c1
+created by runtime.init.7 in goroutine 1
+	C:/Program Files/Go/src/runtime/proc.go:375 +0x1a
+
+goroutine 3 gp=0x128f45ce6b40 m=nil [GC sweep wait]:
+runtime.gopark(0x7ff64928f301?, 0x7ff64928f360?, 0x8?, 0x9?, 0x1?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45cebf88 sp=0x128f45cebf68 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.bgsweep(0x128f45cf6000)
+	C:/Program Files/Go/src/runtime/mgcsweep.go:324 +0x151 fp=0x128f45cebfc8 sp=0x128f45cebf88 pc=0x7ff648fc67b1
+runtime.gcenable.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:214 +0x17 fp=0x128f45cebfe0 sp=0x128f45cebfc8 pc=0x7ff649005c97
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cebfe8 sp=0x128f45cebfe0 pc=0x7ff6490147c1
+created by runtime.gcenable in goroutine 1
+	C:/Program Files/Go/src/runtime/mgc.go:214 +0x66
+
+goroutine 4 gp=0x128f45ce6d20 m=nil [GC scavenge wait]:
+runtime.gopark(0x10000?, 0x48c749?, 0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45cfdf78 sp=0x128f45cfdf58 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.(*scavengerState).park(0x7ff64928f820)
+	C:/Program Files/Go/src/runtime/mgcscavenge.go:425 +0x49 fp=0x128f45cfdfa8 sp=0x128f45cfdf78 pc=0x7ff648fc42c9
+runtime.bgscavenge(0x128f45cf6000)
+	C:/Program Files/Go/src/runtime/mgcscavenge.go:658 +0x59 fp=0x128f45cfdfc8 sp=0x128f45cfdfa8 pc=0x7ff648fc4839
+runtime.gcenable.gowrap2()
+	C:/Program Files/Go/src/runtime/mgc.go:215 +0x17 fp=0x128f45cfdfe0 sp=0x128f45cfdfc8 pc=0x7ff649005c57
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cfdfe8 sp=0x128f45cfdfe0 pc=0x7ff6490147c1
+created by runtime.gcenable in goroutine 1
+	C:/Program Files/Go/src/runtime/mgc.go:215 +0xa5
+
+goroutine 5 gp=0x128f45ce70e0 m=nil [GOMAXPROCS updater (idle), 25 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45cfff88 sp=0x128f45cfff68 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.updateMaxProcsGoroutine()
+	C:/Program Files/Go/src/runtime/proc.go:7146 +0xe7 fp=0x128f45cfffe0 sp=0x128f45cfff88 pc=0x7ff648fe9607
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cfffe8 sp=0x128f45cfffe0 pc=0x7ff6490147c1
+created by runtime.defaultGOMAXPROCSUpdateEnable in goroutine 1
+	C:/Program Files/Go/src/runtime/proc.go:7134 +0x37
+
+goroutine 6 gp=0x128f45ce72c0 m=nil [finalizer wait, 25 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45cf9e20 sp=0x128f45cf9e00 pc=0x7ff64900e6aa
+runtime.runFinalizers()
+	C:/Program Files/Go/src/runtime/mfinal.go:210 +0x107 fp=0x128f45cf9fe0 sp=0x128f45cf9e20 pc=0x7ff648fb79a7
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cf9fe8 sp=0x128f45cf9fe0 pc=0x7ff6490147c1
+created by runtime.createfing in goroutine 1
+	C:/Program Files/Go/src/runtime/mfinal.go:172 +0x3d
+
+goroutine 7 gp=0x128f45ce74a0 m=nil [cleanup wait, 25 minutes]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45cfbf68 sp=0x128f45cfbf48 pc=0x7ff64900e6aa
+runtime.goparkunlock(...)
+	C:/Program Files/Go/src/runtime/proc.go:480
+runtime.(*cleanupQueue).dequeue(0x7ff64928f960)
+	C:/Program Files/Go/src/runtime/mcleanup.go:522 +0xd3 fp=0x128f45cfbfa0 sp=0x128f45cfbf68 pc=0x7ff648fb47d3
+runtime.runCleanups()
+	C:/Program Files/Go/src/runtime/mcleanup.go:718 +0x45 fp=0x128f45cfbfe0 sp=0x128f45cfbfa0 pc=0x7ff648fb4e45
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45cfbfe8 sp=0x128f45cfbfe0 pc=0x7ff6490147c1
+created by runtime.(*cleanupQueue).createGs in goroutine 1
+	C:/Program Files/Go/src/runtime/mcleanup.go:672 +0xa5
+
+goroutine 10 gp=0x128f460f23c0 m=nil [GC worker (idle), 2 minutes]:
+runtime.gopark(0x14106a98d5620?, 0x3?, 0x5c?, 0x1b?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45d23f40 sp=0x128f45d23f20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f45d23fc8 sp=0x128f45d23f40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f45d23fe0 sp=0x128f45d23fc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45d23fe8 sp=0x128f45d23fe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 18 gp=0x128f46182000 m=nil [GC worker (idle)]:
+runtime.gopark(0x7ff6492d54a0?, 0x1?, 0x58?, 0xfc?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45d1ff40 sp=0x128f45d1ff20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f45d1ffc8 sp=0x128f45d1ff40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f45d1ffe0 sp=0x128f45d1ffc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45d1ffe8 sp=0x128f45d1ffe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 19 gp=0x128f461821e0 m=nil [GC worker (idle)]:
+runtime.gopark(0x14123653d7f14?, 0x3?, 0x2c?, 0x3?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f45d21f40 sp=0x128f45d21f20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f45d21fc8 sp=0x128f45d21f40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f45d21fe0 sp=0x128f45d21fc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f45d21fe8 sp=0x128f45d21fe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 20 gp=0x128f461823c0 m=nil [GC worker (idle)]:
+runtime.gopark(0x14123653d7f14?, 0x3?, 0x64?, 0x3d?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f4618bf40 sp=0x128f4618bf20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f4618bfc8 sp=0x128f4618bf40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f4618bfe0 sp=0x128f4618bfc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f4618bfe8 sp=0x128f4618bfe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 21 gp=0x128f461825a0 m=nil [GC worker (idle)]:
+runtime.gopark(0x14123653d7f14?, 0x3?, 0x74?, 0xfb?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f4618df40 sp=0x128f4618df20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f4618dfc8 sp=0x128f4618df40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f4618dfe0 sp=0x128f4618dfc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f4618dfe8 sp=0x128f4618dfe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 22 gp=0x128f46182780 m=nil [GC worker (idle)]:
+runtime.gopark(0x14123653d7f14?, 0x3?, 0x40?, 0x5c?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f46187f40 sp=0x128f46187f20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f46187fc8 sp=0x128f46187f40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f46187fe0 sp=0x128f46187fc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f46187fe8 sp=0x128f46187fe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 23 gp=0x128f46182960 m=nil [GC worker (idle)]:
+runtime.gopark(0x7ff6492d54a0?, 0x1?, 0xf8?, 0x57?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f46189f40 sp=0x128f46189f20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f46189fc8 sp=0x128f46189f40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f46189fe0 sp=0x128f46189fc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f46189fe8 sp=0x128f46189fe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+
+goroutine 24 gp=0x128f46182b40 m=nil [GC worker (idle)]:
+runtime.gopark(0x7ff649275478?, 0x128f46184c00?, 0x1c?, 0xa?, 0x0?)
+	C:/Program Files/Go/src/runtime/proc.go:474 +0xca fp=0x128f46195f40 sp=0x128f46195f20 pc=0x7ff64900e6aa
+runtime.gcBgMarkWorker(0x128f45cae2a0)
+	C:/Program Files/Go/src/runtime/mgc.go:1807 +0xeb fp=0x128f46195fc8 sp=0x128f46195f40 pc=0x7ff648fbac2b
+runtime.gcBgMarkStartWorkers.gowrap1()
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0x17 fp=0x128f46195fe0 sp=0x128f46195fc8 pc=0x7ff649006197
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x128f46195fe8 sp=0x128f46195fe0 pc=0x7ff6490147c1
+created by runtime.gcBgMarkStartWorkers in goroutine 9
+	C:/Program Files/Go/src/runtime/mgc.go:1711 +0xfc
+== raftsim -kv -seeds 2000
+seeds 1..2000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=20.5s
+totals: map[committed_entries:160121 crashes:77937 delivered:12525805 dropped:3715156 duplicated:736758 elections:41286 partitions:39401 restarts:76157 snapshots:82413 snapshots_installed:46217]
+kv: ops=96165 retries=465041 redirects=231356 deduplicated_commits=23810 largest_key_history=216
+heal steps to converge: map[max:234 p50:56 p99:137]
+failed seeds: 0  violations by kind: map[]
+== raftsim -own -seeds 1000
+seeds 1..1000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=11.7s
+totals: map[committed_entries:97423 crashes:38433 delivered:8414031 dropped:1923327 duplicated:441888 elections:20570 partitions:19779 restarts:37530 snapshots:53652 snapshots_installed:23637]
+kv: ops=65014 retries=220530 redirects=110515 deduplicated_commits=12429 largest_key_history=349
+ownership: map[acquires_rejected:109 claims_lost:2900 claims_won:7610 late_writes_sent:17516 pauses:24601 steals_attempted:4491 writes_accepted:614344 writes_fenced:110356]
+heal steps to converge: map[max:352 p50:79 p99:284]
+failed seeds: 0  violations by kind: map[]
+== raftsim -kv -kv-local-reads -seeds 10000 (negative control)
+seeds 1..10000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=81.6s
+totals: map[committed_entries:572953 crashes:396891 delivered:53989873 dropped:17332059 duplicated:3274612 elections:211156 partitions:200712 restarts:388165 snapshots:291555 snapshots_installed:217214]
+kv: ops=487290 retries=2262724 redirects=1137356 deduplicated_commits=74851 largest_key_history=240
+heal steps to converge: map[max:284 p50:56 p99:138]
+failed seeds: 40  violations by kind: map[Linearizability:40]
+== raftsim -kv -kv-no-dedup -seeds 1000 (negative control)
+seeds 1..1000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=9.1s
+totals: map[committed_entries:81074 crashes:38397 delivered:6349782 dropped:1875808 duplicated:378144 elections:20441 partitions:19853 restarts:37530 snapshots:43181 snapshots_installed:23563]
+kv: ops=49141 retries=234237 redirects=116167 deduplicated_commits=0 largest_key_history=210
+heal steps to converge: map[max:192 p50:56 p99:126]
+failed seeds: 787  violations by kind: map[Linearizability:787]
+== PARALLEL=2 bash scripts/mutate-raft.sh 1000
+== figure8-commit-old-term
+failed seeds: 4  violations by kind: map[LeaderCompleteness:4]
+   seed=6 step=504 LeaderCompleteness: leader 5 (term 16) has a different entry at committed index 151
+   seed=703 step=673 LeaderCompleteness: leader 1 (term 34) has a different entry at committed index 39
+== vote-ignores-log-up-to-date
+failed seeds: 904  violations by kind: map[LeaderCompleteness:900 StateMachineSafety:8]
+   seed=1 step=283 LeaderCompleteness: leader 3 (term 9) has a different entry at committed index 39
+   seed=2 step=243 LeaderCompleteness: leader 1 (term 12) has a different entry at committed index 40
+== follower-commit-past-last-new
+failed seeds: 17  violations by kind: map[StateMachineSafety:184]
+   seed=38 step=1927 StateMachineSafety: node 3 applied (term 56) at index 99, another node applied (term 57)
+   seed=48 step=1862 StateMachineSafety: node 3 applied (term 34) at index 80, another node applied (term 41)
+== vote-not-persisted
+failed seeds: 3  violations by kind: map[ElectionSafety:3 LogMatching:1]
+   seed=19 step=1101 ElectionSafety: nodes 2 and 1 both leader in term 21
+   seed=61 step=1434 ElectionSafety: nodes 2 and 3 both leader in term 22
+== truncate-on-every-append
+failed seeds: 275  violations by kind: map[LeaderCompleteness:87 Liveness:188]
+   seed=2 step=678 LeaderCompleteness: leader 3 (term 27) has a different entry at committed index 275
+   seed=7 step=4285 Liveness: no convergence within 3000 steps after healing (max term 47, leader 1)
+== snapshot-installed-not-restored
+failed seeds: 730  violations by kind: map[Panic:730]
+   seed=1 step=73 Panic: raft: Entries(9,11) with first index 11, last index 10
+   seed=2 step=259 Panic: raft: Entries(99,104) with first index 102, last index 105
+== install-stale-snapshot
+failed seeds: 406  violations by kind: map[Panic:406]
+   seed=6 step=73 Panic: raft: Term(29) compacted (snapshot at 31)
+   seed=12 step=2289 Panic: raft: Term(438) compacted (snapshot at 440)
+== snapshot-wrong-term
+failed seeds: 442  violations by kind: map[Panic:442]
+   seed=1 step=1408 Panic: raft: Compact(69, term 58) with snapshot 40, last index 69
+   seed=6 step=312 Panic: raft: Compact(109, term 9) with snapshot 95, last index 109
+== ack-last-index-not-commit
+failed seeds: 10  violations by kind: map[Liveness:1 Panic:9]
+   seed=191 step=5591 Liveness: no convergence within 3000 steps after healing (max term 15, leader 1)
+   seed=202 step=1410 Panic: raft: Term(116) beyond last index 115
+== git diff --stat after mutations
+done

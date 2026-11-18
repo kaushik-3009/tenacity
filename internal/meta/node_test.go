@@ -38,11 +38,15 @@ type testCluster struct {
 	dir   string
 	peers map[raft.NodeID]string
 	nodes map[raft.NodeID]*testNode
+	// snapEvery is Config.SnapshotEvery for every node (0 = default).
+	snapEvery int
 }
 
-func newCluster(t *testing.T, size int) *testCluster {
+func newCluster(t *testing.T, size int) *testCluster { return newClusterSnap(t, size, 0) }
+
+func newClusterSnap(t *testing.T, size, snapEvery int) *testCluster {
 	t.Helper()
-	c := &testCluster{t: t, dir: t.TempDir(), peers: map[raft.NodeID]string{}, nodes: map[raft.NodeID]*testNode{}}
+	c := &testCluster{t: t, dir: t.TempDir(), peers: map[raft.NodeID]string{}, nodes: map[raft.NodeID]*testNode{}, snapEvery: snapEvery}
 	lns := map[raft.NodeID]net.Listener{}
 	for i := 1; i <= size; i++ {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -78,7 +82,7 @@ func (c *testCluster) start(id raft.NodeID, ln net.Listener) {
 			c.t.Fatal(err)
 		}
 	}
-	n, err := Start(Config{ID: id, Peers: c.peers, Dir: c.dir, Tick: 10 * time.Millisecond,
+	n, err := Start(Config{ID: id, Peers: c.peers, Dir: c.dir, Tick: 10 * time.Millisecond, SnapshotEvery: c.snapEvery,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		c.t.Fatal(err)
@@ -188,5 +192,49 @@ func TestClusterConcurrentAppendsExactlyOnce(t *testing.T) {
 			t.Fatalf("appends = %d, want %d", len(r.Value), per*len(c.nodes))
 		}
 		break
+	}
+}
+
+// With frequent compaction, a follower that was down while the others
+// compacted catches up via a snapshot sent over HTTP, keeps client
+// sessions (a retried request does not execute twice), and restarts from
+// its own snapshot.
+func TestClusterFollowerCatchesUpViaSnapshot(t *testing.T) {
+	c := newClusterSnap(t, 3, 5)
+	l := c.leader()
+	var down raft.NodeID
+	for id := range c.nodes {
+		if id != l {
+			down = id
+			break
+		}
+	}
+	c.kill(down)
+	for i := 0; i < 30; i++ {
+		do(t, c.nodes[l].n, kv.Op{Type: kv.Append, Key: "k", Value: "."})
+	}
+	c.start(down, nil)
+	want := c.nodes[l].n.Status().Commit
+	deadline := time.Now().Add(10 * time.Second)
+	for c.nodes[down].n.Status().Commit < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("restarted follower stuck at commit %d, want %d", c.nodes[down].n.Status().Commit, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// Stop it to read its state without racing its run loop.
+	n := c.nodes[down].n
+	c.kill(down)
+	if n.st.Snapshot().Index == 0 {
+		t.Fatal("follower caught up without a snapshot (test did not exercise snapshots)")
+	}
+	if got := n.sm.Read("k"); len(got) != 30 {
+		t.Fatalf("follower state after snapshot: %d appends, want 30", len(got))
+	}
+
+	// Restart from its own snapshot and log.
+	c.start(down, nil)
+	if r := do(t, c.nodes[down].n, kv.Op{Type: kv.Get, Key: "k"}); len(r.Value) != 30 {
+		t.Fatalf("after restart: %d appends", len(r.Value))
 	}
 }

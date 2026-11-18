@@ -124,3 +124,41 @@ func TestCommitOnlyChangeIsDeferred(t *testing.T) {
 		t.Fatalf("commit not carried by Append: durable commit %d", c)
 	}
 }
+
+// Compaction and installed snapshots survive a reopen; covered entries are
+// gone from the log table.
+func TestSnapshotPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raft.db")
+	s, _ := OpenStorage(path)
+	s.SetHardState(raft.HardState{Term: 2, Vote: 1})
+	s.Append([]raft.Entry{{Term: 2, Index: 1, Data: []byte("a")}, {Term: 2, Index: 2, Data: []byte("b")}, {Term: 2, Index: 3, Data: []byte("c")}})
+	s.Compact(raft.Snapshot{Index: 2, Term: 2, Data: []byte("state@2")})
+	s.closeWithoutFlush()
+
+	s2, err := OpenStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sn := s2.Snapshot(); sn.Index != 2 || sn.Term != 2 || string(sn.Data) != "state@2" {
+		t.Fatalf("snapshot after reopen: %+v", sn)
+	}
+	if s2.FirstIndex() != 3 || s2.LastIndex() != 3 || string(s2.Entries(3, 4)[0].Data) != "c" {
+		t.Fatalf("log after reopen: first %d last %d", s2.FirstIndex(), s2.LastIndex())
+	}
+	var rows int
+	_ = s2.db.QueryRow(`SELECT COUNT(*) FROM log`).Scan(&rows)
+	if rows != 1 {
+		t.Fatalf("%d log rows, want 1 (compacted rows deleted)", rows)
+	}
+	s2.InstallSnapshot(raft.Snapshot{Index: 10, Term: 4, Data: []byte("state@10")})
+	s2.closeWithoutFlush()
+
+	s3, _ := OpenStorage(path)
+	defer s3.Close()
+	if sn := s3.Snapshot(); sn.Index != 10 || s3.FirstIndex() != 11 || s3.LastIndex() != 10 {
+		t.Fatalf("after install+reopen: snapshot %+v first %d last %d", sn, s3.FirstIndex(), s3.LastIndex())
+	}
+	if s3.Term(10) != 4 {
+		t.Fatalf("term at snapshot index %d", s3.Term(10))
+	}
+}

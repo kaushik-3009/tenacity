@@ -185,3 +185,100 @@ func TestPartitionedLeaderStepsDown(t *testing.T) {
 		t.Fatalf("old leader did not catch up")
 	}
 }
+
+// A follower cut off while the leader compacts its log catches up through
+// the leader's snapshot, then through normal appends; restarted, it
+// restores the snapshot before replaying the entries after it.
+func TestLaggingFollowerCatchesUpViaSnapshot(t *testing.T) {
+	nw := newNet(t, 3)
+	nw.tickAll(30)
+	l := nw.leader()
+	if l == nil {
+		t.Fatal("no leader")
+	}
+	var lag NodeID
+	for id := range nw.nodes {
+		if id != l.id {
+			lag = id
+			break
+		}
+	}
+	nw.cut[lag] = true
+	for i := 0; i < 10; i++ {
+		l.Propose([]byte{byte('a' + i)})
+	}
+	nw.tickAll(3)
+	snapIdx := l.Status().Commit
+	for id, n := range nw.nodes {
+		if id != lag && !n.Compact(snapIdx, []byte("state")) {
+			t.Fatalf("node %d refused to compact at %d", id, snapIdx)
+		}
+	}
+	if nw.stores[l.id].FirstIndex() != snapIdx+1 {
+		t.Fatalf("leader first index %d, want %d", nw.stores[l.id].FirstIndex(), snapIdx+1)
+	}
+	l.Propose([]byte("after"))
+	nw.cut[lag] = false
+	var got *Snapshot
+	var after []Entry
+	for i := 0; i < 10 && (got == nil || len(after) == 0); i++ {
+		for id := NodeID(1); int(id) <= len(nw.nodes); id++ {
+			nw.nodes[id].Tick()
+		}
+		for j := 0; j < 100; j++ {
+			var msgs []Message
+			for id := NodeID(1); int(id) <= len(nw.nodes); id++ {
+				rd := nw.nodes[id].Ready()
+				msgs = append(msgs, rd.Messages...)
+				if id == lag {
+					if rd.Snapshot != nil {
+						got = rd.Snapshot
+					}
+					after = append(after, rd.Committed...)
+				}
+			}
+			if len(msgs) == 0 {
+				break
+			}
+			for _, m := range msgs {
+				nw.nodes[m.To].Step(m)
+			}
+		}
+	}
+	if got == nil || got.Index != snapIdx || string(got.Data) != "state" {
+		t.Fatalf("lagging node got snapshot %+v, want index %d", got, snapIdx)
+	}
+	if len(after) == 0 || after[0].Index != snapIdx+1 || string(after[len(after)-1].Data) != "after" {
+		t.Fatalf("entries after the snapshot: %+v", after)
+	}
+	if c := nw.nodes[lag].Status().Commit; c != l.Status().Commit {
+		t.Fatalf("lagging node commit %d, leader %d", c, l.Status().Commit)
+	}
+
+	// Restart from storage: snapshot first, then the rest.
+	r := NewNode(cfgFor(lag, []NodeID{1, 2, 3}, 99), nw.stores[lag])
+	rd := r.Ready()
+	if rd.Snapshot == nil || rd.Snapshot.Index != snapIdx {
+		t.Fatalf("restart: snapshot %+v, want index %d", rd.Snapshot, snapIdx)
+	}
+	if len(rd.Committed) > 0 && rd.Committed[0].Index != snapIdx+1 {
+		t.Fatalf("restart replays from %d, want %d", rd.Committed[0].Index, snapIdx+1)
+	}
+}
+
+func TestCompactRefusesUnappliedIndex(t *testing.T) {
+	nw := newNet(t, 1)
+	nw.tickAll(30)
+	n := nw.nodes[1]
+	idx, _, _ := n.Propose([]byte("x"))
+	if n.Compact(idx, nil) {
+		t.Fatal("compacted an entry the state machine has not been given")
+	}
+	n.Ready()
+	if !n.Compact(idx, nil) {
+		t.Fatal("refused to compact an applied entry")
+	}
+	if n.Compact(idx, nil) {
+		t.Fatal("compacted twice at the same index")
+	}
+}
