@@ -10,29 +10,52 @@ type HardState struct {
 	Commit uint64
 }
 
-// Storage is the durable part of a node: hard state and log. Writes are
-// assumed durable when the call returns (a real implementation fsyncs).
-// The simulator keeps a node's Storage across crashes and drops everything
-// else.
+// Snapshot is the application state after applying every entry up to and
+// including Index (whose term is Term). It replaces that log prefix
+// (ADR-0016). Index 0 means "no snapshot".
+type Snapshot struct {
+	Index uint64
+	Term  uint64
+	Data  []byte
+}
+
+// Storage is the durable part of a node: hard state, latest snapshot and
+// the log after it. Writes are assumed durable when the call returns (a
+// real implementation fsyncs). The simulator keeps a node's Storage across
+// crashes and drops everything else.
 type Storage interface {
 	HardState() HardState
 	SetHardState(HardState)
-	// LastIndex is the index of the last entry (0 if empty).
+	// Snapshot returns the latest snapshot (Index 0 if none).
+	Snapshot() Snapshot
+	// FirstIndex is the index of the first entry still in the log:
+	// Snapshot().Index + 1.
+	FirstIndex() uint64
+	// LastIndex is the index of the last entry, or Snapshot().Index if the
+	// log after the snapshot is empty.
 	LastIndex() uint64
-	// Term returns the term of entry i (0 for i == 0). i must be <= LastIndex.
+	// Term returns the term of entry i, for Snapshot().Index <= i <=
+	// LastIndex (0 for i == 0).
 	Term(i uint64) uint64
-	// Entries returns entries [lo, hi), 1 <= lo <= hi <= LastIndex()+1.
+	// Entries returns entries [lo, hi), FirstIndex <= lo <= hi <= LastIndex()+1.
 	Entries(lo, hi uint64) []Entry
-	// Append writes entries; entries[0].Index may be <= LastIndex, in
-	// which case the existing suffix from that index is replaced.
+	// Append writes entries; FirstIndex <= entries[0].Index <= LastIndex+1.
+	// The existing suffix from entries[0].Index is replaced.
 	Append(entries []Entry)
+	// Compact makes snap (built by the application at an applied index) the
+	// latest snapshot and drops the log up to and including snap.Index.
+	Compact(snap Snapshot)
+	// InstallSnapshot replaces the whole log with snap (received from the
+	// leader; the local log does not contain snap.Index at snap.Term).
+	InstallSnapshot(snap Snapshot)
 }
 
 // MemoryStorage is an in-memory Storage (used by the simulator, where
 // "durable" means "survives a simulated crash").
 type MemoryStorage struct {
-	hs  HardState
-	log []Entry // log[i] has Index i+1
+	hs   HardState
+	snap Snapshot
+	log  []Entry // log[i] has Index snap.Index+1+i
 	// OnTruncate, if set, is called with the first index of a replaced
 	// suffix. The simulator uses it to check Leader Append-Only.
 	OnTruncate func(from uint64)
@@ -40,23 +63,32 @@ type MemoryStorage struct {
 
 func (s *MemoryStorage) HardState() HardState     { return s.hs }
 func (s *MemoryStorage) SetHardState(h HardState) { s.hs = h }
-func (s *MemoryStorage) LastIndex() uint64        { return uint64(len(s.log)) }
+func (s *MemoryStorage) Snapshot() Snapshot {
+	sn := s.snap
+	sn.Data = append([]byte(nil), sn.Data...)
+	return sn
+}
+func (s *MemoryStorage) FirstIndex() uint64 { return s.snap.Index + 1 }
+func (s *MemoryStorage) LastIndex() uint64  { return s.snap.Index + uint64(len(s.log)) }
 
 func (s *MemoryStorage) Term(i uint64) uint64 {
-	if i == 0 {
-		return 0
+	switch {
+	case i == s.snap.Index:
+		return s.snap.Term // 0 when there is no snapshot and i == 0
+	case i < s.snap.Index:
+		panic(fmt.Sprintf("raft: Term(%d) compacted (snapshot at %d)", i, s.snap.Index))
+	case i > s.LastIndex():
+		panic(fmt.Sprintf("raft: Term(%d) beyond last index %d", i, s.LastIndex()))
 	}
-	if i > uint64(len(s.log)) {
-		panic(fmt.Sprintf("raft: Term(%d) beyond last index %d", i, len(s.log)))
-	}
-	return s.log[i-1].Term
+	return s.log[i-s.snap.Index-1].Term
 }
 
 func (s *MemoryStorage) Entries(lo, hi uint64) []Entry {
-	if lo < 1 || lo > hi || hi > uint64(len(s.log))+1 {
-		panic(fmt.Sprintf("raft: Entries(%d,%d) with last index %d", lo, hi, len(s.log)))
+	if lo < s.FirstIndex() || lo > hi || hi > s.LastIndex()+1 {
+		panic(fmt.Sprintf("raft: Entries(%d,%d) with first index %d, last index %d", lo, hi, s.FirstIndex(), s.LastIndex()))
 	}
-	return append([]Entry(nil), s.log[lo-1:hi-1]...)
+	off := s.snap.Index + 1
+	return append([]Entry(nil), s.log[lo-off:hi-off]...)
 }
 
 func (s *MemoryStorage) Append(es []Entry) {
@@ -64,14 +96,14 @@ func (s *MemoryStorage) Append(es []Entry) {
 		return
 	}
 	first := es[0].Index
-	if first < 1 || first > uint64(len(s.log))+1 {
-		panic(fmt.Sprintf("raft: Append at %d with last index %d (gap)", first, len(s.log)))
+	if first < s.FirstIndex() || first > s.LastIndex()+1 {
+		panic(fmt.Sprintf("raft: Append at %d with first index %d, last index %d", first, s.FirstIndex(), s.LastIndex()))
 	}
-	if first <= uint64(len(s.log)) {
+	if first <= s.LastIndex() {
 		if s.OnTruncate != nil {
 			s.OnTruncate(first)
 		}
-		s.log = s.log[:first-1]
+		s.log = s.log[:first-s.snap.Index-1]
 	}
 	for i, e := range es {
 		if e.Index != first+uint64(i) {
@@ -83,4 +115,17 @@ func (s *MemoryStorage) Append(es []Entry) {
 		}
 		s.log = append(s.log, Entry{Term: e.Term, Index: e.Index, Data: data})
 	}
+}
+
+func (s *MemoryStorage) Compact(snap Snapshot) {
+	if snap.Index <= s.snap.Index || snap.Index > s.LastIndex() || s.Term(snap.Index) != snap.Term {
+		panic(fmt.Sprintf("raft: Compact(%d, term %d) with snapshot %d, last index %d", snap.Index, snap.Term, s.snap.Index, s.LastIndex()))
+	}
+	s.log = append([]Entry(nil), s.log[snap.Index-s.snap.Index:]...)
+	s.snap = Snapshot{Index: snap.Index, Term: snap.Term, Data: append([]byte(nil), snap.Data...)}
+}
+
+func (s *MemoryStorage) InstallSnapshot(snap Snapshot) {
+	s.log = nil
+	s.snap = Snapshot{Index: snap.Index, Term: snap.Term, Data: append([]byte(nil), snap.Data...)}
 }

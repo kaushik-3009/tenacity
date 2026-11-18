@@ -10,9 +10,11 @@
 // Implemented: leader election with randomized timeouts, log replication
 // with the consistency check and fast backtracking hint, commitment only of
 // current-term entries (Figure 8), CheckQuorum (a leader that cannot reach
-// a majority within an election timeout steps down), and a no-op entry on
-// election. Not implemented: snapshots/log compaction, membership changes,
-// PreVote, ReadIndex (reads go through the log).
+// a majority within an election timeout steps down), a no-op entry on
+// election, and minimal snapshots (ADR-0016): the application compacts the
+// log at an applied index, and a leader sends its snapshot to a follower
+// that needs compacted entries. Not implemented: membership changes,
+// PreVote, ReadIndex (reads go through the log), chunked snapshot transfer.
 package raft
 
 import (
@@ -39,10 +41,11 @@ const (
 	MsgVoteResp
 	MsgApp
 	MsgAppResp
+	MsgSnap // leader -> follower: install Snapshot; answered with MsgAppResp
 )
 
 func (t MsgType) String() string {
-	return [...]string{"?", "Vote", "VoteResp", "App", "AppResp"}[t]
+	return [...]string{"?", "Vote", "VoteResp", "App", "AppResp", "Snap"}[t]
 }
 
 // Message is a Raft RPC (request or response).
@@ -61,6 +64,9 @@ type Message struct {
 	PrevTerm  uint64
 	Entries   []Entry
 	Commit    uint64
+
+	// Snap: the leader's latest snapshot.
+	Snapshot *Snapshot `json:",omitempty"`
 
 	// VoteResp / AppResp.
 	Reject bool
@@ -104,6 +110,11 @@ type Config struct {
 type Ready struct {
 	// Messages to send. Everything they depend on is already in Storage.
 	Messages []Message
+	// Snapshot, if set, must be restored into the state machine before
+	// applying Committed (which then starts at Snapshot.Index+1). Set after
+	// installing a snapshot from the leader, and on the first Ready after a
+	// restart from storage that holds one.
+	Snapshot *Snapshot
 	// Committed entries not yet returned, in order, for the state machine.
 	Committed []Entry
 }
@@ -142,12 +153,14 @@ type Node struct {
 	recentActive map[NodeID]bool
 
 	msgs    []Message
-	applied uint64 // highest index returned in Ready.Committed
+	applied uint64 // highest index returned in Ready (Committed or Snapshot)
+	// pendingSnap: a snapshot the state machine has not been given yet.
+	pendingSnap *Snapshot
 }
 
 // NewNode creates (or, with non-empty storage, restarts) a node. After a
-// restart, entries up to the persisted commit index are returned again by
-// Ready so the state machine can be rebuilt (there are no snapshots).
+// restart, Ready returns the stored snapshot (if any) and then the entries
+// up to the persisted commit index, so the state machine can be rebuilt.
 func NewNode(cfg Config, st Storage) *Node {
 	if cfg.ElectionTick <= cfg.HeartbeatTick || cfg.HeartbeatTick <= 0 {
 		panic("raft: need 0 < HeartbeatTick < ElectionTick")
@@ -156,6 +169,12 @@ func NewNode(cfg Config, st Storage) *Node {
 	sort.Slice(peers, func(i, j int) bool { return peers[i] < peers[j] })
 	hs := st.HardState()
 	n := &Node{id: cfg.ID, peers: peers, st: st, cfg: cfg, term: hs.Term, vote: hs.Vote, commit: hs.Commit}
+	if snap := st.Snapshot(); snap.Index > 0 {
+		// The commit index may be saved lazily (ADR-0015); everything in the
+		// snapshot was committed.
+		n.commit = max(n.commit, snap.Index)
+		n.pendingSnap = &snap
+	}
 	n.becomeFollower(n.term, 0)
 	return n
 }
@@ -306,6 +325,15 @@ func (n *Node) broadcastAppend() {
 
 func (n *Node) sendAppend(to NodeID) {
 	next := n.next[to]
+	if next < n.st.FirstIndex() {
+		// The entries the follower needs are compacted: send the snapshot.
+		// next moves past it optimistically; if the snapshot is lost, the
+		// follower rejects the next append and next falls back here.
+		snap := n.st.Snapshot()
+		n.send(Message{Type: MsgSnap, To: to, Snapshot: &snap})
+		n.next[to] = snap.Index + 1
+		return
+	}
 	last := n.st.LastIndex()
 	prev := next - 1
 	m := Message{Type: MsgApp, To: to, PrevIndex: prev, PrevTerm: n.st.Term(prev), Commit: n.commit}
@@ -324,7 +352,7 @@ func (n *Node) Step(m Message) {
 	switch {
 	case m.Term > n.term:
 		lead := NodeID(0)
-		if m.Type == MsgApp {
+		if m.Type == MsgApp || m.Type == MsgSnap {
 			lead = m.From
 		}
 		// A vote request alone must not re-arm our election timer: if we
@@ -335,7 +363,7 @@ func (n *Node) Step(m Message) {
 		// Tell a stale leader or candidate about the newer term so it
 		// steps down; otherwise drop.
 		switch m.Type {
-		case MsgApp:
+		case MsgApp, MsgSnap:
 			n.send(Message{Type: MsgAppResp, To: m.From, Reject: true})
 		case MsgVote:
 			n.send(Message{Type: MsgVoteResp, To: m.From, Reject: true})
@@ -356,6 +384,13 @@ func (n *Node) Step(m Message) {
 		}
 		if n.state == Follower {
 			n.handleAppend(m)
+		}
+	case MsgSnap:
+		if n.state == Candidate {
+			n.becomeFollower(n.term, m.From)
+		}
+		if n.state == Follower && m.Snapshot != nil {
+			n.handleSnapshot(m)
 		}
 	case MsgAppResp:
 		if n.state == Leader {
@@ -400,6 +435,13 @@ func (n *Node) handleVoteResp(m Message) {
 func (n *Node) handleAppend(m Message) {
 	n.lead = m.From
 	n.electionElapsed = 0
+	if m.PrevIndex < n.commit {
+		// Everything up to our commit index is committed, hence identical
+		// to the leader's log, and the part of this message below it may be
+		// compacted here. Tell the leader where to continue.
+		n.send(Message{Type: MsgAppResp, To: m.From, Index: n.commit})
+		return
+	}
 	last := n.st.LastIndex()
 	// Consistency check (§5.3).
 	if m.PrevIndex > last || n.st.Term(m.PrevIndex) != m.PrevTerm {
@@ -430,6 +472,40 @@ func (n *Node) handleAppend(m Message) {
 		n.persist()
 	}
 	n.send(Message{Type: MsgAppResp, To: m.From, Index: lastNew})
+}
+
+// handleSnapshot installs the leader's snapshot unless the local log
+// already covers it.
+func (n *Node) handleSnapshot(m Message) {
+	n.lead = m.From
+	n.electionElapsed = 0
+	snap := *m.Snapshot
+	switch {
+	case snap.Index <= n.commit:
+		// Already covered (a duplicate or delayed snapshot).
+	case snap.Index <= n.st.LastIndex() && n.st.Term(snap.Index) == snap.Term:
+		// Our log holds the snapshot's last entry, so it matches the
+		// leader's up to there: commit normally and keep the log.
+		n.commit = snap.Index
+		n.persist()
+	default:
+		n.st.InstallSnapshot(snap)
+		n.commit = snap.Index
+		n.persist()
+		n.pendingSnap = &snap
+	}
+	n.send(Message{Type: MsgAppResp, To: m.From, Index: n.commit})
+}
+
+// Compact replaces the log up to index with a snapshot whose state is data.
+// index must already have been returned by Ready (applied) and be past the
+// current snapshot; otherwise Compact does nothing and returns false.
+func (n *Node) Compact(index uint64, data []byte) bool {
+	if index > n.applied || index <= n.st.Snapshot().Index || n.pendingSnap != nil {
+		return false
+	}
+	n.st.Compact(Snapshot{Index: index, Term: n.st.Term(index), Data: data})
+	return true
 }
 
 func (n *Node) handleAppendResp(m Message) {
@@ -480,6 +556,11 @@ func (n *Node) maybeCommit() {
 func (n *Node) Ready() Ready {
 	rd := Ready{Messages: n.msgs}
 	n.msgs = nil
+	if n.pendingSnap != nil {
+		rd.Snapshot = n.pendingSnap
+		n.applied = n.pendingSnap.Index
+		n.pendingSnap = nil
+	}
 	if n.commit > n.applied {
 		rd.Committed = n.st.Entries(n.applied+1, n.commit+1)
 		n.applied = n.commit

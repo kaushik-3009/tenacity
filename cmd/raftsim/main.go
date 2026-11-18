@@ -139,6 +139,8 @@ func main() {
 		s.Totals["partitions"] += st.Partitions
 		s.Totals["elections"] += st.Elections
 		s.Totals["committed_entries"] += st.Committed
+		s.Totals["snapshots"] += st.Snapshots
+		s.Totals["snapshots_installed"] += st.SnapshotsInstalled
 		kvt.Ops += r.kv.Ops
 		kvt.Retries += r.kv.Retries
 		kvt.Redirects += r.kv.Redirects

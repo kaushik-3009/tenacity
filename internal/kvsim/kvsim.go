@@ -10,6 +10,7 @@
 package kvsim
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
 	"sort"
@@ -289,8 +290,21 @@ func (d *driver) Apply(s *raftsim.Sim, node raft.NodeID, e raft.Entry) {
 }
 
 // Restart: a restarted node lost its state machine and waiters; Raft
-// replays the committed log into the fresh state machine.
+// restores its snapshot and replays the committed log after it.
 func (d *driver) Restart(s *raftsim.Sim, node raft.NodeID) { d.reset(node) }
+
+// Snapshot: the KV state plus the applied-entry counter (for DupCommits).
+func (d *driver) Snapshot(s *raftsim.Sim, node raft.NodeID) []byte {
+	b := binary.LittleEndian.AppendUint64(nil, uint64(d.applied[node]))
+	return append(b, d.sms[node].Snapshot()...)
+}
+
+func (d *driver) Restore(s *raftsim.Sim, node raft.NodeID, data []byte) {
+	d.applied[node] = int(binary.LittleEndian.Uint64(data))
+	if err := d.sms[node].Restore(data[8:]); err != nil {
+		panic(fmt.Sprintf("kvsim: node %d: %v", node, err))
+	}
+}
 
 func (d *driver) Done(s *raftsim.Sim) bool {
 	for _, c := range d.clients {

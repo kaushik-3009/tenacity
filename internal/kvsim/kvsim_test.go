@@ -58,9 +58,10 @@ func TestNegativeControls(t *testing.T) {
 		// Duplicated appends: caught on most seeds.
 		{"no-dedup", func(c *Config) { c.NoDedup = true }, first100},
 		// Stale reads need a read to hit a deposed or not-yet-caught-up
-		// leader right after a conflicting write completed: rare (5 of the
-		// first 1,000 swarm seeds; `raftsim -kv -kv-local-reads`). Pin them.
-		{"leader-local-reads", func(c *Config) { c.LeaderLocalReads = true }, []uint64{58, 220, 447, 839, 841}},
+		// leader right after a conflicting write completed: rare (about 1 in
+		// 300 swarm seeds; `raftsim -kv -kv-local-reads -seeds 10000`). Pin
+		// some. Re-pinned when snapshots changed the schedules (EVIDENCE E20).
+		{"leader-local-reads", func(c *Config) { c.LeaderLocalReads = true }, []uint64{500, 1148, 1180, 1376, 1589}},
 	} {
 		caught := 0
 		for _, seed := range nc.seeds {

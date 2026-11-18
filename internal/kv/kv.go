@@ -141,6 +141,50 @@ func (sm *StateMachine) execute(op Op) Result {
 	panic(fmt.Sprintf("kv: unknown op type %d", op.Type))
 }
 
+type snapshotJSON struct {
+	Data     map[string]string    `json:"d"`
+	Sessions map[uint64]sessionJS `json:"s"`
+	Executed int                  `json:"x"`
+}
+
+type sessionJS struct {
+	Seq    uint64 `json:"q"`
+	Result Result `json:"r"`
+}
+
+// Snapshot serializes the whole state: data and client sessions (without
+// the sessions, a retry that commits after a compaction would execute
+// again). Used as Raft snapshot data (ADR-0016).
+func (sm *StateMachine) Snapshot() []byte {
+	js := snapshotJSON{Data: sm.data, Sessions: make(map[uint64]sessionJS, len(sm.sessions)), Executed: sm.Executed}
+	for id, s := range sm.sessions {
+		js.Sessions[id] = sessionJS{Seq: s.seq, Result: s.result}
+	}
+	b, err := json.Marshal(js)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// Restore replaces the state with a Snapshot.
+func (sm *StateMachine) Restore(b []byte) error {
+	var js snapshotJSON
+	if err := json.Unmarshal(b, &js); err != nil {
+		return fmt.Errorf("kv: restore: %w", err)
+	}
+	sm.data = js.Data
+	if sm.data == nil {
+		sm.data = map[string]string{}
+	}
+	sm.sessions = make(map[uint64]session, len(js.Sessions))
+	for id, s := range js.Sessions {
+		sm.sessions[id] = session{seq: s.Seq, result: s.Result}
+	}
+	sm.Executed = js.Executed
+	return nil
+}
+
 // Read returns the local value without going through the log. It is NOT
 // linearizable on its own (a deposed leader or a lagging replica may be
 // stale); used only by the negative control in the simulator.

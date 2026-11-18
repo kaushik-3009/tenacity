@@ -23,4 +23,10 @@ mutate "vote-ignores-log-up-to-date" 's/upToDate := m.LastTerm > lastTerm/upToDa
 mutate "follower-commit-past-last-new" 's/if c := min\(m\.Commit, lastNew\); c > n\.commit \{/if c := min(m.Commit, n.st.LastIndex()); c > n.commit {/'
 mutate "vote-not-persisted" 's/\t\tn\.vote = m\.From\n\t\tn\.persist\(\) \/\/ the vote must be durable before it is announced\n/\t\tn.vote = m.From\n/'
 mutate "truncate-on-every-append" 's/\tfor i, e := range m\.Entries \{\n\t\tif e\.Index <= last \{\n\t\t\tif n\.st\.Term\(e\.Index\) == e\.Term \{\n\t\t\t\tcontinue\n\t\t\t\}\n\t\t\}\n\t\tn\.st\.Append\(m\.Entries\[i:\]\)\n\t\tbreak\n\t\}/\tif len(m.Entries) > 0 {\n\t\tn.st.Append(m.Entries)\n\t}/'
+
+# Snapshot mutations (ADR-0016, EVIDENCE E20):
+mutate "snapshot-installed-not-restored" 's/(\t\tn\.st\.InstallSnapshot\(snap\)\n\t\tn\.commit = snap\.Index\n\t\tn\.persist\(\)\n)\t\tn\.pendingSnap = &snap\n/$1/'
+mutate "install-stale-snapshot" 's/\tcase snap\.Index <= n\.commit:\n/\tcase false:\n/'
+mutate "snapshot-wrong-term" 's/Snapshot\{Index: index, Term: n\.st\.Term\(index\), Data: data\}/Snapshot{Index: index, Term: n.term, Data: data}/'
+mutate "ack-last-index-not-commit" 's/n\.send\(Message\{Type: MsgAppResp, To: m\.From, Index: n\.commit\}\)\n\t\treturn/n.send(Message{Type: MsgAppResp, To: m.From, Index: n.st.LastIndex()})\n\t\treturn/'
 rm -f bin/raftsim-mut.exe

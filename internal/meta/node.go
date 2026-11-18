@@ -31,6 +31,9 @@ type Config struct {
 	Tick          time.Duration // default 50ms
 	ElectionTick  int           // default 20 ticks (1-2 s election timeout)
 	HeartbeatTick int           // default 2 ticks
+	// SnapshotEvery: compact the log once this many entries have been
+	// applied since the last snapshot (ADR-0016). Default 1000; <0 never.
+	SnapshotEvery int
 	Logger        *slog.Logger
 }
 
@@ -45,6 +48,7 @@ type Node struct {
 	status chan chan raft.Status
 
 	waiters map[waitKey]chan kv.Result // run goroutine only
+	applied uint64                     // run goroutine only
 
 	senders map[raft.NodeID]chan raft.Message
 	hc      *http.Client
@@ -92,6 +96,9 @@ func Start(cfg Config) (*Node, error) {
 	}
 	if cfg.HeartbeatTick == 0 {
 		cfg.HeartbeatTick = 2
+	}
+	if cfg.SnapshotEvery == 0 {
+		cfg.SnapshotEvery = 1000
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
@@ -169,7 +176,15 @@ func (n *Node) run() {
 			default: // queue full: drop (Raft tolerates loss)
 			}
 		}
+		if rd.Snapshot != nil {
+			if err := n.sm.Restore(rd.Snapshot.Data); err != nil {
+				panic(fmt.Sprintf("meta: snapshot at %d: %v", rd.Snapshot.Index, err))
+			}
+			n.applied = rd.Snapshot.Index
+			n.log.Info("restored snapshot", "index", rd.Snapshot.Index, "bytes", len(rd.Snapshot.Data))
+		}
 		for _, e := range rd.Committed {
+			n.applied = e.Index
 			if e.Data == nil {
 				continue
 			}
@@ -183,6 +198,9 @@ func (n *Node) run() {
 				ch <- r
 				delete(n.waiters, k)
 			}
+		}
+		if n.cfg.SnapshotEvery > 0 && n.applied >= n.st.Snapshot().Index+uint64(n.cfg.SnapshotEvery) {
+			n.rn.Compact(n.applied, n.sm.Snapshot())
 		}
 	}
 }

@@ -56,6 +56,11 @@ type Config struct {
 
 	// HealSteps bounds the liveness phase.
 	HealSteps int
+
+	// SnapshotEvery: a node compacts its log once it has applied this many
+	// entries past its last snapshot (0 = never). Small values force
+	// leaders to send snapshots to lagging and restarted followers.
+	SnapshotEvery int
 }
 
 // DefaultConfig is a moderately hostile configuration.
@@ -64,7 +69,7 @@ func DefaultConfig(seed uint64) Config {
 		Seed: seed, Nodes: 5, Steps: 2000, ElectionTick: 10, HeartbeatTick: 1,
 		MinDelay: 1, MaxDelay: 4, DropRate: 0.05, DupRate: 0.02,
 		PCrash: 0.004, PRestart: 0.02, PPartition: 0.003, PHeal: 0.01,
-		ClockSkew: true, ProposeRate: 0.2, HealSteps: 2000,
+		ClockSkew: true, ProposeRate: 0.2, HealSteps: 2000, SnapshotEvery: 25,
 	}
 }
 
@@ -88,6 +93,8 @@ type Stats struct {
 	Committed                      int // highest committed index
 	MaxTerm                        uint64
 	HealStepsToConverge            int // -1 if it never converged
+	Snapshots                      int // log compactions
+	SnapshotsInstalled             int // snapshots a node received from a leader or restored on restart
 }
 
 // Result of a run.
@@ -108,6 +115,11 @@ type Driver interface {
 	Restart(s *Sim, node raft.NodeID)
 	// Done reports whether the liveness phase may stop (all work finished).
 	Done(s *Sim) bool
+	// Snapshot returns node's state machine state (it has applied every
+	// entry up to its current applied index) for log compaction.
+	Snapshot(s *Sim, node raft.NodeID) []byte
+	// Restore replaces node's state machine state with a snapshot's.
+	Restore(s *Sim, node raft.NodeID, data []byte)
 }
 
 type envelope struct {
@@ -123,6 +135,10 @@ type simNode struct {
 	tickEvery int
 	wasLeader bool
 	applied   uint64
+	// state: a running digest of every entry applied, the simulator's own
+	// state machine. Snapshots carry it, so an installed snapshot can be
+	// checked against what other nodes had at that index.
+	state uint64
 }
 
 // Sim is one simulation.
@@ -146,10 +162,13 @@ type Sim struct {
 	// learns of a commit from a leader of that term or later), so checking
 	// leaders only against entries with commitTerm < their term is sound.
 	commitTerm map[uint64]uint64
-	maxCommit  uint64
-	viol       []Violation
-	hash       uint64
-	stats      Stats
+	// stateAt: the state digest of the first node that reached each applied
+	// index; every node (and every snapshot) at that index must match.
+	stateAt   map[uint64]uint64
+	maxCommit uint64
+	viol      []Violation
+	hash      uint64
+	stats     Stats
 }
 
 type entryID struct {
@@ -171,7 +190,8 @@ func digest(b []byte) uint64 {
 func New(cfg Config, d Driver) *Sim {
 	s := &Sim{
 		cfg: cfg, rng: rand.New(rand.NewPCG(cfg.Seed, 0x5eed)), driver: d, faults: true,
-		leaderOf: map[uint64]raft.NodeID{}, committed: map[uint64]entryID{}, commitTerm: map[uint64]uint64{}, hash: 14695981039346656037,
+		leaderOf: map[uint64]raft.NodeID{}, committed: map[uint64]entryID{}, commitTerm: map[uint64]uint64{},
+		stateAt: map[uint64]uint64{}, hash: 14695981039346656037,
 	}
 	for i := 1; i <= cfg.Nodes; i++ {
 		s.peers = append(s.peers, raft.NodeID(i))
@@ -223,7 +243,7 @@ func (s *Sim) start(sn *simNode) {
 	if s.cfg.ClockSkew {
 		sn.tickEvery = 1 + s.rng.IntN(3)
 	}
-	sn.applied = 0
+	sn.applied, sn.state = 0, 0
 	sn.wasLeader = false
 	sn.st.OnTruncate = func(from uint64) {
 		if sn.node != nil && sn.node.Status().State == raft.Leader {
@@ -370,14 +390,64 @@ func (s *Sim) collect() {
 		for _, m := range rd.Messages {
 			s.enqueue(m)
 		}
+		if rd.Snapshot != nil {
+			s.restore(sn, *rd.Snapshot)
+		}
 		for _, e := range rd.Committed {
 			s.checkApply(sn, e)
 			if s.driver != nil {
 				s.driver.Apply(s, sn.id, e)
 			}
 		}
+		if k := s.cfg.SnapshotEvery; k > 0 && sn.applied >= sn.st.Snapshot().Index+uint64(k) {
+			var app []byte
+			if s.driver != nil {
+				app = s.driver.Snapshot(s, sn.id)
+			}
+			if sn.node.Compact(sn.applied, encodeSnap(sn.state, app)) {
+				s.stats.Snapshots++
+				s.mix(9, uint64(sn.id), sn.applied)
+				s.trace("compact n%d at %d", sn.id, sn.applied)
+			}
+		}
 	}
 	s.checkLeaders()
+}
+
+func encodeSnap(state uint64, app []byte) []byte {
+	b := make([]byte, 8, 8+len(app))
+	binary.LittleEndian.PutUint64(b, state)
+	return append(b, app...)
+}
+
+// restore installs a snapshot returned by Ready and checks it: it must be
+// past what the node applied, and its state must equal the state every
+// other node had at that index (Snapshot Safety; a wrong index, term or
+// payload shows up here or later as StateMachineSafety).
+func (s *Sim) restore(sn *simNode, snap raft.Snapshot) {
+	s.stats.SnapshotsInstalled++
+	if len(snap.Data) < 8 {
+		s.violate("SnapshotSafety", fmt.Sprintf("node %d got a snapshot at %d with %d bytes", sn.id, snap.Index, len(snap.Data)))
+		return
+	}
+	state := binary.LittleEndian.Uint64(snap.Data)
+	if snap.Index < sn.applied {
+		s.violate("SnapshotSafety", fmt.Sprintf("node %d installed snapshot %d after applying %d", sn.id, snap.Index, sn.applied))
+	}
+	if want, ok := s.stateAt[snap.Index]; !ok {
+		s.violate("SnapshotSafety", fmt.Sprintf("node %d installed snapshot %d that no node reached by applying entries", sn.id, snap.Index))
+	} else if want != state {
+		s.violate("SnapshotSafety", fmt.Sprintf("node %d installed snapshot %d whose state differs from the state applied at that index", sn.id, snap.Index))
+	}
+	if t, ok := s.committed[snap.Index]; ok && t.term != snap.Term {
+		s.violate("SnapshotSafety", fmt.Sprintf("node %d snapshot %d has term %d, committed entry has term %d", sn.id, snap.Index, snap.Term, t.term))
+	}
+	sn.applied, sn.state = snap.Index, state
+	if s.driver != nil {
+		s.driver.Restore(s, sn.id, snap.Data[8:])
+	}
+	s.mix(10, uint64(sn.id), snap.Index, state)
+	s.trace("restore n%d snapshot %d term %d", sn.id, snap.Index, snap.Term)
 }
 
 // State Machine Safety: no two nodes apply different entries at an index.
@@ -391,6 +461,12 @@ func (s *Sim) checkApply(sn *simNode, e raft.Entry) {
 		s.violate("StateMachineSafety", fmt.Sprintf("node %d applied (term %d) at index %d, another node applied (term %d)", sn.id, e.Term, e.Index, prev.term))
 	}
 	s.committed[e.Index] = id
+	sn.state = sn.state*1099511628211 ^ (e.Term<<1 | 1) ^ id.digest
+	if want, ok := s.stateAt[e.Index]; !ok {
+		s.stateAt[e.Index] = sn.state
+	} else if want != sn.state {
+		s.violate("StateMachineSafety", fmt.Sprintf("node %d state after index %d differs from another node's", sn.id, e.Index))
+	}
 	if t := sn.node.Status().Term; s.commitTerm[e.Index] == 0 || t < s.commitTerm[e.Index] {
 		s.commitTerm[e.Index] = t
 	}
@@ -435,9 +511,19 @@ func (s *Sim) checkLeaders() {
 // majority has moved on. Found as a false positive at ownsim seed 9736.
 func (s *Sim) checkCompleteness(sn *simNode, term uint64) {
 	last := sn.st.LastIndex()
+	snap := sn.st.Snapshot()
+	if snap.Index > 0 {
+		// The compacted prefix: the snapshot's state was checked against
+		// the applied state when it was made or installed; here check only
+		// that it ends on the committed entry.
+		if t, ok := s.committed[snap.Index]; ok && t.term != snap.Term {
+			s.violate("LeaderCompleteness", fmt.Sprintf("leader %d (term %d) has snapshot %d at term %d, committed term %d", sn.id, term, snap.Index, snap.Term, t.term))
+			return
+		}
+	}
 	// Committed indexes are contiguous (ApplyOrder), so iterate in order:
 	// map iteration would make the reported violation nondeterministic.
-	for idx := uint64(1); idx <= s.maxCommit; idx++ {
+	for idx := snap.Index + 1; idx <= s.maxCommit; idx++ {
 		if s.commitTerm[idx] >= term {
 			continue // committed in this term or later: not required
 		}
@@ -461,8 +547,9 @@ func (s *Sim) checkLogMatching() {
 		for j := i + 1; j < len(s.nodes); j++ {
 			a, b := s.nodes[i].st, s.nodes[j].st
 			n := min(a.LastIndex(), b.LastIndex())
+			lo := max(a.FirstIndex(), b.FirstIndex()) // compacted prefixes are compared via snapshots
 			matched := false
-			for k := n; k >= 1; k-- {
+			for k := n; k >= lo; k-- {
 				ta, tb := a.Term(k), b.Term(k)
 				if !matched && ta == tb {
 					matched = true
@@ -596,6 +683,8 @@ func SwarmConfig(seed uint64) Config {
 	c.ProposeRate = f(0.05, 0.9)
 	c.MaxEntriesPerMsg = []int{1, 2, 4, 16, 64}[r.IntN(5)]
 	c.HealSteps = 3000
+	// Drawn last so the fields above keep their values for old seeds.
+	c.SnapshotEvery = []int{0, 2, 5, 20, 100}[r.IntN(5)]
 	return c
 }
 
@@ -613,7 +702,10 @@ func (s *Sim) trace(format string, args ...any) {
 // logTerms renders a node's log as " index:term" pairs.
 func (s *Sim) logTerms(sn *simNode) string {
 	out := ""
-	for i := uint64(1); i <= sn.st.LastIndex(); i++ {
+	if f := sn.st.FirstIndex(); f > 1 {
+		out = fmt.Sprintf(" snap@%d:%d", f-1, sn.st.Term(f-1))
+	}
+	for i := sn.st.FirstIndex(); i <= sn.st.LastIndex(); i++ {
 		out += fmt.Sprintf(" %d:%d", i, sn.st.Term(i))
 	}
 	return out
