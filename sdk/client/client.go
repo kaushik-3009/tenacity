@@ -267,3 +267,10 @@ func (c *Client) Ownership(ctx context.Context) (api.OwnershipStatus, error) {
 	_, err := c.do(ctx, http.MethodGet, "/v1/admin/ownership", nil, &out)
 	return out, err
 }
+
+// StoreStats returns per-shard group-commit counters (ADR-0020).
+func (c *Client) StoreStats(ctx context.Context) ([]api.CommitStats, error) {
+	var out []api.CommitStats
+	_, err := c.do(ctx, http.MethodGet, "/v1/admin/store", nil, &out)
+	return out, err
+}

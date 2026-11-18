@@ -366,3 +366,12 @@ type OwnershipStatus struct {
 	RaftTerm   uint64         `json:"raft_term"`
 	RaftLeader string         `json:"raft_leader"`
 }
+
+// CommitStats counts group commits on one shard (ADR-0020), served at
+// GET /v1/admin/store. Each batch is one SQLite COMMIT (one fsync at FULL).
+type CommitStats struct {
+	Shard   int      `json:"shard"`
+	Batches int64    `json:"batches"`
+	Txs     int64    `json:"txs"`
+	Hist    [8]int64 `json:"batch_size_hist"` // sizes 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+
+}

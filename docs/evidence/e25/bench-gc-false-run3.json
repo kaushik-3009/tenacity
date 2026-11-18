@@ -1,0 +1,265 @@
+{
+  "date": "2026-11-18T20:18:33Z",
+  "commit": "40ca1e3657ee4f8067c5514495a6f7bd3e28d105",
+  "vcs_modified": "false",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": false,
+  "starts": [
+    {
+      "clients": 1,
+      "shards": 4,
+      "seconds": 10.0002598,
+      "started": 2743,
+      "errors": 0,
+      "starts_per_sec": 274.2928738711368,
+      "start_latency": {
+        "n": 2743,
+        "p50_ms": 3.478,
+        "p90_ms": 4.411,
+        "p99_ms": 8.045,
+        "max_ms": 21.831
+      }
+    },
+    {
+      "clients": 4,
+      "shards": 4,
+      "seconds": 10.0003505,
+      "started": 3762,
+      "errors": 0,
+      "starts_per_sec": 376.18681465214644,
+      "start_latency": {
+        "n": 3762,
+        "p50_ms": 9.91,
+        "p90_ms": 15.391,
+        "p99_ms": 30.162,
+        "max_ms": 51.428
+      }
+    },
+    {
+      "clients": 16,
+      "shards": 4,
+      "seconds": 10.0001089,
+      "started": 3842,
+      "errors": 0,
+      "starts_per_sec": 384.19581610756256,
+      "start_latency": {
+        "n": 3842,
+        "p50_ms": 25.992,
+        "p90_ms": 91.39,
+        "p99_ms": 206.642,
+        "max_ms": 419.524
+      }
+    },
+    {
+      "clients": 64,
+      "shards": 4,
+      "seconds": 10.0015166,
+      "started": 3894,
+      "errors": 0,
+      "starts_per_sec": 389.34095255113607,
+      "start_latency": {
+        "n": 3894,
+        "p50_ms": 105.429,
+        "p90_ms": 367.629,
+        "p99_ms": 793.182,
+        "max_ms": 1822.44
+      }
+    }
+  ],
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 1,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 121,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 12.1,
+      "activities_per_sec": 60.5,
+      "end_to_end_latency": {
+        "n": 121,
+        "p50_ms": 77.213,
+        "p90_ms": 85.023,
+        "p99_ms": 95.401,
+        "max_ms": 96.69
+      },
+      "activity_dispatch_latency": {
+        "n": 609,
+        "p50_ms": 3.247,
+        "p90_ms": 4.322,
+        "p99_ms": 6.684,
+        "max_ms": 10.155
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 151,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 15.1,
+      "activities_per_sec": 75.5,
+      "end_to_end_latency": {
+        "n": 151,
+        "p50_ms": 473.868,
+        "p90_ms": 716.551,
+        "p99_ms": 841.207,
+        "max_ms": 908.163
+      },
+      "activity_dispatch_latency": {
+        "n": 803,
+        "p50_ms": 16.985,
+        "p90_ms": 40.899,
+        "p99_ms": 92.657,
+        "max_ms": 147.634
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 134,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 13.4,
+      "activities_per_sec": 67,
+      "end_to_end_latency": {
+        "n": 134,
+        "p50_ms": 1650.541,
+        "p90_ms": 2395.61,
+        "p99_ms": 2992.333,
+        "max_ms": 2992.628
+      },
+      "activity_dispatch_latency": {
+        "n": 856,
+        "p50_ms": 53.724,
+        "p90_ms": 168.718,
+        "p99_ms": 377.979,
+        "max_ms": 548.959
+      },
+      "warmup_seconds": 2
+    }
+  ],
+  "shards": [
+    {
+      "shards": 1,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 98,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 9.8,
+      "activities_per_sec": 49,
+      "end_to_end_latency": {
+        "n": 98,
+        "p50_ms": 2288.983,
+        "p90_ms": 2956.711,
+        "p99_ms": 3409.561,
+        "max_ms": 3409.561
+      },
+      "activity_dispatch_latency": {
+        "n": 624,
+        "p50_ms": 85.91,
+        "p90_ms": 228.597,
+        "p99_ms": 435.069,
+        "max_ms": 740.495
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 2,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 120,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 12,
+      "activities_per_sec": 60,
+      "end_to_end_latency": {
+        "n": 120,
+        "p50_ms": 1818.898,
+        "p90_ms": 2608.147,
+        "p99_ms": 3215.18,
+        "max_ms": 3290.22
+      },
+      "activity_dispatch_latency": {
+        "n": 764,
+        "p50_ms": 65.023,
+        "p90_ms": 185.217,
+        "p99_ms": 357.232,
+        "max_ms": 479.973
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 126,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 12.6,
+      "activities_per_sec": 63,
+      "end_to_end_latency": {
+        "n": 126,
+        "p50_ms": 1799.169,
+        "p90_ms": 3042.28,
+        "p99_ms": 3633.622,
+        "max_ms": 3730.842
+      },
+      "activity_dispatch_latency": {
+        "n": 805,
+        "p50_ms": 57.157,
+        "p90_ms": 183.89,
+        "p99_ms": 442.893,
+        "max_ms": 631.984
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 8,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 185,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 18.5,
+      "activities_per_sec": 92.5,
+      "end_to_end_latency": {
+        "n": 185,
+        "p50_ms": 1073.202,
+        "p90_ms": 2558.284,
+        "p99_ms": 4067.166,
+        "max_ms": 4162.352
+      },
+      "activity_dispatch_latency": {
+        "n": 1075,
+        "p50_ms": 39.657,
+        "p90_ms": 140.235,
+        "p99_ms": 375.835,
+        "max_ms": 697.076
+      },
+      "warmup_seconds": 2
+    }
+  ]
+}

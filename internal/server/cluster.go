@@ -164,3 +164,16 @@ type capture struct {
 func (c *capture) Header() http.Header         { return c.header }
 func (c *capture) WriteHeader(code int)        { c.status = code }
 func (c *capture) Write(b []byte) (int, error) { return c.body.Write(b) }
+
+// StoreStats returns the group-commit counters of every shard whose store
+// reports them (ADR-0020).
+func (s *Service) StoreStats() []api.CommitStats {
+	out := make([]api.CommitStats, 0, len(s.shards))
+	for i, st := range s.shards {
+		if g, ok := st.(interface{ GroupStats() store.GroupStats }); ok {
+			gs := g.GroupStats()
+			out = append(out, api.CommitStats{Shard: i, Batches: gs.Batches, Txs: gs.Txs, Hist: gs.Hist})
+		}
+	}
+	return out
+}

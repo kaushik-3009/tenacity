@@ -1114,8 +1114,11 @@ process crash but not a power cut):
 
 **Reading it**
 * **fsync dominates at FULL.** One client's start costs 3.4 ms at FULL and 0.52 ms at
-  NORMAL. A 5-activity workflow takes 75.7 ms at FULL and 9.9 ms at NORMAL. That is
-  about 11 durable commits on its path, each paying a flush on this disk.
+  NORMAL. A 5-activity workflow takes 75.7 ms at FULL and 9.9 ms at NORMAL, and every
+  durable commit on its path pays a flush on this disk. *Correction (E25): this entry
+  first estimated about 11 commits per workflow. The commit counters added in E25 measure
+  about 26 (≈330 commits/s at ≈12.5 workflows/s), because task leases and polls are
+  commits too.*
 * **Throughput plateaus at about 13–15 wf/s (65–75 activities/s) on 4 shards at FULL.**
   More in-flight work adds queueing, not throughput: dispatch p50 rises from 3 ms to
   57 ms. At NORMAL the same plateau is about 160 wf/s.
@@ -1308,6 +1311,104 @@ configuration, re-run at this commit:
   provider call cannot heartbeat mid-request. Streaming responses could, but they are
   not implemented.
 
+## E25 — Group commit: 4–6× throughput under concurrency, crash safety unchanged · measured
+
+* Date: 2026-11-18 20:10–20:43 UTC · LAPTOP-A (see Hardware; data on the NVMe `%TEMP%`) ·
+  Go 1.27.4 · SQLite synchronous=FULL · branch `m7/group-commit`.
+  * The A/B ran at commit `40ca1e3` (group commit).
+  * The shard scan, crash tests and low-load runs ran at `6e5730f` (adds commit counters
+    only).
+* Change (ADR-0020): concurrent `Store.Tx` calls on a shard run back to back in one
+  SQLite transaction, each under its own savepoint, and commit once. On by default;
+  `-group-commit=false` gives the old path.
+* Raw output in `docs/evidence/e25/`: `bench-console.txt` + `bench-gc-{false,true}-runN.json`
+  (A/B), `shards-order-console.txt` + JSON, `lowload-console.txt` + JSON,
+  `crash-console.txt`, `crash-hard-console.txt` + JSON, `checks.txt`.
+
+**A/B** (`bench -scenario all -duration 10s -group-commit={false,true}`). The runs
+alternate off, on, off, on, off, on, so the disk's warm-up effect (E22) hits both sides.
+The table gives the median of 3 per side.
+
+| point | off | on | change |
+|---|---|---|---|
+| starts, 1 client | 278 /s (p99 7.9 ms) | 276 /s (p99 7.9 ms) | none: nothing to batch |
+| starts, 4 clients | 376 /s | 391 /s | +4% |
+| starts, 16 clients | 384 /s (p50 26.0, p99 205 ms) | **904 /s** (p50 16.0, p99 54.7 ms) | 2.4× |
+| starts, 64 clients | 389 /s (p50 107, p99 813 ms) | **2,299 /s** (p50 21.1, p99 88.7 ms) | **5.9×**, p99 9× lower |
+| chain, 1 in flight | 12.2 wf/s (e2e p50 76.7 ms) | 12.0 wf/s (77.0 ms) | none (see low-load runs) |
+| chain, 8 in flight | 15.1 wf/s (e2e p99 982 ms) | 17.2 wf/s (e2e p99 501 ms) | +14%, p99 halved |
+| chain, 32 in flight | 13.4 wf/s (e2e p50 1,599, p99 3,799 ms; dispatch p50 52.9 ms) | **56.5 wf/s** (e2e p50 491, p99 643 ms; dispatch p50 20.4 ms) | **4.2×** |
+| shards 1 / 2 / 4 / 8, K=32 | 9.7 / 12.0 / 13.3 / 18.9 wf/s | 67.5 / **89.3** / 59.0 / 50.3 wf/s | best vs best: **4.7×** |
+
+**Why more shards are slower with group commit.** `bench -scenario shards`, 4 runs:
+shard counts in ascending order twice and descending twice, so the order cannot cause
+the effect. The new counters (`GET /v1/admin/store`) give commits/s and mean batch size
+for each measurement window. Steady-state values below exclude the first 3 points of
+the first run, which caught the disk's fast warm phase (86 / 133 / 137 wf/s).
+
+| shards (K=32) | wf/s | commits/s (= fsyncs/s) | mean batch | transactions/s |
+|---|---|---|---|---|
+| 1 | 69–73 | 108–113 | 15.4 | ≈1,700 |
+| 2 | 90–93 | 282–293 | 7.7 | ≈2,200 |
+| 4 | 55–58 | 348–361 | 4.0 | ≈1,420 |
+| 8 | 45–46 | 539–562 | 2.1 | ≈1,160 |
+
+* 32 in-flight workflows spread over more shard files make smaller batches.
+* The disk flushes several files in parallel: commits/s rises with the shard count. It
+  does not rise enough to make up for the smaller batches.
+* On this laptop, **2 shards** is the best trade-off at 32 in flight.
+* Without group commit, every transaction is its own flush, so more shards always
+  helped (E22). With it, the shard count is a trade-off.
+
+**Low load: no regression** (`bench -scenario chain -inflight 1 -duration 30s`, 5 runs
+per side, alternating):
+
+| | e2e p50 (5 runs) | e2e p99 (5 runs) | median p50 / p99 |
+|---|---|---|---|
+| off | 34.4, 79.0, 75.9, 75.5, 72.2 ms | 115, 103, 202, 95, 91 ms | 75.5 / 103 ms |
+| on | 34.1, 78.4, 74.7, 69.7, 84.8 ms | 51, 275, 93, 85, 292 ms | 74.7 / 93 ms |
+
+* With 1 in flight the mean batch is 1.0, so each call runs as a plain transaction.
+* The 3 FULL A/B runs had suggested a worse p99 with group commit (122–139 vs 94–95 ms).
+  30 s windows show disk outliers of 200–290 ms on both sides, so that gap was noise.
+* The first pair of runs (34 ms p50) is the disk's fast warm phase again.
+
+**Crash safety with group commit on** (all at `6e5730f`):
+
+| run | workflows | faults | effects dup / missing / unexpected | verify | result |
+|---|---|---|---|---|---|
+| `chaos`, single node, E9 settings, seeds 1–3 | 3 × 500 | 7 server kills, 221 worker deaths | 0 / 0 / 0 of 3,000 | 0 violations, 1,500 replayed | PASS ×3 |
+| `chaos -server-kill-every 1s -server-down 300ms`, seeds 1–3 | 3 × 1,000 | **244 server kills**, plus worker kills and crash hooks | 0 / 0 / 0 of 6,000 | 0 violations, 3,000 replayed | PASS ×3 |
+| `chaos -cluster-nodes 3 -server-kill-every 3s`, seed 1 | 1,000 | 14 node kills, 174 worker deaths | 0 / 0 / 0 of 1,999 | 0 violations | PASS |
+| `agentgate`, seed 1 (E23 settings) | 1,000 | 276 worker deaths | publish 0 / 0 / 0 of 800; LLM max billed per key 1; ledger under billed: 0 | 0 violations | PASS |
+
+* The cluster run had 1 approval timeout (1 signal arrived after its run had closed),
+  which the harness counts as a valid outcome. E18's cluster runs had 11, 10 and 1. I
+  did not investigate it further.
+* In the 1 s server-kill runs, recovery is slow (p50 2.7–8.0 s, max 32 s), because the
+  server is down about 30% of the time. Those runs test safety, not speed.
+
+**Checks:** gofmt, go vet, staticcheck, go build and
+`go test -count=1 -p 2 ./...` were each run separately and all pass (`checks.txt`). The
+whole test suite, crash and property tests included, now runs with group commit,
+because it is the default. Group-commit unit tests cover:
+* a failing call rolled back alone inside a batch;
+* a panic re-raised in its caller;
+* a later call seeing an earlier one's writes;
+* a call cancelled while queued never running;
+* durability across reopen;
+* `ErrClosed` after Close;
+* batching under 400 concurrent calls (5 commits).
+
+**Limitations**
+* One laptop disk. The best shard count depends on the device's flush latency and how
+  many flushes it can run in parallel; a server SSD will differ.
+* The Go race detector cannot run here (it needs cgo). The committer's concurrency is
+  covered by the unit tests and the crash runs, not by `-race`.
+* A batch runs its calls one after another, so one slow transaction delays the calls
+  behind it, which was already true with one connection. The server's transactions are
+  short, but this was not measured separately.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1409,6 +1510,14 @@ Only claims fully backed by an entry above:
   server; under concurrency this exhausted Windows' ephemeral ports (16,376 sockets in
   TIME_WAIT) and crashed the process. Fixed and confirmed with a controlled A/B (20 in
   TIME_WAIT after)." (E22)
+
+* "Added per-shard group commit to the SQLite store (savepoint per transaction, one fsync
+  per batch, failures and panics isolated to their caller). At full durability on one
+  laptop, starts from 64 clients rose from 389/s to 2,299/s (p99 813 → 89 ms) and
+  5-activity workflows with 32 in flight from 13.4 to 56.5/s (p99 3.8 → 0.64 s), with no
+  latency cost at low load. The same crash tests passed with it on: 244 server kills
+  across 3,000 workflows, 0 duplicate or missing effects out of 6,000." (E25; one laptop,
+  medians of 3 interleaved runs.)
 
 Not yet claimable: multi-machine deployment, the cost of fencing, timer *lag* figures,
 throughput on a server-class machine or Linux, and anything about model quality.

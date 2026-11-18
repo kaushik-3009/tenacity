@@ -1,0 +1,20 @@
+== low-load run 1 group-commit=false 20:38:06
+chain    shards=4 inflight=1      23.6 wf/s ( 118.2 act/s)  e2e p50 34.4 ms p99 115.1 ms  dispatch p50 1.54 ms p99 5.06 ms  (n=709, failed=0, client_errors=0)  commits/s 0  batch 0.0
+== low-load run 1 group-commit=true 20:38:55
+chain    shards=4 inflight=1      25.6 wf/s ( 128.2 act/s)  e2e p50 34.1 ms p99 51.1 ms  dispatch p50 1.53 ms p99 5.21 ms  (n=769, failed=0, client_errors=0)  commits/s 634  batch 1.0
+== low-load run 2 group-commit=false 20:39:27
+chain    shards=4 inflight=1      11.8 wf/s (  59.0 act/s)  e2e p50 79.0 ms p99 102.6 ms  dispatch p50 3.22 ms p99 7.57 ms  (n=354, failed=0, client_errors=0)  commits/s 0  batch 0.0
+== low-load run 2 group-commit=true 20:39:59
+chain    shards=4 inflight=1      11.5 wf/s (  57.5 act/s)  e2e p50 78.4 ms p99 274.8 ms  dispatch p50 3.18 ms p99 9.62 ms  (n=345, failed=0, client_errors=0)  commits/s 307  batch 1.0
+== low-load run 3 group-commit=false 20:40:32
+chain    shards=4 inflight=1      11.9 wf/s (  59.3 act/s)  e2e p50 75.9 ms p99 202.4 ms  dispatch p50 3.15 ms p99 8.61 ms  (n=356, failed=0, client_errors=0)  commits/s 0  batch 0.0
+== low-load run 3 group-commit=true 20:41:04
+chain    shards=4 inflight=1      12.6 wf/s (  63.0 act/s)  e2e p50 74.7 ms p99 93.2 ms  dispatch p50 3.22 ms p99 7.44 ms  (n=378, failed=0, client_errors=0)  commits/s 333  batch 1.0
+== low-load run 4 group-commit=false 20:41:36
+chain    shards=4 inflight=1      12.5 wf/s (  62.3 act/s)  e2e p50 75.5 ms p99 95.4 ms  dispatch p50 3.23 ms p99 7.50 ms  (n=374, failed=0, client_errors=0)  commits/s 0  batch 0.0
+== low-load run 4 group-commit=true 20:42:09
+chain    shards=4 inflight=1      14.8 wf/s (  74.0 act/s)  e2e p50 69.7 ms p99 84.8 ms  dispatch p50 3.06 ms p99 6.71 ms  (n=444, failed=0, client_errors=0)  commits/s 384  batch 1.0
+== low-load run 5 group-commit=false 20:42:41
+chain    shards=4 inflight=1      13.1 wf/s (  65.3 act/s)  e2e p50 72.2 ms p99 90.9 ms  dispatch p50 3.12 ms p99 7.07 ms  (n=392, failed=0, client_errors=0)  commits/s 0  batch 0.0
+== low-load run 5 group-commit=true 20:43:14
+chain    shards=4 inflight=1      10.5 wf/s (  52.5 act/s)  e2e p50 84.8 ms p99 292.0 ms  dispatch p50 3.22 ms p99 8.69 ms  (n=315, failed=0, client_errors=0)  commits/s 284  batch 1.0

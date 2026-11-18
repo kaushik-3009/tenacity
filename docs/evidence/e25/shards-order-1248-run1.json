@@ -1,0 +1,144 @@
+{
+  "date": "2026-11-18T20:24:35Z",
+  "commit": "40ca1e3657ee4f8067c5514495a6f7bd3e28d105",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "shards": [
+    {
+      "shards": 1,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 860,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 86,
+      "activities_per_sec": 430,
+      "end_to_end_latency": {
+        "n": 860,
+        "p50_ms": 320.462,
+        "p90_ms": 392.626,
+        "p99_ms": 527.712,
+        "max_ms": 545.702
+      },
+      "activity_dispatch_latency": {
+        "n": 4466,
+        "p50_ms": 13.398,
+        "p90_ms": 20.584,
+        "p99_ms": 32.878,
+        "max_ms": 129.152
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 1345,
+        "txs": 20667,
+        "commits_per_sec": 134.5,
+        "mean_batch": 15.365799256505577
+      }
+    },
+    {
+      "shards": 2,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 1329,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 132.9,
+      "activities_per_sec": 664.5,
+      "end_to_end_latency": {
+        "n": 1329,
+        "p50_ms": 220.304,
+        "p90_ms": 262.417,
+        "p99_ms": 307.269,
+        "max_ms": 321.225
+      },
+      "activity_dispatch_latency": {
+        "n": 6826,
+        "p50_ms": 8.965,
+        "p90_ms": 13.355,
+        "p99_ms": 24.08,
+        "max_ms": 42.304
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 4357,
+        "txs": 31611,
+        "commits_per_sec": 435.7,
+        "mean_batch": 7.255221482671563
+      }
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 1368,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 136.8,
+      "activities_per_sec": 684,
+      "end_to_end_latency": {
+        "n": 1368,
+        "p50_ms": 207.08,
+        "p90_ms": 256.017,
+        "p99_ms": 409.231,
+        "max_ms": 465.515
+      },
+      "activity_dispatch_latency": {
+        "n": 6992,
+        "p50_ms": 8.358,
+        "p90_ms": 13.541,
+        "p99_ms": 37.701,
+        "max_ms": 124.723
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 8846,
+        "txs": 32530,
+        "commits_per_sec": 884.6,
+        "mean_batch": 3.677368302057427
+      }
+    },
+    {
+      "shards": 8,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 494,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 49.4,
+      "activities_per_sec": 247,
+      "end_to_end_latency": {
+        "n": 494,
+        "p50_ms": 573.066,
+        "p90_ms": 654.206,
+        "p99_ms": 753.165,
+        "max_ms": 800.262
+      },
+      "activity_dispatch_latency": {
+        "n": 2617,
+        "p50_ms": 25.252,
+        "p90_ms": 31.826,
+        "p99_ms": 80.788,
+        "max_ms": 126.558
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 5893,
+        "txs": 12440,
+        "commits_per_sec": 589.3,
+        "mean_batch": 2.1109791277787204
+      }
+    }
+  ]
+}

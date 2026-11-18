@@ -61,6 +61,9 @@ func main() {
 	}
 }
 
+// groupCommit is passed to every server child.
+var groupCommit = true
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -69,11 +72,12 @@ func runServer(args []string) error {
 	addr := fs.String("addr", "", "listen address")
 	shards := fs.Int("shards", 4, "shard count")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	group := fs.Bool("group-commit", true, "group commit (ADR-0020)")
 	_ = fs.Parse(args)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 5 * time.Second
 	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode})
+	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode, NoGroupCommit: !*group})
 	if err != nil {
 		return err
 	}
@@ -125,7 +129,7 @@ func startServer(dir string, shards int, syncMode string) (*child, error) {
 		return nil, err
 	}
 	cmd := exec.Command(self, "server", "-data-dir", filepath.Join(dir, "data"), "-addr", addr,
-		"-shards", strconv.Itoa(shards), "-synchronous", syncMode)
+		"-shards", strconv.Itoa(shards), "-synchronous", syncMode, "-group-commit="+strconv.FormatBool(groupCommit))
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -175,13 +179,14 @@ func dist(ds []time.Duration) Dist {
 
 // StartsResult is one starts/sec measurement.
 type StartsResult struct {
-	Clients    int     `json:"clients"`
-	Shards     int     `json:"shards"`
-	Seconds    float64 `json:"seconds"`
-	Started    int64   `json:"started"`
-	Errors     int64   `json:"errors"`
-	PerSecond  float64 `json:"starts_per_sec"`
-	StartLatMs Dist    `json:"start_latency"`
+	Clients    int         `json:"clients"`
+	Shards     int         `json:"shards"`
+	Seconds    float64     `json:"seconds"`
+	Started    int64       `json:"started"`
+	Errors     int64       `json:"errors"`
+	PerSecond  float64     `json:"starts_per_sec"`
+	StartLatMs Dist        `json:"start_latency"`
+	Commits    CommitDelta `json:"commits"`
 }
 
 func benchStarts(dir string, shards, clients int, d time.Duration, syncMode string) (StartsResult, error) {
@@ -191,6 +196,7 @@ func benchStarts(dir string, shards, clients int, d time.Duration, syncMode stri
 	}
 	defer srv.stop()
 	cl := client.New(srv.url)
+	b0, x0 := commitSnap(cl)
 	var started, errs atomic.Int64
 	lats := make([][]time.Duration, clients)
 	ctx, cancel := context.WithTimeout(context.Background(), d)
@@ -219,29 +225,31 @@ func benchStarts(dir string, shards, clients int, d time.Duration, syncMode stri
 	}
 	wg.Wait()
 	el := time.Since(t0).Seconds()
+	b1, x1 := commitSnap(cl)
 	var all []time.Duration
 	for _, l := range lats {
 		all = append(all, l...)
 	}
 	return StartsResult{Clients: clients, Shards: shards, Seconds: el, Started: started.Load(), Errors: errs.Load(),
-		PerSecond: float64(started.Load()) / el, StartLatMs: dist(all)}, nil
+		PerSecond: float64(started.Load()) / el, StartLatMs: dist(all), Commits: commitDelta(b0, x0, b1, x1, el)}, nil
 }
 
 // ChainResult is one fixed-shape throughput measurement.
 type ChainResult struct {
-	Shards        int     `json:"shards"`
-	Activities    int     `json:"activities_per_workflow"`
-	InFlight      int     `json:"workflows_in_flight"`
-	Pollers       int     `json:"pollers_per_kind"`
-	Seconds       float64 `json:"seconds"`
-	Completed     int64   `json:"completed"`
-	Failed        int64   `json:"failed"`
-	ClientErrors  int64   `json:"client_errors"` // start or wait calls that failed (counted, not fatal)
-	PerSecond     float64 `json:"completed_workflows_per_sec"`
-	ActivitiesSec float64 `json:"activities_per_sec"`
-	EndToEnd      Dist    `json:"end_to_end_latency"`
-	Dispatch      Dist    `json:"activity_dispatch_latency"`
-	Warmup        float64 `json:"warmup_seconds"`
+	Shards        int         `json:"shards"`
+	Activities    int         `json:"activities_per_workflow"`
+	InFlight      int         `json:"workflows_in_flight"`
+	Pollers       int         `json:"pollers_per_kind"`
+	Seconds       float64     `json:"seconds"`
+	Completed     int64       `json:"completed"`
+	Failed        int64       `json:"failed"`
+	ClientErrors  int64       `json:"client_errors"` // start or wait calls that failed (counted, not fatal)
+	PerSecond     float64     `json:"completed_workflows_per_sec"`
+	ActivitiesSec float64     `json:"activities_per_sec"`
+	EndToEnd      Dist        `json:"end_to_end_latency"`
+	Dispatch      Dist        `json:"activity_dispatch_latency"`
+	Warmup        float64     `json:"warmup_seconds"`
+	Commits       CommitDelta `json:"commits"`
 }
 
 func chainWF(ctx workflow.Context, n int) (int, error) {
@@ -326,30 +334,65 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 	}
 	time.Sleep(warm)
 	measure.Store(true)
+	b0, x0 := commitSnap(cl)
 	wg.Wait()
 	el := d.Seconds()
+	b1, x1 := commitSnap(cl)
 	mu.Lock()
 	defer mu.Unlock()
 	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Seconds: el,
 		Completed: completed.Load(), Failed: failed.Load(), ClientErrors: clientErrs.Load(), PerSecond: float64(completed.Load()) / el,
 		ActivitiesSec: float64(completed.Load()*int64(n)) / el, EndToEnd: dist(e2e), Dispatch: dist(dispatch),
-		Warmup: warm.Seconds()}, nil
+		Warmup: warm.Seconds(), Commits: commitDelta(b0, x0, b1, x1, el)}, nil
+}
+
+// CommitDelta is what the server's group committer did during a
+// measurement window (zero with -group-commit=false: not counted).
+type CommitDelta struct {
+	Commits   int64   `json:"commits"`
+	Txs       int64   `json:"txs"`
+	PerSec    float64 `json:"commits_per_sec"`
+	MeanBatch float64 `json:"mean_batch"`
+}
+
+func commitSnap(cl *client.Client) (batches, txs int64) {
+	st, err := cl.StoreStats(context.Background())
+	if err != nil {
+		return 0, 0
+	}
+	for _, s := range st {
+		batches += s.Batches
+		txs += s.Txs
+	}
+	return batches, txs
+}
+
+func commitDelta(b0, x0, b1, x1 int64, secs float64) CommitDelta {
+	d := CommitDelta{Commits: b1 - b0, Txs: x1 - x0}
+	if secs > 0 {
+		d.PerSec = float64(d.Commits) / secs
+	}
+	if d.Commits > 0 {
+		d.MeanBatch = float64(d.Txs) / float64(d.Commits)
+	}
+	return d
 }
 
 // ---- driver ----
 
 // Report is the JSON output.
 type Report struct {
-	Date     string         `json:"date"`
-	Commit   string         `json:"commit"`
-	Modified string         `json:"vcs_modified"`
-	GoVer    string         `json:"go"`
-	OS       string         `json:"os"`
-	CPUs     int            `json:"cpus"`
-	Sync     string         `json:"synchronous"`
-	Starts   []StartsResult `json:"starts,omitempty"`
-	Chain    []ChainResult  `json:"chain,omitempty"`
-	Shards   []ChainResult  `json:"shards,omitempty"`
+	Date        string         `json:"date"`
+	Commit      string         `json:"commit"`
+	Modified    string         `json:"vcs_modified"`
+	GoVer       string         `json:"go"`
+	OS          string         `json:"os"`
+	CPUs        int            `json:"cpus"`
+	Sync        string         `json:"synchronous"`
+	GroupCommit bool           `json:"group_commit"`
+	Starts      []StartsResult `json:"starts,omitempty"`
+	Chain       []ChainResult  `json:"chain,omitempty"`
+	Shards      []ChainResult  `json:"shards,omitempty"`
 }
 
 func ints(s string) ([]int, error) {
@@ -377,6 +420,7 @@ func runBench(args []string) error {
 	d := fs.Duration("duration", 10*time.Second, "measurement window per point")
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
 	_ = fs.Parse(args)
@@ -388,7 +432,7 @@ func runBench(args []string) error {
 		}
 	}
 	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
-		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode}
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			switch s.Key {
@@ -418,14 +462,14 @@ func runBench(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("starts   shards=%d clients=%-3d  %7.1f starts/s  latency p50 %.2f ms  p99 %.2f ms  (n=%d, errors=%d)\n",
-				r.Shards, r.Clients, r.PerSecond, r.StartLatMs.P50, r.StartLatMs.P99, r.Started, r.Errors)
+			fmt.Printf("starts   shards=%d clients=%-3d  %7.1f starts/s  latency p50 %.2f ms  p99 %.2f ms  (n=%d, errors=%d)  commits/s %.0f  batch %.1f\n",
+				r.Shards, r.Clients, r.PerSecond, r.StartLatMs.P50, r.StartLatMs.P99, r.Started, r.Errors, r.Commits.PerSec, r.Commits.MeanBatch)
 			rep.Starts = append(rep.Starts, r)
 		}
 	}
 	printChain := func(tag string, r ChainResult) {
-		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)\n",
-			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors)
+		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)  commits/s %.0f  batch %.1f\n",
+			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors, r.Commits.PerSec, r.Commits.MeanBatch)
 	}
 	if want("chain") {
 		ks, err := ints(*inflight)
