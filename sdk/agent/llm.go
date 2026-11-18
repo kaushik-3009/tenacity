@@ -66,6 +66,8 @@ type LLMResponse struct {
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	StopReason string     `json:"stop_reason,omitempty"`
 	Usage      Usage      `json:"usage"`
+	// Model is the model that answered (a router may pick a fallback).
+	Model string `json:"model,omitempty"`
 }
 
 // Per-request and per-message overhead added to the byte count when
@@ -192,6 +194,12 @@ type Provider interface {
 // NotBilled marks err as a failure the provider did not charge for.
 func NotBilled(err error) error {
 	return &activity.Error{Message: err.Error(), Type: FailureNotBilled, Cause: err}
+}
+
+// NotBilledPermanent marks err as not billed and not worth retrying (bad
+// request, authentication, unknown model).
+func NotBilledPermanent(err error) error {
+	return &activity.Error{Message: err.Error(), Type: FailureNotBilled, NonRetryable: true, Cause: err}
 }
 
 // RegisterLLM registers the activity that CallLLM schedules.
