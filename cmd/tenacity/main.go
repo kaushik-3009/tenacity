@@ -8,6 +8,8 @@
 //	tenacity history  ID [-json]
 //	tenacity list     [-status RUNNING] [-limit 20]
 //	tenacity signal   ID -name approve [-input JSON]
+//	tenacity approvals ID
+//	tenacity approve  ID -id REQUEST [-reject] [-by NAME] [-note TEXT]
 package main
 
 import (
@@ -49,6 +51,8 @@ commands:
   list       list runs
   verify     check history invariants offline (reads the SQLite file)
   signal     send a signal to a running workflow
+  approvals  list a workflow's pending approval requests
+  approve    approve or reject an approval request
 
 Server address for client commands: -server flag or $TENACITY_SERVER
 (default http://127.0.0.1:7233).
@@ -78,6 +82,10 @@ func main() {
 		err = runVerify(args)
 	case "signal":
 		err = runSignal(args)
+	case "approvals":
+		err = runApprovals(args)
+	case "approve":
+		err = runApprove(args)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return

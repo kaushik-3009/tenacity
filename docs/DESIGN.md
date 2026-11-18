@@ -355,7 +355,17 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     measuring the epoch-check cost (M6).
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
   reservation-based), human approval via signals + durable timers, replay debugger CLI,
-  OpenTelemetry traces, demo research agent.
+  OpenTelemetry traces, demo research agent. `sdk/agent`, SDK only, no server changes (ADR-0017).
+  - [x] `CallLLM`: one provider call per activity attempt, retries in workflow code;
+    `Provider` interface; `NotBilled` failures release their reservation
+  - [x] budgets derived from history: reserve an upper bound before each call, settle
+    actual usage after, keep the reservation when the outcome is unknown; tested across
+    a server + worker crash mid-call (ADR-0017)
+  - [x] `RequestApproval` (notify activity + signal + durable timer), `PendingApprovals`
+    from history, `tenacity approvals` / `tenacity approve`; budget top-up via approval
+  - [ ] replay debugger CLI
+  - [ ] OpenTelemetry traces
+  - [ ] demo research agent (real provider + offline fake), tool calls
 - [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;
   acceptance-gate command (1,000 agent workflows, random worker kills, final report).
 
