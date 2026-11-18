@@ -22,6 +22,9 @@ import (
 	"tenacity/sdk/agent"
 )
 
+// IdempotencyHeader carries the activity's idempotency key.
+const IdempotencyHeader = "X-Tenacity-Idempotency-Key"
+
 // DefaultBaseURL is OpenRouter's OpenAI-compatible API.
 const DefaultBaseURL = "https://openrouter.ai/api/v1"
 
@@ -154,6 +157,11 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 	hreq.Header.Set("Content-Type", "application/json")
 	if p.Title != "" {
 		hreq.Header.Set("X-Title", p.Title)
+	}
+	// The activity's idempotency key identifies the call across attempts
+	// and crashes; OpenRouter ignores the header, test servers count by it.
+	if key := activity.GetInfo(ctx).IdempotencyKey; key != "" {
+		hreq.Header.Set(IdempotencyHeader, key)
 	}
 	hc := p.Client
 	if hc == nil {
@@ -300,4 +308,85 @@ func Prices(ctx context.Context, baseURL string, models ...string) (map[string]a
 		}
 	}
 	return out, nil
+}
+
+// DecodeRequest is the inverse of Encode: it reads a chat-completions
+// request body back into the provider-neutral form (for fake servers and
+// tests). Consecutive "tool" messages become one user turn of results.
+func DecodeRequest(body []byte) (agent.LLMRequest, error) {
+	var r request
+	if err := json.Unmarshal(body, &r); err != nil {
+		return agent.LLMRequest{}, err
+	}
+	out := agent.LLMRequest{Model: r.Model, MaxTokens: r.MaxTokens}
+	for _, t := range r.Tools {
+		out.Tools = append(out.Tools, agent.ToolSpec{Name: t.Function.Name, Description: t.Function.Description, InputSchema: t.Function.Parameters})
+	}
+	text := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	for _, m := range r.Messages {
+		switch {
+		case m.Role == "system":
+			out.System = text(m.Content)
+		case m.Role == "tool":
+			c, isErr := text(m.Content), false
+			if strings.HasPrefix(c, "error: ") {
+				c, isErr = strings.TrimPrefix(c, "error: "), true
+			}
+			res := agent.ToolResult{CallID: m.ToolCallID, Content: c, IsError: isErr}
+			if n := len(out.Messages); n > 0 && out.Messages[n-1].Role == "user" && len(out.Messages[n-1].ToolResults) > 0 && out.Messages[n-1].Content == "" {
+				out.Messages[n-1].ToolResults = append(out.Messages[n-1].ToolResults, res)
+			} else {
+				out.Messages = append(out.Messages, agent.Message{Role: "user", ToolResults: []agent.ToolResult{res}})
+			}
+		case len(m.ToolCalls) > 0:
+			msg := agent.Message{Role: m.Role, Content: text(m.Content)}
+			for _, c := range m.ToolCalls {
+				msg.ToolCalls = append(msg.ToolCalls, agent.ToolCall{ID: c.ID, Name: c.Function.Name, Input: json.RawMessage(c.Function.Arguments)})
+			}
+			out.Messages = append(out.Messages, msg)
+		default:
+			// Text after tool results belongs to the same user turn (Encode
+			// splits it out after the "tool" messages).
+			if n := len(out.Messages); m.Role == "user" && n > 0 && len(out.Messages[n-1].ToolResults) > 0 && out.Messages[n-1].Content == "" {
+				out.Messages[n-1].Content = text(m.Content)
+				continue
+			}
+			out.Messages = append(out.Messages, agent.Message{Role: m.Role, Content: text(m.Content)})
+		}
+	}
+	return out, nil
+}
+
+// EncodeResponse writes resp as a chat-completions response body.
+func EncodeResponse(resp agent.LLMResponse) ([]byte, error) {
+	msg := message{Role: "assistant"}
+	if resp.Text != "" || len(resp.ToolCalls) == 0 {
+		msg.Content = str(resp.Text)
+	}
+	for _, c := range resp.ToolCalls {
+		msg.ToolCalls = append(msg.ToolCalls, toolCall{ID: c.ID, Type: "function", Function: fn{Name: c.Name, Arguments: string(c.Input)}})
+	}
+	var r struct {
+		Model   string `json:"model"`
+		Choices []struct {
+			Message      message `json:"message"`
+			FinishReason string  `json:"finish_reason"`
+		} `json:"choices"`
+		Usage struct {
+			PromptTokens     int64 `json:"prompt_tokens"`
+			CompletionTokens int64 `json:"completion_tokens"`
+		} `json:"usage"`
+	}
+	r.Model = resp.Model
+	r.Choices = append(r.Choices, struct {
+		Message      message `json:"message"`
+		FinishReason string  `json:"finish_reason"`
+	}{msg, resp.StopReason})
+	r.Usage.PromptTokens, r.Usage.CompletionTokens = resp.Usage.InputTokens, resp.Usage.OutputTokens
+	return json.Marshal(r)
 }
