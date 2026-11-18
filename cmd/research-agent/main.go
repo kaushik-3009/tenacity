@@ -45,6 +45,7 @@ commands:
   worker   host the research workflow, its tools and the LLM provider
   run      start a research run
   replay   replay debugger (same flags as 'tenacity replay')
+  drill    one real-model run with its own server and worker, hard-killed at a phase
 
 Server: -server flag or $TENACITY_SERVER (default http://127.0.0.1:7233).
 Real models need $OPENROUTER_API_KEY in the worker's environment.
@@ -61,6 +62,8 @@ func main() {
 		err = runWorker(os.Args[2:])
 	case "run":
 		err = runStart(os.Args[2:])
+	case "drill":
+		err = runDrill(os.Args[2:])
 	case "replay":
 		// Replay needs only the workflow code; tools and provider are never
 		// called, so register them with offline stand-ins.
@@ -112,7 +115,18 @@ func runWorker(args []string) error {
 		}
 		provider = &openrouter.Provider{BaseURL: *baseURL, APIKey: key, Fallbacks: fb, Title: "Tenacity research agent"}
 	}
-	g := worker.NewGroup(*srv, worker.Options{TaskQueue: *queue}, func(w *worker.Worker) {
+	opts := worker.Options{TaskQueue: *queue}
+	// Fault drill (research-agent drill -phase tool): die right after the
+	// named activity ran, before its result is reported.
+	if name := os.Getenv("TENACITY_CRASH_AFTER"); name != "" {
+		opts.Hooks = &worker.Hooks{AfterActivity: func(t *api.ActivityTask) {
+			if t.ActivityName == name {
+				fmt.Fprintf(os.Stderr, "CRASH after %s seq=%d (drill)\n", t.ActivityName, t.Seq)
+				os.Exit(137)
+			}
+		}}
+	}
+	g := worker.NewGroup(*srv, opts, func(w *worker.Worker) {
 		agent.RegisterLLM(w, provider)
 		agent.RegisterApproval(w, nil)
 		research.Register(w, tools)
