@@ -1,0 +1,35 @@
+trace 7dd96652dec71ecaad27085d5277e794
+workflow Research                    +0s        2m45.279s  tokens 11202 in / 7323 out
+  chat baidu/ernie-5.5-flash-preview:f... +15ms         2.058s  tokens 84 in / 237 out, stop
+  chat baidu/ernie-5.5-flash-preview:f... +2.106s       2.215s  tokens 243 in / 162 out, tool_calls, tools wiki_search
+  chat baidu/ernie-5.5-flash-preview:f... +2.106s       1.915s  tokens 240 in / 119 out, tool_calls, tools wiki_search
+  chat baidu/ernie-5.5-flash-preview:f... +2.106s       1.914s  tokens 244 in / 119 out, tool_calls, tools wiki_search
+  activity research.wiki_search        +4.035s        316ms
+  activity research.wiki_search        +4.035s        592ms
+  activity research.wiki_search        +4.329s        588ms
+  chat baidu/ernie-5.5-flash-preview:f... +4.359s       1.209s  tokens 421 in / 26 out, tool_calls, tools wiki_read
+  chat baidu/ernie-5.5-flash-preview:f... +4.636s       1.305s  tokens 466 in / 46 out, tool_calls, tools wiki_read,wiki_read
+  chat baidu/ernie-5.5-flash-preview:f... +4.925s       1.613s  tokens 479 in / 76 out, tool_calls, tools wiki_read,wiki_read,wiki_read
+  activity research.wiki_read          +5.576s        213ms
+  chat baidu/ernie-5.5-flash-preview:f... +5.798s       2.264s  tokens 1019 in / 174 out, tool_calls, tools wiki_search
+  activity research.wiki_read          +5.949s        138ms
+  activity research.wiki_read          +5.949s        401ms
+  chat baidu/ernie-5.5-flash-preview:f... +6.362s       2.033s  tokens 1830 in / 202 out, stop
+  activity research.wiki_read          +6.551s         87ms
+  activity research.wiki_read          +6.551s        462ms
+  activity research.wiki_read          +6.551s        885ms
+  chat baidu/ernie-5.5-flash-preview:f... +7.447s     2m0.073s  billed: unknown, ERROR: attempt by "LAPTOP-917M4TD3:8260" exceeded start-to-close 2m0s
+  activity research.wiki_search        +8.07s         344ms
+  chat baidu/ernie-5.5-flash-preview:f... +8.43s      2m0.103s  billed: unknown, ERROR: attempt by "LAPTOP-917M4TD3:8260" exceeded start-to-close 2m0s
+  timer 5s                             +2m7.529s         5s
+  timer 5s                             +2m8.54s      5.001s
+  chat baidu/ernie-5.5-flash-preview:f... +2m12.546s   13.349s  tokens 2479 in / 3500 out, length
+  chat baidu/ernie-5.5-flash-preview:f... +2m13.546s    1.783s  tokens 1259 in / 24 out, tool_calls, tools wiki_read
+  activity research.wiki_read          +2m15.336s     203ms
+  chat baidu/ernie-5.5-flash-preview:f... +2m15.546s    2.622s  tokens 1775 in / 206 out, stop
+  chat baidu/ernie-5.5-flash-preview:f... +2m25.901s   12.673s  tokens 663 in / 2432 out, stop
+  activity agent.approval.requested    +2m38.585s       3ms
+  timer 24h0m0s                        +2m38.585s    6.694s  unfinished when the run closed
+  approval publish                     +2m38.585s    6.673s  approved by claude
+  activity research.publish            +2m45.266s       4ms
+  * signal approval/publish                    +2m45.258s

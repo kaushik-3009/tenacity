@@ -1,0 +1,19 @@
+# 2026/11/18 06:32:41.611460 [TestBudgetNeverOvercommits] [rapid] draw tok: 1
+# 2026/11/18 06:32:41.611460 [TestBudgetNeverOvercommits] [rapid] draw usd: 1
+# 2026/11/18 06:32:41.611460 [TestBudgetNeverOvercommits] [rapid] draw t: 0
+# 2026/11/18 06:32:41.611460 [TestBudgetNeverOvercommits] [rapid] draw u: 2
+# 2026/11/18 06:32:41.611460 [TestBudgetNeverOvercommits] overcommitted: used {Tokens:0 MicroUSD:2} limits {Tokens:1 MicroUSD:1}
+# 
+v0.4.8#8545807678871418211
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x357e16ece5410
+0x2

@@ -8,6 +8,10 @@
 //	tenacity history  ID [-json]
 //	tenacity list     [-status RUNNING] [-limit 20]
 //	tenacity signal   ID -name approve [-input JSON]
+//	tenacity replay   ID | -file F | -check   (replay debugger, ADR-0017)
+//	tenacity trace    ID [-otlp URL] [-json]   (OpenTelemetry spans from history, ADR-0018)
+//	tenacity approvals ID
+//	tenacity approve  ID -id REQUEST [-reject] [-by NAME] [-note TEXT]
 package main
 
 import (
@@ -34,7 +38,9 @@ import (
 	"tenacity/internal/server"
 	"tenacity/internal/store"
 	"tenacity/internal/verify"
+	"tenacity/sdk/agent"
 	"tenacity/sdk/client"
+	"tenacity/sdk/debugger"
 	"tenacity/sdk/worker"
 )
 
@@ -49,6 +55,10 @@ commands:
   list       list runs
   verify     check history invariants offline (reads the SQLite file)
   signal     send a signal to a running workflow
+  replay     replay a run against this binary's workflow code, task by task
+  trace      OpenTelemetry trace of a run, from its history (tree, OTLP JSON or export)
+  approvals  list a workflow's pending approval requests
+  approve    approve or reject an approval request
 
 Server address for client commands: -server flag or $TENACITY_SERVER
 (default http://127.0.0.1:7233).
@@ -78,6 +88,14 @@ func main() {
 		err = runVerify(args)
 	case "signal":
 		err = runSignal(args)
+	case "replay":
+		err = debugger.Main(args, examples.Register, agent.Annotate, os.Stdout)
+	case "trace":
+		err = runTrace(args)
+	case "approvals":
+		err = runApprovals(args)
+	case "approve":
+		err = runApprove(args)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return

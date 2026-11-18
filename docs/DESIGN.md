@@ -353,9 +353,30 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     membership changes, rebalancing when a node
     returns, data replication across machines (shared storage only), fenced reads,
     measuring the epoch-check cost (M6).
-- [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
+- [x] **M5 Agent layer** (done 2026-11-18; EVIDENCE E21, ADR-0017, ADR-0018): LLM/tool activity helpers, token+dollar budgets (durable,
   reservation-based), human approval via signals + durable timers, replay debugger CLI,
-  OpenTelemetry traces, demo research agent.
+  OpenTelemetry traces, demo research agent. `sdk/agent`, SDK only, no server changes (ADR-0017).
+  - [x] `CallLLM`: one provider call per activity attempt, retries in workflow code;
+    `Provider` interface; `NotBilled` failures release their reservation
+  - [x] budgets derived from history: reserve an upper bound before each call, settle
+    actual usage after, keep the reservation when the outcome is unknown; tested across
+    a server + worker crash mid-call (ADR-0017)
+  - [x] `RequestApproval` (notify activity + signal + durable timer), `PendingApprovals`
+    from history, `tenacity approvals` / `tenacity approve`; budget top-up via approval
+  - [x] replay debugger: `tenacity replay ID` / `-file` / `-check` (`sdk/debugger`, embeddable);
+    per-task timeline of results, `workflow.Log` lines and commands vs history, with LLM usage
+    and approval annotations; `-check` replays many runs as a deploy gate
+  - [x] OpenTelemetry traces derived from history (ADR-0018): `tenacity trace ID` (tree, OTLP
+    JSON, `-otlp` export); GenAI attributes on LLM spans, approval-wait spans
+  - [x] demo research agent (`examples/research`, `cmd/research-agent`): plan, parallel
+    Wikipedia tool loops, cited report, budget top-up approval, publish approval;
+    OpenRouter provider (`sdk/agent/openrouter`, free models) and an offline fake
+  - [x] live on a real model (E21): 3 runs on OpenRouter free tier incl. a worker + server
+    hard kill mid-call; fixes forced by it: reasoning headroom, empty-answer handling,
+    Wikipedia pacing
+  - Deferred: workflow versioning (old runs stop replaying after an incompatible change, as
+    the replay gate showed in E21), cross-run budgets, live trace streaming / worker-side
+    span links, per-attempt activity spans, chunked tool reads (page sections)
 - [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;
   acceptance-gate command (1,000 agent workflows, random worker kills, final report).
 
