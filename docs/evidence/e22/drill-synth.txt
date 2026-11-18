@@ -1,0 +1,36 @@
+[   0.3s] started live-synth, phase=synth, model=baidu/ernie-5.5-flash-preview:free
+[  13.4s] KILL worker (hard); in flight per history: agent.llm(seq=20)
+[  16.4s] restarted worker after 3s down
+[  80.9s] approving "publish"
+[  81.1s] run closed: COMPLETED
+
+history: 78 events; LLM activities scheduled=13 completed=12 failed=1; activity attempt failures=0
+  1x agent.llm ActivityFailed: attempt by "LAPTOP-917M4TD3:608" exceeded start-to-close 1m0
+first activity result after the kill: +57.9s
+
+# Leader Failure in Raft
+
+## Detection and election
+
+A leader's authority rests on periodic heartbeat messages to followers [Raft (algorithm)]. Each follower runs a randomized election timeout, typically 150–300 ms, reset whenever a heartbeat arrives [Raft (algorithm)]. If the timeout expires with no leader communication, the follower assumes the leader has failed or disconnected, moves to candidate state, increments the cluster's term (logical clock), votes for itself, and sends RequestVote RPCs to peers [Raft (algorithm)].
+
+## Winning the election
+
+A candidate wins on receiving votes from a majority of the cluster, provided no peer has already voted in the same term; each term has at most one leader [Raft (algorithm)]. The winner sends heartbeats and resumes log replication to establish authority [Raft (algorithm)]. If votes split with no majority, a new term and election begin immediately [Raft (algorithm)].
+
+## Log consistency after failover
+
+Consistency is protected by an election restriction: a candidate may win only if its log is at least as up-to-date as the voters', so the new leader already holds every committed entry and no committed data is moved backward [Raft (algorithm)].
+
+Divergent follower logs are then reconciled by the leader, the sole authority on entry placement, via AppendEntries. Each call carries the index and term of the preceding entry as a consistency check; a divergent follower rejects it, so the leader decrements that follower's nextIndex and retries, walking backward to the last matching entry [Raft (algorithm)]. The follower truncates its conflicting suffix, allowing the leader's remaining entries to be appended, and repeating this per follower converges the logs [Raft (algorithm)].
+
+## Gaps and tensions
+
+The findings cover only the timeout-driven path. They do not address: what happens if the old leader is merely slow or partitioned rather than crashed (no fencing or read-staleness rules are given); how commitIndex advances under the new leader; or how a crashed candidate is handled beyond timeout expiry. No outright conflicts appear — both timeout statements agree on 150–300 ms. One mild tension: the findings say a split vote triggers a new election "immediately," without reconciling this with the randomized timeouts that randomization exists to make split votes rare.
+
+- How does Raft detect a failed leader and trigger a leader election?: 2 tool calls, sources [Raft (algorithm)] 
+- How does Raft elect a new leader after a failure?: 2 tool calls, sources [Raft (algorithm)] 
+- How does Raft restore log consistency and replicate missing entries under a new leader?: 4 tool calls, sources [Raft (consensus algorithm) Raft (algorithm)] 
+
+decision: approved by drill  published: C:\Users\91914\AppData\Local\Temp\drill-live-synth\reports\live-synth.md
+LLM calls: 12  spent: 15930 tokens / $0.000000 of limits 150000 tokens / $0.500000

@@ -1,0 +1,12 @@
+== drill none 2026-11-18T19:07:16Z commit 7db5bb2
+exit=0
+== drill plan 2026-11-18T19:07:31Z commit 7db5bb2
+exit=1
+== drill tool 2026-11-18T19:08:17Z commit 7db5bb2
+exit=0
+== drill synth 2026-11-18T19:09:08Z commit 7db5bb2
+exit=0
+== drill approval 2026-11-18T19:10:29Z commit 7db5bb2
+exit=0
+== drill plan (retry, -kill-after 0) 2026-11-18T19:11:03Z commit 7db5bb2
+exit=0

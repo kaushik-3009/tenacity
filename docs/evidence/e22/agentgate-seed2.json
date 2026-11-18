@@ -1,0 +1,97 @@
+{
+  "config": {
+    "kill_every": "1s",
+    "llm_latency_max": "50ms",
+    "llm_timeout": "3s",
+    "model": "fake (research.FakeModel behind an OpenAI-compatible HTTP server)",
+    "p429": 0.03,
+    "p_after": 0.004,
+    "p_before": 0.002,
+    "p_wf": 0.002,
+    "reject_every": 5,
+    "seed": 2,
+    "shards": 4,
+    "synchronous": "FULL",
+    "tight_every": 5,
+    "workers": 4,
+    "workflows": 1000
+  },
+  "environment": {
+    "cpus": 8,
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "goos": "windows"
+  },
+  "started_at": "2026-11-18T18:55:50.6836963Z",
+  "duration_s": 169.4355149,
+  "workflows": {
+    "started": 1000,
+    "completed": 1000,
+    "lost": 0,
+    "approved": 800,
+    "rejected": 200,
+    "topped_up": 197,
+    "with_finding_errors": 0
+  },
+  "kills": {
+    "external": 133,
+    "self_crash": 128,
+    "worker_processes": 265,
+    "self_crash_by_point_activity": {
+      "after_activity agent.approval.requested": 4,
+      "after_activity agent.llm": 37,
+      "after_activity research.publish": 3,
+      "after_activity research.wiki_read": 14,
+      "after_activity research.wiki_search": 10,
+      "before_activity agent.approval.requested": 1,
+      "before_activity agent.llm": 25,
+      "before_activity research.publish": 4,
+      "before_activity research.wiki_read": 8,
+      "before_activity research.wiki_search": 6,
+      "before_wf_complete -": 18
+    }
+  },
+  "llm": {
+    "http_requests": 11699,
+    "rate_limited_429": 318,
+    "billed_calls": 11381,
+    "billed_keys": 11381,
+    "max_billed_per_key": 1,
+    "requests_without_key": 0,
+    "activities_scheduled": 11774,
+    "activities_completed": 11000,
+    "activities_failed": 774,
+    "billed_but_not_completed": 381,
+    "completed_but_not_billed": 0,
+    "billed_tokens": 2482561,
+    "ledger_spent_tokens": 2994853,
+    "workflows_ledger_equals_billed": 658,
+    "workflows_ledger_over_billed": 342,
+    "workflows_ledger_under_billed": 0
+  },
+  "publish": {
+    "effects": 800,
+    "duplicates": 0,
+    "approved_without_effect": 0,
+    "effect_without_approval": 0
+  },
+  "effector": {
+    "dedup_enabled": true,
+    "requests": 818,
+    "applied": 800,
+    "dedup_hits": 18,
+    "duplicate_effects": []
+  },
+  "verify": {
+    "shards": 4,
+    "runs": 1000,
+    "events": 54846,
+    "by_status": {
+      "COMPLETED": 1000
+    },
+    "replayed": 1000,
+    "violations": []
+  },
+  "violations": null,
+  "pass": true
+}

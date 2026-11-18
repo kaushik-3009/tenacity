@@ -1,0 +1,257 @@
+{
+  "date": "2026-11-18T19:17:02Z",
+  "commit": "7db5bb2436cb47c3065dc094f03e36dfbef4cf15",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "starts": [
+    {
+      "clients": 1,
+      "shards": 4,
+      "seconds": 10.0012105,
+      "started": 2817,
+      "errors": 0,
+      "starts_per_sec": 281.6659043422794,
+      "start_latency": {
+        "n": 2817,
+        "p50_ms": 3.376,
+        "p90_ms": 4.163,
+        "p99_ms": 7.824,
+        "max_ms": 17.933
+      }
+    },
+    {
+      "clients": 4,
+      "shards": 4,
+      "seconds": 10.0002558,
+      "started": 3805,
+      "errors": 0,
+      "starts_per_sec": 380.49026705896864,
+      "start_latency": {
+        "n": 3805,
+        "p50_ms": 9.936,
+        "p90_ms": 15.581,
+        "p99_ms": 28.283,
+        "max_ms": 49.336
+      }
+    },
+    {
+      "clients": 16,
+      "shards": 4,
+      "seconds": 10.0055926,
+      "started": 3888,
+      "errors": 0,
+      "starts_per_sec": 388.5826812496843,
+      "start_latency": {
+        "n": 3888,
+        "p50_ms": 25.867,
+        "p90_ms": 89.505,
+        "p99_ms": 205.227,
+        "max_ms": 489.392
+      }
+    },
+    {
+      "clients": 64,
+      "shards": 4,
+      "seconds": 10.0374836,
+      "started": 3999,
+      "errors": 0,
+      "starts_per_sec": 398.40662852988373,
+      "start_latency": {
+        "n": 3999,
+        "p50_ms": 85.431,
+        "p90_ms": 362.371,
+        "p99_ms": 1028.46,
+        "max_ms": 2530.869
+      }
+    }
+  ],
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 1,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 122,
+      "failed": 0,
+      "completed_workflows_per_sec": 12.2,
+      "activities_per_sec": 61,
+      "end_to_end_latency": {
+        "n": 122,
+        "p50_ms": 76.104,
+        "p90_ms": 85.134,
+        "p99_ms": 101.45,
+        "max_ms": 112.428
+      },
+      "activity_dispatch_latency": {
+        "n": 617,
+        "p50_ms": 3.25,
+        "p90_ms": 4.03,
+        "p99_ms": 7.583,
+        "max_ms": 12.016
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 152,
+      "failed": 0,
+      "completed_workflows_per_sec": 15.2,
+      "activities_per_sec": 76,
+      "end_to_end_latency": {
+        "n": 152,
+        "p50_ms": 435.214,
+        "p90_ms": 786.613,
+        "p99_ms": 1086.23,
+        "max_ms": 1159.747
+      },
+      "activity_dispatch_latency": {
+        "n": 788,
+        "p50_ms": 16.032,
+        "p90_ms": 41.868,
+        "p99_ms": 93.813,
+        "max_ms": 266.024
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 134,
+      "failed": 0,
+      "completed_workflows_per_sec": 13.4,
+      "activities_per_sec": 67,
+      "end_to_end_latency": {
+        "n": 134,
+        "p50_ms": 1846.673,
+        "p90_ms": 2646.638,
+        "p99_ms": 3141.868,
+        "max_ms": 3410.81
+      },
+      "activity_dispatch_latency": {
+        "n": 807,
+        "p50_ms": 54.978,
+        "p90_ms": 172.732,
+        "p99_ms": 380.992,
+        "max_ms": 844.186
+      },
+      "warmup_seconds": 2
+    }
+  ],
+  "shards": [
+    {
+      "shards": 1,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 99,
+      "failed": 0,
+      "completed_workflows_per_sec": 9.9,
+      "activities_per_sec": 49.5,
+      "end_to_end_latency": {
+        "n": 99,
+        "p50_ms": 2389.084,
+        "p90_ms": 3014.24,
+        "p99_ms": 3500.59,
+        "max_ms": 3500.59
+      },
+      "activity_dispatch_latency": {
+        "n": 614,
+        "p50_ms": 83.123,
+        "p90_ms": 234.715,
+        "p99_ms": 436.434,
+        "max_ms": 790.963
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 2,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 119,
+      "failed": 0,
+      "completed_workflows_per_sec": 11.9,
+      "activities_per_sec": 59.5,
+      "end_to_end_latency": {
+        "n": 119,
+        "p50_ms": 1832.022,
+        "p90_ms": 2811.791,
+        "p99_ms": 3424.779,
+        "max_ms": 3940.264
+      },
+      "activity_dispatch_latency": {
+        "n": 747,
+        "p50_ms": 59.319,
+        "p90_ms": 186.573,
+        "p99_ms": 440.77,
+        "max_ms": 704.284
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 133,
+      "failed": 0,
+      "completed_workflows_per_sec": 13.3,
+      "activities_per_sec": 66.5,
+      "end_to_end_latency": {
+        "n": 133,
+        "p50_ms": 1691.113,
+        "p90_ms": 2485.39,
+        "p99_ms": 2831.089,
+        "max_ms": 2983.96
+      },
+      "activity_dispatch_latency": {
+        "n": 834,
+        "p50_ms": 56.545,
+        "p90_ms": 175.51,
+        "p99_ms": 356.442,
+        "max_ms": 420.132
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 8,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 184,
+      "failed": 0,
+      "completed_workflows_per_sec": 18.4,
+      "activities_per_sec": 92,
+      "end_to_end_latency": {
+        "n": 184,
+        "p50_ms": 1146.98,
+        "p90_ms": 2275.597,
+        "p99_ms": 2761.197,
+        "max_ms": 2874.048
+      },
+      "activity_dispatch_latency": {
+        "n": 1087,
+        "p50_ms": 45.501,
+        "p90_ms": 139.257,
+        "p99_ms": 378.372,
+        "max_ms": 587.116
+      },
+      "warmup_seconds": 2
+    }
+  ]
+}
