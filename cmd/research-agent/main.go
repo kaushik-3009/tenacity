@@ -35,7 +35,7 @@ import (
 // Free OpenRouter models with tool calling (checked 2026-11-18 against
 // https://openrouter.ai/api/v1/models; the free list changes often).
 const (
-	defaultModel     = "google/gemma-4-31b-it:free"
+	defaultModel     = "baidu/ernie-5.5-flash-preview:free"
 	defaultFallbacks = "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free"
 )
 
@@ -130,9 +130,10 @@ func runStart(args []string) error {
 	id := fs.String("id", "", "workflow id (default research-<unix seconds>)")
 	model := fs.String("model", defaultModel, "model ID (with -fake workers any value works)")
 	tokens := fs.Int64("tokens", 150_000, "token budget (reservations use a loose upper bound, ADR-0017)")
-	microUSD := fs.Int64("micro-usd", 0, "dollar budget in micro-dollars (0 = none; free models cost 0)")
+	microUSD := fs.Int64("micro-usd", 500_000, "dollar budget in micro-dollars (0 = none); prices come from OpenRouter's models list")
 	subs := fs.Int("subs", 3, "max sub-questions")
 	steps := fs.Int("steps", 4, "max tool steps per sub-question")
+	reasoning := fs.Int("reasoning-tokens", 3000, "extra max_tokens per call for reasoning models (ERNIE 5.5 cannot turn reasoning off)")
 	approvalTimeout := fs.Duration("approval-timeout", 24*time.Hour, "how long to wait for a human")
 	wait := fs.Bool("wait", false, "print pending approvals and wait for the result")
 	timeout := fs.Duration("timeout", 30*time.Minute, "max wait with -wait")
@@ -144,9 +145,18 @@ func runStart(args []string) error {
 		*id = fmt.Sprintf("research-%d", time.Now().Unix())
 	}
 	in := research.Input{Question: *q, Model: *model, MaxSubQuestions: *subs, MaxToolSteps: *steps,
-		Limits: agent.Limits{Tokens: *tokens, MicroUSD: *microUSD}, ApprovalTimeout: *approvalTimeout}
-	c := client.New(*srv)
+		Limits: agent.Limits{Tokens: *tokens, MicroUSD: *microUSD}, ApprovalTimeout: *approvalTimeout, ReasoningTokens: *reasoning}
 	ctx := context.Background()
+	if *microUSD > 0 {
+		prices, err := openrouter.Prices(ctx, "", *model)
+		if err != nil {
+			return fmt.Errorf("pricing for the dollar budget: %w (use -micro-usd 0 with -fake workers)", err)
+		}
+		in.Prices = prices
+		fmt.Printf("price of %s: $%.4f / $%.4f per million input / output tokens; budget %s\n", *model,
+			float64(prices[*model].InputPerMTok)/1e6, float64(prices[*model].OutputPerMTok)/1e6, agent.Amount{MicroUSD: *microUSD}.USD())
+	}
+	c := client.New(*srv)
 	runID, err := c.StartWorkflow(ctx, *id, research.WorkflowName, "default", in)
 	if err != nil {
 		return err

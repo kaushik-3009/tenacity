@@ -42,6 +42,9 @@ type Input struct {
 	Prices          map[string]agent.Price `json:"prices,omitempty"`            // needed only under a dollar limit
 	TopUps          int                    `json:"top_ups,omitempty"`           // human top-ups allowed, default 1
 	ApprovalTimeout time.Duration          `json:"approval_timeout,omitempty"`  // default 24h
+	// ReasoningTokens is added to every call's MaxTokens for models that
+	// think before answering (reasoning counts against max_tokens).
+	ReasoningTokens int `json:"reasoning_tokens,omitempty"`
 	// Call tunes LLM retries; free models are rate limited, so the default
 	// backs off from 5s over 5 attempts.
 	Call agent.CallOptions `json:"call"`
@@ -180,7 +183,7 @@ func Workflow(ctx workflow.Context, in Input) (Output, error) {
 
 	// 1. Plan.
 	subs := []string{in.Question}
-	plan, err := s.call(ctx, agent.LLMRequest{Model: in.Model, MaxTokens: 400,
+	plan, err := s.call(ctx, agent.LLMRequest{Model: in.Model, MaxTokens: 400 + in.ReasoningTokens,
 		System:   fmt.Sprintf(plannerPrompt, in.MaxSubQuestions),
 		Messages: []agent.Message{{Role: "user", Content: in.Question}}}, "plan")
 	if err != nil {
@@ -218,7 +221,7 @@ func Workflow(ctx workflow.Context, in Input) (Output, error) {
 		}
 		fmt.Fprintf(&notes, "## %s\n%s\n\n", f.SubQuestion, f.Answer)
 	}
-	rep, err := s.call(ctx, agent.LLMRequest{Model: in.Model, MaxTokens: 900, System: synthPrompt,
+	rep, err := s.call(ctx, agent.LLMRequest{Model: in.Model, MaxTokens: 900 + in.ReasoningTokens, System: synthPrompt,
 		Messages: []agent.Message{{Role: "user", Content: "Question: " + in.Question + "\n\nFindings:\n" + notes.String()}}}, "synthesize")
 	if err != nil {
 		var be *agent.BudgetExceededError
@@ -227,7 +230,11 @@ func Workflow(ctx workflow.Context, in Input) (Output, error) {
 		}
 		out.Report = "(budget exhausted before synthesis; raw findings follow)\n\n" + notes.String()
 	} else {
-		out.Report = rep.Text
+		out.Report = strings.TrimSpace(rep.Text)
+		if out.Report == "" {
+			workflow.Log(ctx, "synthesis returned no text", "stop", rep.StopReason, "output_tokens", rep.Usage.OutputTokens)
+			out.Report = fmt.Sprintf("(synthesis returned no text, stop=%s; raw findings follow)\n\n", rep.StopReason) + notes.String()
+		}
 	}
 
 	// 4. Human approval, then publish.
@@ -261,7 +268,7 @@ func (s *state) investigate(ctx workflow.Context, i int, q string) Finding {
 	tctx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 30 * time.Second})
 	seen := map[string]bool{}
 	for step := 0; ; step++ {
-		req := agent.LLMRequest{Model: s.in.Model, MaxTokens: 500, System: investigatorPrompt, Messages: msgs, Tools: tools}
+		req := agent.LLMRequest{Model: s.in.Model, MaxTokens: 500 + s.in.ReasoningTokens, System: investigatorPrompt, Messages: msgs, Tools: tools}
 		last := step >= s.in.MaxToolSteps
 		if last {
 			req.Tools = nil
@@ -274,6 +281,9 @@ func (s *state) investigate(ctx workflow.Context, i int, q string) Finding {
 		}
 		if len(resp.ToolCalls) == 0 || last {
 			f.Answer = strings.TrimSpace(resp.Text)
+			if f.Answer == "" {
+				f.Err = "model returned no text (stop=" + resp.StopReason + ")"
+			}
 			return f
 		}
 		msgs = append(msgs, agent.Message{Role: "assistant", Content: resp.Text, ToolCalls: resp.ToolCalls})

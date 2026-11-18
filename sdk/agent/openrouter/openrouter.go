@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -236,4 +237,67 @@ func classify(status int, msg string) error {
 		return agent.NotBilledPermanent(err) // bad request, auth, no credits, unknown model
 	}
 	return err
+}
+
+// Prices looks up per-token prices of models from the public models list
+// and converts them to agent.Price (micro-dollars per million tokens).
+func Prices(ctx context.Context, baseURL string, models ...string) (map[string]agent.Price, error) {
+	if baseURL == "" {
+		baseURL = DefaultBaseURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(baseURL, "/")+"/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("openrouter: models: HTTP %d", resp.StatusCode)
+	}
+	var list struct {
+		Data []struct {
+			ID      string `json:"id"`
+			Pricing struct {
+				Prompt     string `json:"prompt"`
+				Completion string `json:"completion"`
+			} `json:"pricing"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		return nil, err
+	}
+	perMTok := func(usdPerToken string) (int64, error) {
+		var f float64
+		if _, err := fmt.Sscan(usdPerToken, &f); err != nil {
+			return 0, fmt.Errorf("price %q: %w", usdPerToken, err)
+		}
+		// USD/token * 1e6 tokens * 1e6 micro-USD/USD, rounded up.
+		return int64(math.Ceil(f * 1e12)), nil
+	}
+	out := map[string]agent.Price{}
+	for _, m := range list.Data {
+		for _, want := range models {
+			if m.ID != want {
+				continue
+			}
+			in, err := perMTok(m.Pricing.Prompt)
+			if err != nil {
+				return nil, err
+			}
+			o, err := perMTok(m.Pricing.Completion)
+			if err != nil {
+				return nil, err
+			}
+			out[m.ID] = agent.Price{InputPerMTok: in, OutputPerMTok: o}
+		}
+	}
+	for _, want := range models {
+		if _, ok := out[want]; !ok {
+			return nil, fmt.Errorf("openrouter: model %q not in the models list", want)
+		}
+	}
+	return out, nil
 }

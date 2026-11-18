@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"tenacity/sdk/activity"
@@ -16,6 +17,9 @@ import (
 
 // Wikipedia is the real tool backend (no API key needed).
 type Wikipedia struct {
+	// Gap is the minimum time between request starts from this process
+	// (default 300ms): Wikimedia answers bursts with HTTP 429.
+	Gap      time.Duration
 	BaseURL  string // default https://en.wikipedia.org/w/api.php
 	MaxChars int    // page text returned by Read, default 3000
 	Client   *http.Client
@@ -24,6 +28,11 @@ type Wikipedia struct {
 // Wikimedia asks API clients to identify themselves; this names the
 // software only.
 const userAgent = "tenacity-research-agent/0.5 (durable execution demo)"
+
+var (
+	wikiMu   sync.Mutex
+	wikiLast time.Time
+)
 
 var tagRE = regexp.MustCompile(`<[^>]+>`)
 
@@ -39,6 +48,21 @@ func (w Wikipedia) get(ctx context.Context, params url.Values, out any) error {
 		return activity.NewNonRetryableError(err.Error(), err)
 	}
 	req.Header.Set("User-Agent", userAgent)
+	gap := w.Gap
+	if gap <= 0 {
+		gap = 300 * time.Millisecond
+	}
+	wikiMu.Lock()
+	if wait := time.Until(wikiLast.Add(gap)); wait > 0 {
+		select {
+		case <-ctx.Done():
+			wikiMu.Unlock()
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	wikiLast = time.Now()
+	wikiMu.Unlock()
 	c := w.Client
 	if c == nil {
 		c = &http.Client{Timeout: 20 * time.Second}
