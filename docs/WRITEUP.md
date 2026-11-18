@@ -1,0 +1,160 @@
+# Tenacity: a durable execution engine for AI agents, from scratch
+
+This is the project write-up. Every number below is copied from
+[EVIDENCE.md](EVIDENCE.md), and each one names the entry it comes from. The design lives
+in [DESIGN.md](DESIGN.md), and the decisions in [ADR/](ADR/).
+
+## The problem
+
+An AI agent is a long program with expensive, slow and flaky steps. Model calls cost
+money and time, tools hit rate-limited APIs, and a human may take hours to approve
+something. If the process running it dies halfway, the usual outcomes are bad:
+* start over and pay for every model call again;
+* or resume blindly and send the email twice.
+
+Durable execution engines (Temporal, Restate, Inngest) solve this for business
+workflows. I wanted to understand that machinery from the inside, so I built one
+without using any of them. Then I pushed it at the agent case: budgets that survive
+crashes, human approval as a durable wait, and proof that a model call is never
+silently repeated.
+
+## What it is
+
+* **Workflows are ordinary Go.**
+  * Each decision the code makes (schedule an activity, start a timer, complete) is
+    appended to a per-workflow event log in SQLite.
+  * After a crash, any worker rebuilds the state by **replaying** the code against the
+    log. A cooperative coroutine scheduler makes replay deterministic.
+  * Non-determinism (code that no longer matches its history) is detected rather than
+    silently diverging. (M1, ADR-0001–0004)
+* **Activities** (the side-effecting steps) run under leases with fencing tokens,
+  heartbeats and retries. Each one carries a stable idempotency key, derived from
+  history, for external systems to deduplicate on. (M1–M2)
+* **Scale-out on one machine:**
+  * a fixed number of shards, one SQLite file each;
+  * weighted round-robin dispatch across tenants;
+  * durable timers and signals. (M3)
+* **A cluster mode:**
+  * shard ownership is decided by **my own Raft implementation**, written as a pure
+    state machine and tested by deterministic simulation;
+  * every shard write is fenced by an ownership epoch, so a deposed node cannot corrupt
+    data. (M4, ADR-0011–0016)
+* **An agent layer** (`sdk/agent`, M5, ADR-0017/0018):
+  * LLM calls run as activities, with token and dollar budgets derived from history.
+    The budget reserves an upper bound before a call and settles the actual usage
+    after it. If a crash makes the outcome unknown, it keeps the reservation.
+  * Human approval works through signals and durable timers.
+  * A replay debugger doubles as a deploy gate.
+  * OpenTelemetry GenAI traces are computed from history.
+  * A research agent (plan → parallel Wikipedia tool loops → cited report → approval →
+    publish) runs on a real model through OpenRouter.
+
+## How I tested it
+
+I tested it with fault injection everywhere, and with numbers I could reproduce:
+
+* **Property-based testing** of replay and leases against the real server: 2,000 random
+  fault schedules. (E2, E5)
+* **Crash harnesses** that hard-kill worker processes, the server and cluster nodes,
+  including right after a side effect but before it is recorded.
+  * Effects are checked against an external effect ledger, with a negative control
+    (dedup off) that must fail.
+  * 3 × 500 workflows, 261 worker deaths: 0 duplicate and 0 missing effects out of
+    3,000, while the no-dedup control produced 47 duplicates. (E6)
+  * Sharded runs: 17 server kills plus worker kills, 0 duplicate and 0 missing effects
+    out of 3,000. (E9)
+  * 3-node cluster: 64 node kills and 570 worker deaths, 0 duplicate and 0 missing out
+    of 5,978. (E18)
+* **Deterministic simulation** of Raft, the metadata KV and shard ownership:
+  * 10,000 seeds per profile, 0 safety violations;
+  * a linearizability checker;
+  * planted-bug mutation checks: 9 of 9 caught. (E12–E17, E20)
+* **The M6 acceptance gate** (E23, ADR-0019): 1,000 research-agent workflows per seed
+  run through the real OpenRouter provider code against a fake OpenAI-compatible server,
+  while workers are killed about once a second and crash themselves at the worst points.
+  Over 3 seeds (3,000 runs, 842 worker deaths, 34,308 billed LLM calls):
+  * **every run completed;**
+  * **every LLM call was billed exactly once**: no idempotency key was billed twice, and
+    every completed call was billed;
+  * **the budget ledger never under-counted** the provider. 1,308 calls had their
+    response lost to a kill, and their reservations were kept, so the ledger over-counts
+    by 23%. That is the price of safety when the outcome is unknown;
+  * **publish happened exactly once per approval**: 2,400 effects for 2,400 approvals,
+    0 for the 600 rejections;
+  * every history replayed cleanly.
+* **On a real model** (E21, E24; free tier, 0 dollars): the research agent was hard-killed
+  during planning, during a tool call, during synthesis, and while waiting for approval
+  (worker and server both).
+  * Every run finished with a cited report.
+  * Each killed call left exactly one kept reservation in the ledger.
+  * OpenRouter's own request counter moved +71 for 70 completed calls plus 2 calls
+    killed mid-flight, consistent with no completed call being re-sent.
+
+## What the benchmarks say (E22)
+
+One laptop (i5-10300H, NVMe, Windows 11), localhost HTTP, `synchronous=FULL`, median of 3
+runs:
+
+* **Starts:** 280 starts/s from 1 client (p50 3.4 ms), plateauing at about 390/s from 16
+  clients.
+* **Activity dispatch latency:** p50 3.2 ms, p99 7.2 ms with one workflow in flight.
+  Under saturation (32 in flight) it rises to p50 57 ms, p99 395 ms.
+* **A 5-activity workflow end to end:** 76 ms p50 when idle. Throughput plateaus at
+  about 13–15 workflows/s (65–75 activities/s) on 4 shards.
+* **Shards:** 9.8 → 19.3 workflows/s from 1 to 8 shards at FULL, and 62 → 205 at
+  `synchronous=NORMAL`.
+* **Recovery after a worker kill:** p50 1.9–2.0 s, p99 4.2–4.7 s with a 1 s heartbeat
+  timeout, over 3 × 500 workflows and 249 worker deaths, with 0 duplicate effects. Detection
+  takes about 1.04 s; the rest is queueing.
+
+The honest summary: on this machine **fsync is the cost**. The same workloads run 5
+to 10× faster at NORMAL. The design spends that cost on purpose, because every step is durable
+before it is acknowledged. A model call takes seconds (E24), so 7 ms of engine overhead
+per step is not what limits an agent. It would matter for high-volume short workflows,
+and DESIGN §11 lists what would help: batching commits across workflows, and a Postgres
+backend for real multi-node storage.
+
+## Bugs the testing found
+
+These are the ones worth telling, each with its evidence entry:
+* **An election livelock in my Raft**, found by the simulator. (E12)
+* **A false positive in my own invariant checker.** I traced the failing seed, fixed the
+  checker, and re-ran the mutation tests to show it still catches real bugs. (E17)
+* **A Raft message storm.** Reply chains amplified by duplication, 200k+ messages in
+  flight. Earlier runs had missed it. (E20)
+* **A dying worker's cancelled poll lost a dispatch reference**, which showed up as a
+  ~9 s recovery outlier. (E9)
+* **A workflow-task recovery tail** turned out to be queueing, not detection. The
+  diagnosis took a controlled experiment, and fixing task ordering cut the p99 from
+  10.2 s to 4.1 s. (E7)
+* **An idle 3-node cluster burning 2.75 cores.** The cause was per-read Raft entries and
+  a synced write per commit advance; after the fix it uses 0.17 cores. (E19)
+* **A real model forced three fixes** that a fake never would: mandatory reasoning
+  eating the output budget, empty answers, and Wikipedia rate limits. (E21)
+* **The SDK client kept 2 idle connections per server.** Under concurrency every request
+  opened a new TCP connection. On Windows that exhausted the ephemeral ports and killed
+  the benchmark process with thread exhaustion. A controlled A/B showed 16,376 sockets in
+  TIME_WAIT before the fix and 20 after. (E22)
+
+## What it does not do
+
+* **One machine, shared storage.** Cluster mode moves shard ownership between processes,
+  but the data is not replicated across machines.
+* **No workflow versioning.** The replay gate catches incompatible changes (E21 shows it
+  catching one), but there is no API to keep old runs replaying alongside new code.
+* **No sticky caches.** Each workflow task replays the full history, which is O(n²) for
+  an n-step workflow (E5).
+* **A killed LLM call is detected only by its start-to-close timeout** (60 s in E24).
+  A single provider call cannot heartbeat mid-request without streaming.
+* The benchmarks are one laptop's numbers, not a capacity plan.
+
+## Reproduce
+
+```bash
+go build -o bin/ ./cmd/...
+bin/bench -scenario all -duration 10s -out bench.json          # E22, 0 model calls
+bin/agentgate -workflows 1000 -workers 4 -kill-every 1s -seed 1  # E23, 0 model calls
+bin/chaos -workflows 500 -workers 4 -kill-every 1s -seed 1       # recovery, effects
+bin/research-agent drill -fake -phase synth -q "..." -dir /tmp/d  # rehearse a drill offline
+OPENROUTER_API_KEY=... bin/research-agent drill -phase synth -q "..." -dir /tmp/d  # E24
+```

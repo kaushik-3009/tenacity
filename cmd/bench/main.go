@@ -1,0 +1,465 @@
+// Command bench measures the DESIGN §8 engine metrics over real HTTP against
+// a server child process (SQLite, synchronous=FULL by default):
+//
+//   - starts: workflow starts/sec with C concurrent closed-loop clients (no
+//     workers, so only the start path is measured), plus start latency;
+//   - chain:  throughput and latency of a fixed workflow shape (N sequential
+//     no-op activities) with K workflows kept in flight; reports completed
+//     workflows/sec, end-to-end latency and activity dispatch latency
+//     (server lease time - task visible time, first attempts only);
+//   - shards: the chain scenario for each shard count, workers fixed.
+//
+// Clients and workers run in this process; the server is a separate process
+// so its CPU and fsyncs are not shared with the Go runtime of the load.
+//
+//	go run ./cmd/bench -scenario all -out bench.json
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"tenacity/api"
+	"tenacity/internal/clock"
+	"tenacity/internal/server"
+	"tenacity/internal/store"
+	"tenacity/sdk/client"
+	"tenacity/sdk/worker"
+	"tenacity/sdk/workflow"
+)
+
+func main() {
+	var err error
+	if len(os.Args) > 1 && os.Args[1] == "server" {
+		err = runServer(os.Args[2:])
+	} else {
+		err = runBench(os.Args[1:])
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+// ---- server child ----
+
+func runServer(args []string) error {
+	fs := flag.NewFlagSet("server", flag.ExitOnError)
+	dataDir := fs.String("data-dir", "", "data dir")
+	addr := fs.String("addr", "", "listen address")
+	shards := fs.Int("shards", 4, "shard count")
+	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	_ = fs.Parse(args)
+	cfg := server.DefaultConfig()
+	cfg.PollTimeout = 5 * time.Second
+	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode})
+	if err != nil {
+		return err
+	}
+	defer store.CloseAll(st)
+	svc := server.New(store.AsStores(st), clock.Real{}, cfg)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	go svc.RunReaper(ctx)
+	go svc.RunTaskScanner(ctx)
+	go svc.RunTimers(ctx)
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() { <-ctx.Done(); _ = srv.Close() }()
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
+		return err
+	}
+	return nil
+}
+
+type child struct {
+	cmd *exec.Cmd
+	url string
+}
+
+func freePort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+func startServer(dir string, shards int, syncMode string) (*child, error) {
+	port, err := freePort()
+	if err != nil {
+		return nil, err
+	}
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	logf, err := os.Create(filepath.Join(dir, "server.log"))
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(self, "server", "-data-dir", filepath.Join(dir, "data"), "-addr", addr,
+		"-shards", strconv.Itoa(shards), "-synchronous", syncMode)
+	cmd.Stdout, cmd.Stderr = logf, logf
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	c := &child{cmd: cmd, url: "http://" + addr}
+	cl := client.New(c.url)
+	for i := 0; i < 200; i++ {
+		if _, err := cl.List(context.Background(), "", 1); err == nil {
+			return c, nil
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	c.stop()
+	return nil, errors.New("server did not come up (see server.log)")
+}
+
+func (c *child) stop() {
+	_ = c.cmd.Process.Kill()
+	_, _ = c.cmd.Process.Wait()
+}
+
+// ---- stats ----
+
+// Dist summarises a latency distribution in milliseconds.
+type Dist struct {
+	N   int     `json:"n"`
+	P50 float64 `json:"p50_ms"`
+	P90 float64 `json:"p90_ms"`
+	P99 float64 `json:"p99_ms"`
+	Max float64 `json:"max_ms"`
+}
+
+func dist(ds []time.Duration) Dist {
+	if len(ds) == 0 {
+		return Dist{}
+	}
+	s := append([]time.Duration(nil), ds...)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+	q := func(p float64) float64 {
+		i := int(math.Ceil(p*float64(len(s)))) - 1
+		return float64(s[max(i, 0)].Microseconds()) / 1000
+	}
+	return Dist{N: len(s), P50: q(0.50), P90: q(0.90), P99: q(0.99), Max: float64(s[len(s)-1].Microseconds()) / 1000}
+}
+
+// ---- scenarios ----
+
+// StartsResult is one starts/sec measurement.
+type StartsResult struct {
+	Clients    int     `json:"clients"`
+	Shards     int     `json:"shards"`
+	Seconds    float64 `json:"seconds"`
+	Started    int64   `json:"started"`
+	Errors     int64   `json:"errors"`
+	PerSecond  float64 `json:"starts_per_sec"`
+	StartLatMs Dist    `json:"start_latency"`
+}
+
+func benchStarts(dir string, shards, clients int, d time.Duration, syncMode string) (StartsResult, error) {
+	srv, err := startServer(dir, shards, syncMode)
+	if err != nil {
+		return StartsResult{}, err
+	}
+	defer srv.stop()
+	cl := client.New(srv.url)
+	var started, errs atomic.Int64
+	lats := make([][]time.Duration, clients)
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	t0 := time.Now()
+	var wg sync.WaitGroup
+	for c := 0; c < clients; c++ {
+		wg.Add(1)
+		go func(c int) {
+			defer wg.Done()
+			for i := 0; ctx.Err() == nil; i++ {
+				s := time.Now()
+				// No worker polls this queue: only the start path is measured.
+				_, err := cl.StartWorkflow(ctx, fmt.Sprintf("s-%d-%d", c, i), "Nop", "bench-nobody", nil)
+				if ctx.Err() != nil {
+					return
+				}
+				if err != nil {
+					errs.Add(1)
+					continue
+				}
+				started.Add(1)
+				lats[c] = append(lats[c], time.Since(s))
+			}
+		}(c)
+	}
+	wg.Wait()
+	el := time.Since(t0).Seconds()
+	var all []time.Duration
+	for _, l := range lats {
+		all = append(all, l...)
+	}
+	return StartsResult{Clients: clients, Shards: shards, Seconds: el, Started: started.Load(), Errors: errs.Load(),
+		PerSecond: float64(started.Load()) / el, StartLatMs: dist(all)}, nil
+}
+
+// ChainResult is one fixed-shape throughput measurement.
+type ChainResult struct {
+	Shards        int     `json:"shards"`
+	Activities    int     `json:"activities_per_workflow"`
+	InFlight      int     `json:"workflows_in_flight"`
+	Pollers       int     `json:"pollers_per_kind"`
+	Seconds       float64 `json:"seconds"`
+	Completed     int64   `json:"completed"`
+	Failed        int64   `json:"failed"`
+	ClientErrors  int64   `json:"client_errors"` // start or wait calls that failed (counted, not fatal)
+	PerSecond     float64 `json:"completed_workflows_per_sec"`
+	ActivitiesSec float64 `json:"activities_per_sec"`
+	EndToEnd      Dist    `json:"end_to_end_latency"`
+	Dispatch      Dist    `json:"activity_dispatch_latency"`
+	Warmup        float64 `json:"warmup_seconds"`
+}
+
+func chainWF(ctx workflow.Context, n int) (int, error) {
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 30 * time.Second})
+	for i := 0; i < n; i++ {
+		if err := workflow.ExecuteActivity(ctx, "Noop", i).Get(ctx, nil); err != nil {
+			return i, err
+		}
+	}
+	return n, nil
+}
+
+func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Duration, syncMode string) (ChainResult, error) {
+	srv, err := startServer(dir, shards, syncMode)
+	if err != nil {
+		return ChainResult{}, err
+	}
+	defer srv.stop()
+	cl := client.New(srv.url)
+	var (
+		mu       sync.Mutex
+		dispatch []time.Duration
+		measure  atomic.Bool
+	)
+	w := worker.New(cl, worker.Options{TaskQueue: "bench", WorkerID: "bench-worker",
+		WorkflowPollers: pollers, ActivityPollers: pollers,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Hooks: &worker.Hooks{BeforeActivity: func(t *api.ActivityTask) {
+			if measure.Load() && t.Attempt == 1 && !t.VisibleAt.IsZero() {
+				mu.Lock()
+				dispatch = append(dispatch, t.DispatchedAt.Sub(t.VisibleAt))
+				mu.Unlock()
+			}
+		}}})
+	worker.RegisterWorkflow(w, "Chain", chainWF)
+	worker.RegisterActivity(w, "Noop", func(context.Context, int) (int, error) { return 0, nil })
+	wctx, wcancel := context.WithCancel(context.Background())
+	wdone := make(chan struct{})
+	go func() { _ = w.Run(wctx); close(wdone) }()
+	defer func() { wcancel(); <-wdone }()
+
+	var completed, failed, clientErrs atomic.Int64
+	var e2e []time.Duration
+	ctx, cancel := context.WithTimeout(context.Background(), warm+d)
+	defer cancel()
+	tMeasure := time.Now().Add(warm)
+	var wg sync.WaitGroup
+	for k := 0; k < inFlight; k++ {
+		wg.Add(1)
+		go func(k int) {
+			defer wg.Done()
+			for i := 0; ctx.Err() == nil; i++ {
+				id := fmt.Sprintf("c-%d-%d", k, i)
+				if _, err := cl.StartWorkflow(ctx, id, "Chain", "bench", n); err != nil {
+					if ctx.Err() == nil {
+						clientErrs.Add(1)
+						time.Sleep(10 * time.Millisecond)
+					}
+					continue
+				}
+				info, err := cl.WaitForClose(ctx, id, 2*time.Millisecond)
+				if ctx.Err() != nil {
+					return
+				}
+				if err != nil {
+					clientErrs.Add(1)
+					continue
+				}
+				if !time.Now().After(tMeasure) || info.CreatedAt.Before(tMeasure) {
+					continue // started during warm-up
+				}
+				if info.Status != api.StatusCompleted || info.ClosedAt == nil {
+					failed.Add(1)
+					continue
+				}
+				completed.Add(1)
+				mu.Lock()
+				e2e = append(e2e, info.ClosedAt.Sub(info.CreatedAt))
+				mu.Unlock()
+			}
+		}(k)
+	}
+	time.Sleep(warm)
+	measure.Store(true)
+	wg.Wait()
+	el := d.Seconds()
+	mu.Lock()
+	defer mu.Unlock()
+	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Seconds: el,
+		Completed: completed.Load(), Failed: failed.Load(), ClientErrors: clientErrs.Load(), PerSecond: float64(completed.Load()) / el,
+		ActivitiesSec: float64(completed.Load()*int64(n)) / el, EndToEnd: dist(e2e), Dispatch: dist(dispatch),
+		Warmup: warm.Seconds()}, nil
+}
+
+// ---- driver ----
+
+// Report is the JSON output.
+type Report struct {
+	Date     string         `json:"date"`
+	Commit   string         `json:"commit"`
+	Modified string         `json:"vcs_modified"`
+	GoVer    string         `json:"go"`
+	OS       string         `json:"os"`
+	CPUs     int            `json:"cpus"`
+	Sync     string         `json:"synchronous"`
+	Starts   []StartsResult `json:"starts,omitempty"`
+	Chain    []ChainResult  `json:"chain,omitempty"`
+	Shards   []ChainResult  `json:"shards,omitempty"`
+}
+
+func ints(s string) ([]int, error) {
+	var out []int
+	for _, f := range strings.Split(s, ",") {
+		v, err := strconv.Atoi(strings.TrimSpace(f))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func runBench(args []string) error {
+	fs := flag.NewFlagSet("bench", flag.ExitOnError)
+	scenario := fs.String("scenario", "all", "starts | chain | shards | all")
+	clients := fs.String("clients", "1,4,16,64", "starts: concurrent clients")
+	inflight := fs.String("inflight", "1,8,32", "chain: workflows kept in flight")
+	shardList := fs.String("shard-counts", "1,2,4,8", "shards scenario: shard counts")
+	shards := fs.Int("shards", 4, "starts/chain: shard count")
+	n := fs.Int("activities", 5, "chain/shards: sequential no-op activities per workflow")
+	shardInflight := fs.Int("shards-inflight", 32, "shards scenario: workflows in flight")
+	pollers := fs.Int("pollers", 16, "worker pollers per kind (workflow, activity)")
+	d := fs.Duration("duration", 10*time.Second, "measurement window per point")
+	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
+	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	dir := fs.String("dir", "", "working dir (default: temp)")
+	out := fs.String("out", "", "write the JSON report here")
+	_ = fs.Parse(args)
+
+	if *dir == "" {
+		var err error
+		if *dir, err = os.MkdirTemp("", "tenacity-bench-"); err != nil {
+			return err
+		}
+	}
+	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				rep.Commit = s.Value
+			case "vcs.modified":
+				rep.Modified = s.Value
+			}
+		}
+	}
+	point := 0
+	sub := func() string {
+		point++
+		p := filepath.Join(*dir, fmt.Sprintf("p%02d", point))
+		_ = os.MkdirAll(p, 0o755)
+		return p
+	}
+	want := func(s string) bool { return *scenario == "all" || *scenario == s }
+
+	if want("starts") {
+		cs, err := ints(*clients)
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			r, err := benchStarts(sub(), *shards, c, *d, *syncMode)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("starts   shards=%d clients=%-3d  %7.1f starts/s  latency p50 %.2f ms  p99 %.2f ms  (n=%d, errors=%d)\n",
+				r.Shards, r.Clients, r.PerSecond, r.StartLatMs.P50, r.StartLatMs.P99, r.Started, r.Errors)
+			rep.Starts = append(rep.Starts, r)
+		}
+	}
+	printChain := func(tag string, r ChainResult) {
+		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)\n",
+			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors)
+	}
+	if want("chain") {
+		ks, err := ints(*inflight)
+		if err != nil {
+			return err
+		}
+		for _, k := range ks {
+			r, err := benchChain(sub(), *shards, *n, k, *pollers, *warm, *d, *syncMode)
+			if err != nil {
+				return err
+			}
+			printChain("chain", r)
+			rep.Chain = append(rep.Chain, r)
+		}
+	}
+	if want("shards") {
+		ss, err := ints(*shardList)
+		if err != nil {
+			return err
+		}
+		for _, s := range ss {
+			r, err := benchChain(sub(), s, *n, *shardInflight, *pollers, *warm, *d, *syncMode)
+			if err != nil {
+				return err
+			}
+			printChain("shards", r)
+			rep.Shards = append(rep.Shards, r)
+		}
+	}
+	if *out != "" {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		if err := os.WriteFile(*out, b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}

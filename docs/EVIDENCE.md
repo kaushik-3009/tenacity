@@ -200,7 +200,8 @@ ok  	tenacity/internal/server	32.109s
   behaviour; the FULL one-activity benchmark only reached b.N=100 per run. These are
   baselines for the M6 comparison, not headline figures. The defined metrics (DESIGN §8)
   have **not been measured yet** (starts/sec with C concurrent clients, dispatch
-  latency p50/p99, recovery time): **pending (M2/M6 harness)**.
+  latency p50/p99, recovery time): **pending (M2/M6 harness)**. *Update: measured in
+  E22 (M6).*
 
 ---
 
@@ -1066,6 +1067,247 @@ IDs.
   $0 prices here; the paid-price path is unit- and integration-tested with a fake
   provider.
 
+## E22 — Engine benchmarks (DESIGN §8), and a client connection bug they exposed · measured
+
+* Date: 2026-11-18 19:29–19:38 UTC · LAPTOP-A (see Hardware; data on the NVMe `%TEMP%`) ·
+  commit `50a597c` (clean tree for the code; the bench report records `vcs_modified=true`
+  only because `docs/evidence/e22/` was untracked) · Go 1.27.4.
+* Command (3 runs at `synchronous=FULL`, then 1 diagnostic run at NORMAL):
+  `bench -scenario all -duration 10s -out docs/evidence/e22/bench-runN.json`
+  (`-synchronous NORMAL -out bench-normal.json` for the diagnostic run).
+  Each data point starts a fresh server process on a fresh data dir. The client and the
+  worker run in the bench process and talk to the server over HTTP on localhost. 16
+  pollers per kind. Chain points have a 2 s warm-up and a 10 s measurement window.
+* Scenarios (0 model calls):
+  * **starts**: C clients call StartWorkflow in a loop on a queue no worker polls. Shows
+    starts/s and the start call's latency.
+  * **chain**: workflow `Chain` runs 5 no-op activities in sequence. K workflows are kept
+    in flight. Shows completed workflows/s, end-to-end latency (`ClosedAt − CreatedAt`
+    from the server), and **activity dispatch latency**: when the server leased the task
+    minus when it became visible, for first attempts. The server stamps both times on the
+    task (`visible_at`, `dispatched_at`, added for this benchmark).
+  * **shards**: the chain at K=32 for 1, 2, 4 and 8 shards.
+* Raw output: `docs/evidence/e22/bench-console.txt`, `bench-run{1,2,3}.json`,
+  `bench-normal.json`. The table gives the **median of the 3 FULL runs**. Every run's
+  numbers are in the console file.
+
+| scenario | point | throughput | latency p50 / p99 | dispatch p50 / p99 |
+|---|---|---|---|---|
+| starts | 1 client | 280 starts/s (runs: 546, 262, 280) | 3.4 / 7.8 ms | — |
+| starts | 4 clients | 373 starts/s (986, 368, 373) | 10.0 / 28.3 ms | — |
+| starts | 16 clients | 389 starts/s (682, 387, 389) | 25.7 / 201 ms | — |
+| starts | 64 clients | 387 starts/s (355, 387, 396) | 95 / 1,063 ms | — |
+| chain | 1 in flight | 12.3 wf/s = 61.5 activities/s | e2e 75.7 / 94.0 ms | 3.15 / 7.24 ms |
+| chain | 8 in flight | 14.8 wf/s = 74.0 act/s | e2e 451 / 1,042 ms | 17.5 / 99.5 ms |
+| chain | 32 in flight | 13.1 wf/s = 65.5 act/s | e2e 1,772 / 3,638 ms | 57.4 / 395 ms |
+| shards | 1 shard, K=32 | 9.8 wf/s | e2e 2,312 ms p50 | 78.1 / 467 ms |
+| shards | 2 shards | 12.1 wf/s | e2e 1,799 ms p50 | 62.9 ms p50 |
+| shards | 4 shards | 13.0 wf/s | e2e 1,560 ms p50 | 51.1 ms p50 |
+| shards | 8 shards | 19.3 wf/s | e2e 1,071 ms p50 | 37.6 ms p50 |
+
+Diagnostic run at `synchronous=NORMAL` (1 run, same commit; the database survives a
+process crash but not a power cut):
+* starts: 1,340 / 2,143 / 2,439 / 3,047 starts/s for 1 / 4 / 16 / 64 clients.
+* chain: 68.9 / 151.9 / 160.4 wf/s for 1 / 8 / 32 in flight, with a dispatch p50 of
+  0.52 ms at 1 in flight.
+* shards: 62.5 / 111.0 / 161.4 / 204.9 wf/s for 1 / 2 / 4 / 8 shards.
+
+**Reading it**
+* **fsync dominates at FULL.** One client's start costs 3.4 ms at FULL and 0.52 ms at
+  NORMAL. A 5-activity workflow takes 75.7 ms at FULL and 9.9 ms at NORMAL. That is
+  about 11 durable commits on its path, each paying a flush on this disk.
+* **Throughput plateaus at about 13–15 wf/s (65–75 activities/s) on 4 shards at FULL.**
+  More in-flight work adds queueing, not throughput: dispatch p50 rises from 3 ms to
+  57 ms. At NORMAL the same plateau is about 160 wf/s.
+* **Shards help, but sub-linearly at FULL:** 9.8 → 19.3 wf/s from 1 to 8 shards (2.0×).
+  At NORMAL it is 62.5 → 204.9 (3.3×). All shard files sit on one disk, so their flushes
+  share the device. That explanation is a hypothesis; it was not measured separately.
+* **The first run of every series is faster at starts with 1–16 clients** (546 vs
+  262–280 starts/s for 1 client). This held in all three series run today, the two
+  earlier ones included. Chain and shards points do not show it. The cause is examined in
+  "Run-to-run variance" below. Medians are used for that reason.
+
+**A real bug the benchmark exposed (fixed in `50a597c`).** The first full NORMAL run,
+on the code before the fix, measured **0 completed workflows** for 3 of the 4 shard
+counts (`prelim/before-fix/`).
+* **Cause.** The SDK client used Go's default HTTP transport, which keeps 2 idle
+  connections per host. With 32 workflows in flight, each polling for its result every
+  2 ms, nearly every request opened a new TCP connection. On Windows the closed sockets
+  pile up in TIME_WAIT and use up the ephemeral port range.
+* **Controlled A/B** (`ab-console.txt`, `ab-after.json`; the "before" run crashed before writing its JSON): the same
+  `-synchronous NORMAL` run with the old and the fixed binary, each started after
+  TIME_WAIT drained below 300.
+
+| | TIME_WAIT at end | points with 0 completions | outcome |
+|---|---|---|---|
+| before (2 idle conns/host) | **16,376** (the range is 16,384) | 4 of the 6 chain/shard points that ran | bench process died: `program exceeds 10000-thread limit` (10,154 goroutines in the dump) |
+| after (256 idle conns/host) | **20** | 0 of 7 (0 client errors) | completed; chain K=32: 171 wf/s |
+
+* Every user of `sdk/client` is affected, workers and CLIs included, once they run more
+  than a couple of concurrent callers. The E6–E18 crash tests ran at lower request rates
+  and passed. They did not hit the limit, but they paid the reconnect cost.
+* The bench used to drop a client goroutine silently on its first error. It now counts
+  `client_errors` per point. Every point in the final runs shows 0.
+
+**Run-to-run variance: the disk slows down under sustained fsync load**
+(`idle-experiment.txt`, same commit). Two trials, each a 120 s idle pause followed by two
+back-to-back `-scenario starts -clients 1,4` runs:
+
+| trial | run a (right after the pause): 1 / 4 clients | run b (≈20 s later): 1 / 4 clients |
+|---|---|---|
+| 1 | 554 / 1,006 starts/s | 509 / **367** starts/s |
+| 2 | 497 / 984 starts/s | 566 / **381** starts/s |
+
+* The first ~20–30 s of sustained fsync-heavy writing after an idle period run about 2×
+  faster, and then throughput drops to a steady state. That fits the full runs too:
+  run 1 is fast for the first starts points and slow by the 64-client point, while runs
+  2 and 3 start right after 2 minutes of load.
+* So runs 2–3 show the steady state, and the medians above reflect it.
+* Likely causes are the SSD's write cache or thermal throttling. Neither was confirmed.
+
+**Recovery time after a worker kill** (DESIGN §8). This is `cmd/chaos` with the E6
+configuration, re-run at this commit:
+* `chaos -workflows 500 -workers 4 -kill-every 1s -seed N -out docs/evidence/e22/chaos-recovery-sN.json`,
+  for N = 1, 2, 3.
+* Faults: external kills plus crash hooks (0.005 before an activity, 0.01 after it but
+  before reporting, 0.005 before completing a workflow task).
+* Timings: 1 s heartbeat timeout; no server kills. Console: `chaos-recovery-console.txt`.
+* Recovery = time from a worker's death until another worker finished the task it held.
+  Detection = time until the server noticed the lost lease.
+
+| seed | worker deaths | orphaned tasks | recovery p50 / p90 / p99 / max | detection (activity) p50 / p99 | effects dup / missing | verify |
+|---|---|---|---|---|---|---|
+| 1 | 87 | 345 | 1.88 / 2.48 / 4.41 / 4.66 s | 1.04 / 1.43 s | 0 / 0 (of 1,000) | 500 replayed, 0 violations |
+| 2 | 76 | 373 | 1.97 / 2.48 / 4.19 / 4.82 s | 1.04 / 1.24 s | 0 / 0 | 500, 0 |
+| 3 | 86 | 421 | 2.01 / 2.79 / 4.67 / 4.86 s | 1.05 / 1.29 s | 0 / 0 | 500, 0 |
+
+* This is in line with E6 (p50 1.6–1.9 s, p99 4.0–4.9 s) after the M3–M5 changes and the
+  client fix.
+* Detection sits right at the 1 s heartbeat timeout. The rest of the recovery time is
+  queueing behind the burst of 500 workflows started at once. For workflow tasks, the
+  2 s task lease sets the floor. Always quote these numbers together with the timeout
+  settings.
+
+**Limitations**
+* One laptop with desktop background load, on Windows. fsync cost and its sharing across
+  files are disk- and OS-specific. A Linux server with a different SSD would give
+  different absolute numbers.
+* The client, the worker and the server share the 8 logical CPUs, and HTTP runs over
+  loopback.
+* The activities do nothing. This measures engine overhead, not agent work: an LLM call
+  takes seconds (E24), which dwarfs it.
+* 10 s windows, 3 runs. p99 at 64 clients swings between 746 and 1,385 ms across runs.
+
+## E23 — Agent acceptance gate: 3 × 1,000 research workflows under worker kills · measured
+
+* Date: 2026-11-18 18:52–19:01 UTC · LAPTOP-A (8 logical CPUs, Windows 11) ·
+  Go 1.27.4 · SQLite synchronous=FULL, 4 shards. Code: `cmd/agentgate` (ADR-0019), at
+  commit `c9b2194`. The binary was built from the working tree just before that commit;
+  afterwards only gofmt whitespace changed in its files.
+* Command, once per seed 1, 2, 3:
+  `agentgate -workflows 1000 -workers 4 -kill-every 1s -seed N -out docs/evidence/e22/agentgate-seedN.json`
+  (defaults: crash probability 0.002 before an activity runs, 0.004 after it ran but before
+  it is reported, 0.002 before a workflow task completes; fake provider 3% HTTP 429, 0–50 ms
+  latency; LLM activity timeout 3 s; 1 in 5 runs on a tight token budget with human
+  top-ups; 1 in 5 publications rejected).
+* Workload: the real research agent (`examples/research`). Each run makes a plan call,
+  then 3 parallel tool loops (search, read, answer), then synthesis, an approval, and
+  publish: about 11 LLM calls and 6 tool calls per run. The workers use the real OpenRouter
+  provider code against a fake OpenAI-compatible server over HTTP. **0 real model calls.**
+* Raw output: `docs/evidence/e22/agentgate-console.txt`, `agentgate-seed{1,2,3}.json`.
+
+| seed | worker deaths (external + self) | LLM calls billed | max billed per key | billed, response lost | ledger < billed | publish dup / missing / unwanted | lost runs | verify (replayed) | wall |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 286 (139 + 147) | 11,461 | 1 | 461 | 0 | 0 / 0 / 0 | 0 | 0 violations (1,000) | 169.5 s |
+| 2 | 261 (133 + 128) | 11,381 | 1 | 381 | 0 | 0 / 0 / 0 | 0 | 0 violations (1,000) | 169.4 s |
+| 3 | 295 (133 + 162) | 11,466 | 1 | 466 | 0 | 0 / 0 / 0 | 0 | 0 violations (1,000) | 169.4 s |
+
+**Totals over 3,000 runs.**
+* **842 worker deaths:** 405 external hard kills and 437 self-crashes. 143 of the
+  self-crashes came right after a model call returned but before its result was
+  reported.
+* **All 3,000 runs completed.**
+* 34,308 billed LLM calls, **each idempotency key billed exactly once**, and every
+  completed LLM activity was billed.
+* 1,004 HTTP 429s took the not-billed path: the reservation was released and the call
+  retried.
+* 1,308 calls were billed but their response was lost to a kill or a timeout. For each
+  of these, the ledger kept the reservation. **No run's ledger was below what the
+  provider billed.** 1,107 runs over-count, by 23% in total (9,220,587 ledger tokens vs
+  7,488,070 billed): this is the safe cost of keeping an upper bound when the outcome is
+  unknown (ADR-0017).
+* Publish: 2,400 approvals produced **exactly 2,400 effects**, with 0 duplicates and 0
+  effects for the 600 rejected runs. 43 retried publish attempts were deduplicated by
+  the effect ledger.
+* 586 of 600 tight-budget runs asked a human for a top-up and continued. The other 14
+  fit in their budget.
+
+**What this does and does not show**
+* It shows that the agent layer's crash invariants hold at the gate's scale, through the
+  same provider code a real deployment runs.
+* It does not test model behaviour. The fake model always answers the same way, and its
+  output is short. Server kills are not part of this gate; the engine-level harness
+  covers them (E9, E18).
+* All 3 runs finished in 169.4–169.5 s. The tail is set by the hard-coded 30 s
+  start-to-close of tool and publish activities: a killed tool call waits that long. It
+  is not a throughput number.
+
+## E24 — Real model, phased hard kills (OpenRouter free tier, `research-agent drill`) · measured
+
+* Date: 2026-11-18 19:07–19:12 UTC · LAPTOP-A · commit `7db5bb2` · model
+  `baidu/ernie-5.5-flash-preview:free`, no fallbacks · live Wikipedia · the same question
+  for every run: "How does the Raft consensus algorithm handle leader failure?"
+* Each drill starts its own server and worker processes, hard-kills them at one phase,
+  restarts them on the same data dir after 3 s, and approves every request as "drill".
+  The LLM activity timeout is 60 s, so a killed call is detected in at most 60 s.
+* Raw output in `docs/evidence/e22/`: `drill-<phase>.txt` (timeline + result),
+  `history-live-<phase>.json`, `live-<phase>.md` (published report),
+  `drill-console.txt`, and `drill-plan-missed.txt` + `history-live-plan-missed.json` (see
+  below). The API key appears in none of them (checked by grep).
+
+| run | fault | LLM activities (completed / failed) | ledger entries | report | wall |
+|---|---|---|---|---|---|
+| live-none | none (baseline) | 13 / 0 | 13 reserve, 13 settle | cited, published | 15.3 s |
+| live-plan | worker hard-killed 0.5 s in, **planning call in flight** | 11 / 1 (timed out at 60 s, retried) | 12 reserve, 11 settle, **1 keep** | cited, published | 83.1 s |
+| live-tool | worker crashed itself **after a Wikipedia search ran, before reporting it** | 10 / 0 | 10 reserve, 10 settle | cited, published | 50.6 s |
+| live-synth | worker hard-killed 2 s into the **synthesis call** | 12 / 1 (timed out at 60 s, retried) | 13 reserve, 12 settle, **1 keep** | cited, published | 81.1 s |
+| live-approval | worker **and server** hard-killed while waiting for the publish approval | 13 / 0 | 13 reserve, 13 settle | cited, published | 20.2 s |
+
+* **Recovery:**
+  * Killed LLM calls were retried after their 60 s timeout. The first activity result
+    after the kill came at +59.8 s (plan) and +57.9 s (synth).
+  * The tool call was re-run after its 30 s timeout (+29.6 s). That is safe because
+    Wikipedia reads have no side effects. Wikipedia also rate-limited 3 reads (HTTP 429),
+    which the engine retried.
+  * After the approval kill, the restarted run took the signal and published in
+    0.2 s. The durable timer and the pending approval survived the server restart.
+* **Provider-side check.** OpenRouter's `free_model_daily_requests.used` went from 392
+  (19:06, before the first drill) to 463 (19:22), i.e. **+71**. The drills recorded 72
+  LLM attempts, including the missed run below: 70 completed, plus 2 killed mid-call.
+  +71 fits 70 completed calls plus 1 of the 2 killed calls reaching OpenRouter. A kill
+  0.5 s in may come before the request is sent. If recovery had re-run a completed call,
+  the count would exceed 72.
+  * The counter lags: it read 452 at 19:12, right after the drills. 463 is the
+    11-minutes-later value.
+* **One drill missed its phase and was re-run.** The first `-phase plan` run waited 2 s
+  after the plan call was scheduled before killing. The call (2.2 s per history) finished first, so
+  the drill reached the publish approval without a kill and stopped, as designed
+  (`drill-plan-missed.txt`). Its 11 calls are counted above. The re-run used
+  `-kill-after 0s`.
+* Ledger = history in every run. Each killed call left exactly one `keep` (reservation
+  kept, outcome unknown), and every other call has a matching reserve/settle pair.
+
+**Limitations**
+* 5 drills (6 runs), one question, one model, one machine. This shows recovery at each
+  phase on a real provider. It is not a latency or quality benchmark.
+* The tool-phase fault is a self-crash from a hook, not an external kill: a Wikipedia
+  call (~0.3 s) is too short to hit reliably from outside. At the process level the
+  effect is the same.
+* Recovery time after a killed LLM call is dominated by the configured activity
+  timeout (60 s here, 2 min by default). Heartbeats do not help, because a single
+  provider call cannot heartbeat mid-request. Streaming responses could, but they are
+  not implemented.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1146,6 +1388,27 @@ Only claims fully backed by an entry above:
   fell from 101 to 35 CPU-seconds, with crash tests still at 0 duplicates." (E19; one
   laptop, one run per configuration.)
 
-Not yet claimable: workflow starts/sec, activity dispatch latency p50/p99, throughput vs
-shard count, multi-machine deployment, the cost of fencing, timer *lag* figures. Those come
-from M6.
+* "Built an acceptance gate for the agent layer: 1,000 research-agent workflows per seed
+  run through the real provider client against a fake OpenAI-compatible server while
+  workers are hard-killed about once a second and crash themselves right after a model
+  call returns. Across 3,000 runs (842 worker deaths, 34,308 billed LLM calls), every run
+  completed, no model call was billed twice, the budget ledger never under-counted the
+  provider, and the report was published exactly once per approval (2,400 of 2,400, 0
+  for 600 rejections)." (E23; fake model, one machine.)
+* "Fault-drilled the research agent on a real model by hard-killing it during planning, a
+  tool call, synthesis, and the approval wait (worker and server). Every run finished
+  with a cited report; each killed call left exactly one kept budget reservation; the
+  provider's request counter (+71 for 70 completed and 2 killed calls) showed no
+  completed call was re-sent." (E24; 6 runs, free tier, one machine.)
+* "Benchmarked the engine on a laptop with fsync on every commit: 280 workflow starts/s
+  from one client (p50 3.4 ms), activity dispatch p50 3.2 ms / p99 7.2 ms, a 5-step
+  workflow end to end in 76 ms p50; median recovery after a worker kill 1.9–2.0 s
+  (p99 4.2–4.7 s, 1 s heartbeat timeout)." (E22; one Windows laptop, SQLite
+  synchronous=FULL; always quote with the hardware and durability setting.)
+* "Found through benchmarking that the SDK's HTTP client kept only 2 idle connections per
+  server; under concurrency this exhausted Windows' ephemeral ports (16,376 sockets in
+  TIME_WAIT) and crashed the process. Fixed and confirmed with a controlled A/B (20 in
+  TIME_WAIT after)." (E22)
+
+Not yet claimable: multi-machine deployment, the cost of fencing, timer *lag* figures,
+throughput on a server-class machine or Linux, and anything about model quality.

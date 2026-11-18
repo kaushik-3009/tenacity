@@ -4,11 +4,19 @@ A durable execution engine for long-running AI-agent workflows, written from scr
 Workflow code is ordinary Go. Every decision it makes is recorded in an append-only event
 log, and a crashed workflow resumes on any worker by deterministically replaying that log.
 
-**Status: Milestones 1–4 complete** (single-node engine; crash safety; sharding, fair
-matching, durable timers and signals; own Raft with deterministic simulation, shard
-ownership with fencing, and a multi-node cluster mode). See [docs/DESIGN.md](docs/DESIGN.md) for the full
-plan, [docs/ADR/](docs/ADR/) for the design decisions, and
-[docs/EVIDENCE.md](docs/EVIDENCE.md) for every measured number.
+**Status: Milestones 1–6 complete:**
+* a single-node engine;
+* crash safety;
+* sharding, fair matching, durable timers and signals;
+* my own Raft with deterministic simulation, shard ownership with fencing, and a
+  multi-node cluster mode;
+* an agent layer (LLM calls with crash-safe budgets, human approval, a replay debugger,
+  OpenTelemetry traces);
+* benchmarks and a 1,000-agent acceptance gate.
+
+Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story and the headline numbers.
+[docs/DESIGN.md](docs/DESIGN.md) has the full plan, [docs/ADR/](docs/ADR/) the design
+decisions, and [docs/EVIDENCE.md](docs/EVIDENCE.md) every measured number.
 
 ## Quick start
 
@@ -123,6 +131,35 @@ Other benchmarks: `go run ./cmd/fairbench` (tenant fairness, FIFO vs fair) and
 `go run ./cmd/timerbench -pending 1000000` (timer firing with 1M pending). Measured results
 are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
 
+## Agent layer (M5) and acceptance gate (M6)
+
+`sdk/agent` runs LLM calls as activities, with token and dollar budgets that survive
+crashes. A budget reserves before each call and settles after it, and keeps the
+reservation when a crash makes the outcome unknown. Human approval works through signals
+and durable timers. There is a replay debugger, and OpenTelemetry traces are computed
+from history ([ADR-0017](docs/ADR/0017-agent-layer.md),
+[ADR-0018](docs/ADR/0018-traces-from-history.md)). `examples/research` is a research agent
+built on it, and runs on OpenRouter models or offline.
+
+```bash
+./bin/research-agent worker -fake                     # or with $OPENROUTER_API_KEY for a real model
+./bin/research-agent run -q "How does Raft handle leader failure?" -model fake -micro-usd 0 -wait
+./bin/tenacity approve <id> -id publish               # the run waits for this
+./bin/research-agent replay <id>                      # replay debugger; -check as a deploy gate
+./bin/tenacity trace <id>                             # span tree / OTLP JSON
+```
+
+```bash
+./bin/bench -scenario all -out bench.json                                    # engine benchmarks (E22)
+./bin/agentgate -workflows 1000 -workers 4 -kill-every 1s -seed 1            # acceptance gate (E23), 0 model calls
+./bin/research-agent drill -fake -phase synth -q "..." -dir /tmp/drill       # phased kill (E24 used a real model)
+```
+
+The gate runs the agent through the real provider client against a fake model server
+while it kills workers. It checks that no run is lost, that no model call is billed
+twice, that the budget ledger never under-counts, and that the report is published
+exactly once if and only if it was approved ([ADR-0019](docs/ADR/0019-agent-acceptance-gate.md)).
+
 ## Layout
 
 | Path | What |
@@ -134,6 +171,11 @@ are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |
 | `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
 | `cmd/fairbench/`, `cmd/timerbench/` | fairness and timer benchmarks |
+| `cmd/bench/` | engine benchmarks: starts/s, dispatch latency, end-to-end, shard scaling |
+| `sdk/agent/`, `sdk/agent/openrouter/` | LLM activities, budgets, approval, trace enrichment; OpenAI-compatible provider |
+| `sdk/debugger/`, `sdk/tracing/` | replay debugger, OpenTelemetry traces from history |
+| `examples/research/`, `cmd/research-agent/` | research agent demo; `drill` fault drills |
+| `cmd/agentgate/` | 1,000-workflow agent acceptance gate |
 | `internal/raft/`, `internal/raftsim/`, `cmd/raftsim/` | Raft as a pure state machine; deterministic simulator and swarm runner |
 | `internal/kv/`, `internal/kvsim/`, `internal/linz/` | metadata KV with client sessions; simulated workload; linearizability checker |
 | `internal/ownership/`, `internal/meta/`, `internal/cluster/` | shard ownership (CAS + fencing epochs) and its controller; real Raft node over HTTP; one cluster node wired together |

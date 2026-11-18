@@ -1,0 +1,257 @@
+{
+  "date": "2026-11-18T19:19:08Z",
+  "commit": "7db5bb2436cb47c3065dc094f03e36dfbef4cf15",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "NORMAL",
+  "starts": [
+    {
+      "clients": 1,
+      "shards": 4,
+      "seconds": 10.0003673,
+      "started": 13805,
+      "errors": 0,
+      "starts_per_sec": 1380.4492960973544,
+      "start_latency": {
+        "n": 13805,
+        "p50_ms": 0.521,
+        "p90_ms": 0.553,
+        "p99_ms": 18.918,
+        "max_ms": 43.482
+      }
+    },
+    {
+      "clients": 4,
+      "shards": 4,
+      "seconds": 10.0001866,
+      "started": 21803,
+      "errors": 0,
+      "starts_per_sec": 2180.259316361157,
+      "start_latency": {
+        "n": 21803,
+        "p50_ms": 0.528,
+        "p90_ms": 1.097,
+        "p99_ms": 29.769,
+        "max_ms": 126.09
+      }
+    },
+    {
+      "clients": 16,
+      "shards": 4,
+      "seconds": 10.0000957,
+      "started": 25340,
+      "errors": 0,
+      "starts_per_sec": 2533.975749852074,
+      "start_latency": {
+        "n": 25340,
+        "p50_ms": 1.117,
+        "p90_ms": 27.583,
+        "p99_ms": 50.008,
+        "max_ms": 121.642
+      }
+    },
+    {
+      "clients": 64,
+      "shards": 4,
+      "seconds": 10.0359069,
+      "started": 29827,
+      "errors": 0,
+      "starts_per_sec": 2972.0283674612406,
+      "start_latency": {
+        "n": 29827,
+        "p50_ms": 7.762,
+        "p90_ms": 61.418,
+        "p99_ms": 111.459,
+        "max_ms": 310.732
+      }
+    }
+  ],
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 1,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 693,
+      "failed": 0,
+      "completed_workflows_per_sec": 69.3,
+      "activities_per_sec": 346.5,
+      "end_to_end_latency": {
+        "n": 693,
+        "p50_ms": 9.331,
+        "p90_ms": 29.637,
+        "p99_ms": 37.107,
+        "max_ms": 126.509
+      },
+      "activity_dispatch_latency": {
+        "n": 3467,
+        "p50_ms": 0.523,
+        "p90_ms": 0.547,
+        "p99_ms": 16.907,
+        "max_ms": 32.696
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 686,
+      "failed": 0,
+      "completed_workflows_per_sec": 68.6,
+      "activities_per_sec": 343,
+      "end_to_end_latency": {
+        "n": 686,
+        "p50_ms": 9.463,
+        "p90_ms": 30.501,
+        "p99_ms": 78.444,
+        "max_ms": 94.804
+      },
+      "activity_dispatch_latency": {
+        "n": 3479,
+        "p50_ms": 0.523,
+        "p90_ms": 0.59,
+        "p99_ms": 8.499,
+        "max_ms": 65.783
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 508,
+      "failed": 0,
+      "completed_workflows_per_sec": 50.8,
+      "activities_per_sec": 254,
+      "end_to_end_latency": {
+        "n": 508,
+        "p50_ms": 151.288,
+        "p90_ms": 192.966,
+        "p99_ms": 281.817,
+        "max_ms": 445.746
+      },
+      "activity_dispatch_latency": {
+        "n": 2677,
+        "p50_ms": 0.827,
+        "p90_ms": 3.553,
+        "p99_ms": 36.903,
+        "max_ms": 52.405
+      },
+      "warmup_seconds": 2
+    }
+  ],
+  "shards": [
+    {
+      "shards": 1,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 0,
+      "failed": 0,
+      "completed_workflows_per_sec": 0,
+      "activities_per_sec": 0,
+      "end_to_end_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "activity_dispatch_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 2,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 0,
+      "failed": 0,
+      "completed_workflows_per_sec": 0,
+      "activities_per_sec": 0,
+      "end_to_end_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "activity_dispatch_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 0,
+      "failed": 0,
+      "completed_workflows_per_sec": 0,
+      "activities_per_sec": 0,
+      "end_to_end_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "activity_dispatch_latency": {
+        "n": 0,
+        "p50_ms": 0,
+        "p90_ms": 0,
+        "p99_ms": 0,
+        "max_ms": 0
+      },
+      "warmup_seconds": 2
+    },
+    {
+      "shards": 8,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 10,
+      "completed": 770,
+      "failed": 0,
+      "completed_workflows_per_sec": 77,
+      "activities_per_sec": 385,
+      "end_to_end_latency": {
+        "n": 770,
+        "p50_ms": 90.345,
+        "p90_ms": 148.295,
+        "p99_ms": 1626.663,
+        "max_ms": 2055.193
+      },
+      "activity_dispatch_latency": {
+        "n": 3970,
+        "p50_ms": 0.547,
+        "p90_ms": 2.069,
+        "p99_ms": 12.423,
+        "max_ms": 54.024
+      },
+      "warmup_seconds": 2
+    }
+  ]
+}

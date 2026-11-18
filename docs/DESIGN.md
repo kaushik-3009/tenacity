@@ -377,8 +377,24 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - Deferred: workflow versioning (old runs stop replaying after an incompatible change, as
     the replay gate showed in E21), cross-run budgets, live trace streaming / worker-side
     span links, per-attempt activity spans, chunked tool reads (page sections)
-- [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;
+- [x] **M6 Benchmarks + write-up** (done 2026-11-18; EVIDENCE E22–E24, ADR-0019,
+  [WRITEUP.md](WRITEUP.md)): starts/sec, dispatch p50/p99, recovery time, shard scaling;
   acceptance-gate command (1,000 agent workflows, random worker kills, final report).
+  - [x] `cmd/bench`: starts/s with C clients, activity dispatch latency (server-stamped
+    `visible_at` → `dispatched_at`), end-to-end latency, throughput vs shards; FULL vs
+    NORMAL (E22)
+  - [x] recovery time after worker kills re-measured at HEAD (E22, via `cmd/chaos`)
+  - [x] `cmd/agentgate`: 1,000 research-agent workflows through the real provider client
+    against a fake OpenAI-compatible server, worker kills and crash hooks; checks LLM
+    calls billed at most once, ledger ≥ billed, publish exactly once iff approved,
+    verify + replay (ADR-0019, E23: 3 seeds pass)
+  - [x] `research-agent drill`: real-model runs hard-killed at plan, tool, synthesis and
+    approval (E24)
+  - [x] found and fixed by the benchmark: client kept 2 idle connections per host,
+    exhausting ephemeral ports under concurrency (E22)
+  - Deferred: sticky workflow caches, commit batching across workflows, Postgres
+    backend, multi-machine benchmarks, measuring the epoch-check cost, streaming LLM
+    calls (heartbeat mid-call to detect a killed call faster than its timeout).
 
 ## 11. Open questions
 

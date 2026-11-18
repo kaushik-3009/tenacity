@@ -44,9 +44,20 @@ func New(base string) *Client {
 	return &Client{
 		bases: Bases(base),
 		// Must exceed the server's long-poll timeout.
-		hc: &http.Client{Timeout: 90 * time.Second},
+		hc: &http.Client{Timeout: 90 * time.Second, Transport: sharedTransport},
 	}
 }
+
+// sharedTransport keeps enough idle connections per server for many
+// concurrent callers and pollers. Go's default keeps 2 per host, so with
+// more concurrency nearly every request opened a new TCP connection. On
+// Windows the TIME_WAIT sockets then used up the ephemeral ports (E22).
+var sharedTransport = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = 1024
+	t.MaxIdleConnsPerHost = 256
+	return t
+}()
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) (int, error) {
 	var payload []byte

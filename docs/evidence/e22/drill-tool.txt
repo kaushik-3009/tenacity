@@ -1,0 +1,35 @@
+[   0.3s] started live-tool, phase=tool, model=baidu/ernie-5.5-flash-preview:free
+[   4.1s] KILL worker (self-crash after research.wiki_search ran, before reporting) (hard); in flight per history: research.wiki_search(seq=5), research.wiki_read(seq=6), research.wiki_search(seq=7)
+[   7.1s] restarted worker (self-crash after research.wiki_search ran, before reporting) after 3s down
+[  50.4s] approving "publish"
+[  50.6s] run closed: COMPLETED
+
+history: 63 events; LLM activities scheduled=10 completed=10 failed=0; activity attempt failures=6
+  1x research.wiki_read ActivityAttemptFailed: attempt by "LAPTOP-917M4TD3:5556" exceeded start-to-close 30
+  3x research.wiki_read ActivityAttemptFailed: wikipedia: HTTP 429
+  2x research.wiki_search ActivityAttemptFailed: attempt by "LAPTOP-917M4TD3:5556" exceeded start-to-close 30
+first activity result after the kill: +29.6s
+
+# How Raft Handles Leader Failure
+
+Raft handles leader failure through a combination of timeouts, leader election, and log-consistency safeguards.
+
+**Detecting the failure.** Each follower expects periodic heartbeats from the leader and resets a randomized election timeout (typically 150–300 ms) whenever one arrives. When the leader fails, these heartbeats stop. Once a follower's election timeout expires without hearing from the leader, it assumes the leader is gone [Raft (algorithm)].
+
+**Electing a new leader.** The timed-out follower transitions to candidate status, increments the cluster's term counter, votes for itself, and sends RequestVote RPCs to the other nodes in parallel. A candidate wins only by securing votes from a majority of the cluster; because each server grants at most one vote per term, at most one leader per term is possible. The winner becomes leader for that term and immediately begins sending heartbeats to stop other elections and to resume log replication. If votes split and no majority emerges, the election fails, the term times out, and a new election begins with a higher term. Randomizing timeout intervals across servers minimizes such split-vote collisions [Raft (algorithm)].
+
+**Preserving logs and committed entries.** Raft protects consistency through:
+- **Strict log matching:** Followers reject AppendEntries RPCs unless their logs contain a matching entry at the same index and term, keeping logs identical.
+- **Up-to-date voting restrictions:** Servers only grant votes to candidates whose logs are at least as up-to-date as their own (comparing the last log entry's term and length). This guarantees the new leader already holds all committed entries.
+- **Commitment and convergence:** An entry is committed once replicated on a majority. The new leader safely commits all prior entries by replicating its complete log to bring lagging followers up to date [Raft (algorithm)].
+
+**Summary.** Upon leader failure, stopped heartbeats trigger randomized election timeouts, followers become candidates and elect a new leader by majority vote, and voting restrictions plus log replication ensure no committed entry is lost.
+
+The findings are consistent and complete for this question; no conflicts or missing information were identified.
+
+- What role do election timeouts play when a Raft leader fails?: 2 tool calls, sources [Raft (algorithm)] 
+- How does Raft elect a new leader after a leader failure?: 2 tool calls, sources [Raft (algorithm)] 
+- How does Raft preserve log consistency and committed entries when the leader fails?: 1 tool calls, sources [Raft (algorithm)] 
+
+decision: approved by drill  published: C:\Users\91914\AppData\Local\Temp\drill-live-tool\reports\live-tool.md
+LLM calls: 10  spent: 7124 tokens / $0.000000 of limits 150000 tokens / $0.500000

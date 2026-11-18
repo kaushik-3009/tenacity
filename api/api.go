@@ -242,6 +242,12 @@ type ActivityTask struct {
 	// HeartbeatTimeout > 0: the worker must heartbeat at least this often or
 	// the attempt is considered dead (worker crash detection).
 	HeartbeatTimeout time.Duration `json:"heartbeat_timeout,omitempty"`
+	// VisibleAt is when this attempt became dispatchable (the
+	// ActivityScheduled commit for attempt 1, the retry due time after);
+	// DispatchedAt is when the server granted the lease. Both are server
+	// clock; DispatchedAt - VisibleAt is the dispatch latency (DESIGN 8).
+	VisibleAt    time.Time `json:"visible_at,omitempty"`
+	DispatchedAt time.Time `json:"dispatched_at,omitempty"`
 }
 
 // HeartbeatRequest extends an activity lease.

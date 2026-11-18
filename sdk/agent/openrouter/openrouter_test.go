@@ -120,3 +120,40 @@ func TestMissingKeyFailsWithoutCalling(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestDecodeIsInverseOfEncode(t *testing.T) {
+	req := agent.LLMRequest{
+		Model: "m", System: "sys", MaxTokens: 10,
+		Tools: []agent.ToolSpec{{Name: "search", Description: "d", InputSchema: json.RawMessage(`{"type":"object"}`)}},
+		Messages: []agent.Message{
+			{Role: "user", Content: "q"},
+			{Role: "assistant", Content: "thinking", ToolCalls: []agent.ToolCall{{ID: "c1", Name: "search", Input: json.RawMessage(`{"q":"x"}`)}}},
+			{Role: "user", ToolResults: []agent.ToolResult{{CallID: "c1", Content: "found"}, {CallID: "c2", Content: "boom", IsError: true}}, Content: "now answer"},
+		},
+	}
+	body, _ := json.Marshal(Encode(req, nil))
+	got, err := DecodeRequest(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(req)
+	b, _ := json.Marshal(got)
+	if string(a) != string(b) {
+		t.Fatalf("round trip\n got %s\nwant %s", b, a)
+	}
+}
+
+func TestIdempotencyHeaderAndEncodeResponse(t *testing.T) {
+	var gotKey string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey = r.Header.Get(IdempotencyHeader)
+		b, _ := EncodeResponse(agent.LLMResponse{Text: "hi", StopReason: "stop", Model: "m", Usage: agent.Usage{InputTokens: 3, OutputTokens: 1}})
+		_, _ = w.Write(b)
+	}))
+	defer ts.Close()
+	ctx := activity.WithInfo(context.Background(), activity.Info{IdempotencyKey: "wf/run/7"})
+	resp, err := (&Provider{BaseURL: ts.URL, APIKey: "k"}).Complete(ctx, agent.LLMRequest{Model: "m", MaxTokens: 5})
+	if err != nil || gotKey != "wf/run/7" || resp.Text != "hi" || resp.Usage.OutputTokens != 1 {
+		t.Fatalf("resp=%+v err=%v key=%q", resp, err, gotKey)
+	}
+}
