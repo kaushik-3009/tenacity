@@ -366,8 +366,11 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] replay debugger: `tenacity replay ID` / `-file` / `-check` (`sdk/debugger`, embeddable);
     per-task timeline of results, `workflow.Log` lines and commands vs history, with LLM usage
     and approval annotations; `-check` replays many runs as a deploy gate
-  - [ ] OpenTelemetry traces
-  - [ ] demo research agent (real provider + offline fake), tool calls
+  - [x] OpenTelemetry traces derived from history (ADR-0018): `tenacity trace ID` (tree, OTLP
+    JSON, `-otlp` export); GenAI attributes on LLM spans, approval-wait spans
+  - [x] demo research agent (`examples/research`, `cmd/research-agent`): plan, parallel
+    Wikipedia tool loops, cited report, budget top-up approval, publish approval;
+    OpenRouter provider (`sdk/agent/openrouter`, free models) and an offline fake
 - [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;
   acceptance-gate command (1,000 agent workflows, random worker kills, final report).
 
