@@ -236,6 +236,7 @@ type ChainResult struct {
 	Seconds       float64 `json:"seconds"`
 	Completed     int64   `json:"completed"`
 	Failed        int64   `json:"failed"`
+	ClientErrors  int64   `json:"client_errors"` // start or wait calls that failed (counted, not fatal)
 	PerSecond     float64 `json:"completed_workflows_per_sec"`
 	ActivitiesSec float64 `json:"activities_per_sec"`
 	EndToEnd      Dist    `json:"end_to_end_latency"`
@@ -282,7 +283,7 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 	go func() { _ = w.Run(wctx); close(wdone) }()
 	defer func() { wcancel(); <-wdone }()
 
-	var completed, failed atomic.Int64
+	var completed, failed, clientErrs atomic.Int64
 	var e2e []time.Duration
 	ctx, cancel := context.WithTimeout(context.Background(), warm+d)
 	defer cancel()
@@ -295,11 +296,19 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 			for i := 0; ctx.Err() == nil; i++ {
 				id := fmt.Sprintf("c-%d-%d", k, i)
 				if _, err := cl.StartWorkflow(ctx, id, "Chain", "bench", n); err != nil {
+					if ctx.Err() == nil {
+						clientErrs.Add(1)
+						time.Sleep(10 * time.Millisecond)
+					}
 					continue
 				}
 				info, err := cl.WaitForClose(ctx, id, 2*time.Millisecond)
-				if err != nil || ctx.Err() != nil {
+				if ctx.Err() != nil {
 					return
+				}
+				if err != nil {
+					clientErrs.Add(1)
+					continue
 				}
 				if !time.Now().After(tMeasure) || info.CreatedAt.Before(tMeasure) {
 					continue // started during warm-up
@@ -322,7 +331,7 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 	mu.Lock()
 	defer mu.Unlock()
 	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Seconds: el,
-		Completed: completed.Load(), Failed: failed.Load(), PerSecond: float64(completed.Load()) / el,
+		Completed: completed.Load(), Failed: failed.Load(), ClientErrors: clientErrs.Load(), PerSecond: float64(completed.Load()) / el,
 		ActivitiesSec: float64(completed.Load()*int64(n)) / el, EndToEnd: dist(e2e), Dispatch: dist(dispatch),
 		Warmup: warm.Seconds()}, nil
 }
@@ -415,8 +424,8 @@ func runBench(args []string) error {
 		}
 	}
 	printChain := func(tag string, r ChainResult) {
-		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d)\n",
-			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed)
+		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)\n",
+			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors)
 	}
 	if want("chain") {
 		ks, err := ints(*inflight)
