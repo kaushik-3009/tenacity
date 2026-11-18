@@ -99,6 +99,13 @@ type SQLiteOptions struct {
 	// until Acquire has succeeded on this handle, so a node can never write
 	// a shard it was not given, even through a bug in its ownership checks.
 	RequireFence bool
+	// NoGroupCommit turns off group commit (ADR-0020), which is on by
+	// default: concurrent Tx calls run back to back inside one SQLite
+	// transaction (one savepoint each) and commit with one fsync. Each Tx
+	// still returns only after its writes are durable.
+	NoGroupCommit bool
+	// MaxBatch caps the Tx calls per group commit (default 128).
+	MaxBatch int
 }
 
 // SQLite implements Store on a single SQLite file.
@@ -108,6 +115,7 @@ type SQLite struct {
 	// single-node mode, where no other process may open the file).
 	fence        atomic.Uint64
 	requireFence bool
+	group        *committer // nil with NoGroupCommit
 }
 
 // OpenSQLite opens (creating if needed) the database at path.
@@ -139,7 +147,11 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 		db.Close()
 		return nil, err
 	}
-	return &SQLite{db: db, requireFence: opts.RequireFence}, nil
+	s := &SQLite{db: db, requireFence: opts.RequireFence}
+	if !opts.NoGroupCommit {
+		s.group = newCommitter(s, opts.MaxBatch)
+	}
+	return s, nil
 }
 
 // setup applies the schema and migrations in one BEGIN IMMEDIATE transaction.
@@ -219,7 +231,12 @@ func (s *SQLite) Pragma(name string) (string, error) {
 	return v, err
 }
 
-func (s *SQLite) Close() error { return s.db.Close() }
+func (s *SQLite) Close() error {
+	if s.group != nil {
+		s.group.close()
+	}
+	return s.db.Close()
+}
 
 // Acquire makes this handle the shard's writer at epoch (from the metadata
 // store's ownership record). It succeeds iff epoch is above the stored epoch,
@@ -268,32 +285,49 @@ func (s *SQLite) Ownership(ctx context.Context) (uint64, string, error) {
 }
 
 func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	if s.group != nil {
+		return s.group.do(ctx, fn)
+	}
+	return s.txOnce(ctx, fn)
+}
+
+// txOnce runs fn in its own transaction (one commit, one fsync).
+func (s *SQLite) txOnce(ctx context.Context, fn func(Tx) error) error {
+	tx, err := s.begin(ctx)
 	if err != nil {
 		return err
-	}
-	// The fencing check runs inside the same IMMEDIATE transaction as the
-	// writes, so no Acquire can commit between the check and the writes.
-	if s.requireFence && s.fence.Load() == 0 {
-		_ = tx.Rollback()
-		return fmt.Errorf("%w: shard not acquired by this node", ErrFenced)
-	}
-	if f := s.fence.Load(); f != 0 {
-		var cur uint64
-		if err := tx.QueryRow(`SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("fencing check: %w", err)
-		}
-		if cur != f {
-			_ = tx.Rollback()
-			return fmt.Errorf("%w: handle epoch %d, shard epoch %d", ErrFenced, f, cur)
-		}
 	}
 	if err := fn(&sqliteTx{tx: tx}); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
 	return tx.Commit()
+}
+
+// begin opens a write transaction and runs the fencing check in it. The
+// check runs inside the same IMMEDIATE transaction as the writes, so no
+// Acquire can commit between the check and the writes.
+func (s *SQLite) begin(ctx context.Context) (*sql.Tx, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if s.requireFence && s.fence.Load() == 0 {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("%w: shard not acquired by this node", ErrFenced)
+	}
+	if f := s.fence.Load(); f != 0 {
+		var cur uint64
+		if err := tx.QueryRow(`SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("fencing check: %w", err)
+		}
+		if cur != f {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("%w: handle epoch %d, shard epoch %d", ErrFenced, f, cur)
+		}
+	}
+	return tx, nil
 }
 
 // querier is satisfied by *sql.DB and *sql.Tx.

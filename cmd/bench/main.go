@@ -61,6 +61,9 @@ func main() {
 	}
 }
 
+// groupCommit is passed to every server child.
+var groupCommit = true
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -69,11 +72,12 @@ func runServer(args []string) error {
 	addr := fs.String("addr", "", "listen address")
 	shards := fs.Int("shards", 4, "shard count")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	group := fs.Bool("group-commit", true, "group commit (ADR-0020)")
 	_ = fs.Parse(args)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 5 * time.Second
 	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode})
+	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode, NoGroupCommit: !*group})
 	if err != nil {
 		return err
 	}
@@ -125,7 +129,7 @@ func startServer(dir string, shards int, syncMode string) (*child, error) {
 		return nil, err
 	}
 	cmd := exec.Command(self, "server", "-data-dir", filepath.Join(dir, "data"), "-addr", addr,
-		"-shards", strconv.Itoa(shards), "-synchronous", syncMode)
+		"-shards", strconv.Itoa(shards), "-synchronous", syncMode, "-group-commit="+strconv.FormatBool(groupCommit))
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -340,16 +344,17 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 
 // Report is the JSON output.
 type Report struct {
-	Date     string         `json:"date"`
-	Commit   string         `json:"commit"`
-	Modified string         `json:"vcs_modified"`
-	GoVer    string         `json:"go"`
-	OS       string         `json:"os"`
-	CPUs     int            `json:"cpus"`
-	Sync     string         `json:"synchronous"`
-	Starts   []StartsResult `json:"starts,omitempty"`
-	Chain    []ChainResult  `json:"chain,omitempty"`
-	Shards   []ChainResult  `json:"shards,omitempty"`
+	Date        string         `json:"date"`
+	Commit      string         `json:"commit"`
+	Modified    string         `json:"vcs_modified"`
+	GoVer       string         `json:"go"`
+	OS          string         `json:"os"`
+	CPUs        int            `json:"cpus"`
+	Sync        string         `json:"synchronous"`
+	GroupCommit bool           `json:"group_commit"`
+	Starts      []StartsResult `json:"starts,omitempty"`
+	Chain       []ChainResult  `json:"chain,omitempty"`
+	Shards      []ChainResult  `json:"shards,omitempty"`
 }
 
 func ints(s string) ([]int, error) {
@@ -377,6 +382,7 @@ func runBench(args []string) error {
 	d := fs.Duration("duration", 10*time.Second, "measurement window per point")
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
 	_ = fs.Parse(args)
@@ -388,7 +394,7 @@ func runBench(args []string) error {
 		}
 	}
 	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
-		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode}
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			switch s.Key {
