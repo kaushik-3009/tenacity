@@ -121,29 +121,40 @@ func (c *Controller) Run(ctx context.Context) {
 	}
 }
 
-// Round: heartbeat, observe peers, then reconcile every shard.
+// Round: heartbeat, observe peers, then reconcile every shard. The
+// heartbeat write and the reads of every peer heartbeat and shard record
+// are one KV op, so one Raft log entry per round when nothing changes
+// (claims are separate CAS ops). The reads see the state right after the
+// heartbeat, in a single linearization point.
 func (c *Controller) Round(ctx context.Context) error {
 	rctx, cancel := context.WithTimeout(ctx, 5*c.cfg.Interval+5*time.Second)
 	defer cancel()
 	c.beats++
-	if _, err := c.meta.Do(rctx, kv.Op{Type: kv.Put, Key: HeartbeatKey(c.cfg.Me), Value: fmt.Sprintf("%s.%d", c.boot, c.beats)}); err != nil {
+	var others []string
+	keys := make([]string, 0, len(c.cfg.Peers)+c.cfg.Shards)
+	for _, p := range c.cfg.Peers {
+		if p != c.cfg.Me {
+			others = append(others, p)
+			keys = append(keys, HeartbeatKey(p))
+		}
+	}
+	for sh := 0; sh < c.cfg.Shards; sh++ {
+		keys = append(keys, Key(sh))
+	}
+	res, err := c.meta.Do(rctx, kv.Op{Type: kv.Put, Key: HeartbeatKey(c.cfg.Me), Value: fmt.Sprintf("%s.%d", c.boot, c.beats), Also: keys})
+	if err != nil {
 		return fmt.Errorf("heartbeat: %w", err)
 	}
+	if len(res.Values) != len(keys) {
+		return fmt.Errorf("heartbeat: got %d values for %d keys", len(res.Values), len(keys))
+	}
 	now := time.Now()
-	alive := 0
-	isAlive := map[string]bool{}
-	for _, p := range c.cfg.Peers {
-		if p == c.cfg.Me {
-			isAlive[p] = true
-			alive++
-			continue
-		}
-		r, err := c.meta.Do(rctx, kv.Op{Type: kv.Get, Key: HeartbeatKey(p)})
-		if err != nil {
-			return fmt.Errorf("read heartbeat of %s: %w", p, err)
-		}
-		if v, seen := c.lastHB[p]; !seen || v != r.Value {
-			c.lastHB[p], c.changed[p] = r.Value, now // first sighting counts as alive (grace)
+	alive := 1
+	isAlive := map[string]bool{c.cfg.Me: true}
+	for i, p := range others {
+		v := res.Values[i]
+		if last, seen := c.lastHB[p]; !seen || last != v {
+			c.lastHB[p], c.changed[p] = v, now // first sighting counts as alive (grace)
 		}
 		if now.Sub(c.changed[p]) < c.cfg.DeadAfter {
 			isAlive[p] = true
@@ -152,11 +163,8 @@ func (c *Controller) Round(ctx context.Context) error {
 	}
 	fair := (c.cfg.Shards + alive - 1) / alive
 	for sh := 0; sh < c.cfg.Shards; sh++ {
-		r, err := c.meta.Do(rctx, kv.Op{Type: kv.Get, Key: Key(sh)})
-		if err != nil {
-			return fmt.Errorf("read shard %d: %w", sh, err)
-		}
-		rec, err := Parse(r.Value)
+		cur := res.Values[len(others)+sh]
+		rec, err := Parse(cur)
 		if err != nil {
 			return err
 		}
@@ -180,7 +188,7 @@ func (c *Controller) Round(ctx context.Context) error {
 			c.cfg.Lose(sh)
 		}
 		if (rec.Owner == "" || !isAlive[rec.Owner]) && nHeld < fair {
-			op := ClaimOp(sh, r.Value, rec, c.cfg.Me)
+			op := ClaimOp(sh, cur, rec, c.cfg.Me)
 			res, err := c.meta.Do(rctx, op)
 			if err != nil {
 				return fmt.Errorf("claim shard %d: %w", sh, err)

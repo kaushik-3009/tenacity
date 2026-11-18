@@ -37,12 +37,20 @@ type Op struct {
 	Key      string `json:"k"`
 	Value    string `json:"v,omitempty"`
 	Expect   string `json:"e,omitempty"`
+	// Also lists extra keys read in the same step, after the op itself
+	// executes; their values come back in Result.Values in this order.
+	// One log entry then does the work of several, which is what keeps the
+	// ownership controller's round to one Raft write (EVIDENCE E19). The
+	// kvsim linearizability model does not use it: its workloads never set
+	// Also, and the model checks Key only.
+	Also []string `json:"a,omitempty"`
 }
 
 // Result of applying an Op.
 type Result struct {
-	Value string `json:"v"` // value after a read; previous value for CAS
-	OK    bool   `json:"ok"`
+	Value  string   `json:"v"` // value after a read; previous value for CAS
+	Values []string `json:"vs,omitempty"`
+	OK     bool     `json:"ok"`
 	// Stale: seq is below the client's latest; the reply is meaningless
 	// (the client has already moved on) and nothing was executed.
 	Stale bool `json:"stale,omitempty"`
@@ -101,6 +109,12 @@ func (sm *StateMachine) Apply(op Op) Result {
 		}
 	}
 	r := sm.execute(op)
+	if len(op.Also) > 0 {
+		r.Values = make([]string, len(op.Also))
+		for i, k := range op.Also {
+			r.Values[i] = sm.data[k]
+		}
+	}
 	sm.Executed++
 	sm.sessions[op.ClientID] = session{seq: op.Seq, result: r}
 	return r

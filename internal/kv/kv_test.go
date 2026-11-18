@@ -1,6 +1,7 @@
 package kv
 
 import (
+	"reflect"
 	"testing"
 
 	"tenacity/internal/linz"
@@ -23,7 +24,7 @@ func TestRetryReturnsCachedResultWithoutReexecuting(t *testing.T) {
 	sm.Apply(Op{ClientID: 2, Seq: 2, Type: Put, Key: "k", Value: "z"})
 	// A retried read returns the value it saw when first executed: the
 	// client may already have acted on it.
-	if again := sm.Apply(g); again != first || first.Value != "y" {
+	if again := sm.Apply(g); again.Value != first.Value || again.OK != first.OK || first.Value != "y" {
 		t.Fatalf("retried get = %+v, first = %+v", again, first)
 	}
 	if r := sm.Apply(a); !r.Stale {
@@ -57,7 +58,7 @@ func TestEncodeRoundTripNeverNil(t *testing.T) {
 	if b == nil {
 		t.Fatal("nil encoding collides with the Raft no-op marker")
 	}
-	if got, err := Decode(b); err != nil || got != op {
+	if got, err := Decode(b); err != nil || !reflect.DeepEqual(got, op) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
@@ -75,4 +76,30 @@ func TestModelRejectsDuplicateAppend(t *testing.T) {
 	if !linz.Check(Model(), h).OK {
 		t.Fatal("correct history rejected")
 	}
+}
+
+func TestAlsoReadsAfterOpAndDeduplicates(t *testing.T) {
+	sm := New(Options{})
+	sm.Apply(Op{ClientID: 2, Seq: 1, Type: Put, Key: "b", Value: "2"})
+	op := Op{ClientID: 1, Seq: 1, Type: Put, Key: "a", Value: "1", Also: []string{"a", "b", "missing"}}
+	r := sm.Apply(op)
+	if !r.OK || len(r.Values) != 3 || r.Values[0] != "1" || r.Values[1] != "2" || r.Values[2] != "" {
+		t.Fatalf("result %+v", r)
+	}
+	sm.Apply(Op{ClientID: 2, Seq: 2, Type: Put, Key: "b", Value: "changed"})
+	if again := sm.Apply(op); again.Values[1] != "2" {
+		t.Fatalf("retry re-executed: %+v", again)
+	}
+	if got := Decode2(t, Encode(op)); len(got.Also) != 3 {
+		t.Fatalf("Also lost in encoding: %+v", got)
+	}
+}
+
+func Decode2(t *testing.T, b []byte) Op {
+	t.Helper()
+	op, err := Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return op
 }
