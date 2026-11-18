@@ -1,0 +1,126 @@
+tree: f27d315 + reply budget + storm guard (uncommitted) 2026-11-18T05:58:08Z
+== raftsim -seeds 10000 -parallel 2 (swarm)
+seed=44 step=4453 Liveness: no convergence within 3000 steps after healing (max term 30, leader 3)
+seed=4477 step=5962 Liveness: no convergence within 3000 steps after healing (max term 58, leader 4)
+seeds 1..10000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=187.6s
+totals: map[committed_entries:3618845 crashes:391281 delivered:167301717 dropped:38326852 duplicated:9236632 elections:200866 partitions:200705 restarts:382539 snapshots:1595867 snapshots_installed:335179]
+heal steps to converge: map[max:2562 p50:26 p99:586]
+failed seeds: 2  violations by kind: map[Liveness:2]
+   seed=44 step=4453 Liveness: no convergence within 3000 steps after healing (max term 30, leader 3)
+   seed=4477 step=5962 Liveness: no convergence within 3000 steps after healing (max term 58, leader 4)
+== raftsim -kv -seeds 2000
+seeds 1..2000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=19.6s
+totals: map[committed_entries:160011 crashes:77835 delivered:12325012 dropped:3702481 duplicated:725743 elections:41441 partitions:39579 restarts:76018 snapshots:82209 snapshots_installed:46182]
+kv: ops=95984 retries=465181 redirects=231451 deduplicated_commits=23779 largest_key_history=216
+heal steps to converge: map[max:234 p50:56 p99:138]
+failed seeds: 0  violations by kind: map[]
+== raftsim -own -seeds 1000
+seeds 1..1000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=11.5s
+totals: map[committed_entries:97359 crashes:38403 delivered:7314937 dropped:1886436 duplicated:395397 elections:20615 partitions:19809 restarts:37497 snapshots:52656 snapshots_installed:23689]
+kv: ops=64807 retries=221534 redirects=111471 deduplicated_commits=12545 largest_key_history=350
+ownership: map[acquires_rejected:105 claims_lost:2846 claims_won:7543 late_writes_sent:17434 pauses:24618 steals_attempted:4401 writes_accepted:615008 writes_fenced:108689]
+heal steps to converge: map[max:480 p50:78 p99:284]
+failed seeds: 0  violations by kind: map[]
+== raftsim -kv -kv-local-reads -seeds 10000 (negative control)
+seed=126 step=0 Linearizability: 51-op history on key "k1" is not linearizable
+seed=220 step=0 Linearizability: 59-op history on key "k0" is not linearizable
+seed=500 step=0 Linearizability: 24-op history on key "k1" is not linearizable
+seed=1148 step=0 Linearizability: 181-op history on key "k0" is not linearizable
+seed=1376 step=0 Linearizability: 8-op history on key "k1" is not linearizable
+seed=1962 step=0 Linearizability: 130-op history on key "k0" is not linearizable
+seed=2029 step=0 Linearizability: 12-op history on key "k0" is not linearizable
+seed=2107 step=0 Linearizability: 27-op history on key "k0" is not linearizable
+seed=2164 step=0 Linearizability: 132-op history on key "k0" is not linearizable
+seed=2176 step=0 Linearizability: 81-op history on key "k0" is not linearizable
+seed=2688 step=0 Linearizability: 19-op history on key "k0" is not linearizable
+seed=2804 step=0 Linearizability: 30-op history on key "k0" is not linearizable
+seed=2972 step=0 Linearizability: 29-op history on key "k2" is not linearizable
+seed=3067 step=0 Linearizability: 120-op history on key "k0" is not linearizable
+seed=3236 step=0 Linearizability: 11-op history on key "k0" is not linearizable
+seed=3927 step=0 Linearizability: 32-op history on key "k1" is not linearizable
+seed=4472 step=0 Linearizability: 93-op history on key "k1" is not linearizable
+seed=4835 step=0 Linearizability: 14-op history on key "k0" is not linearizable
+seed=4916 step=0 Linearizability: 56-op history on key "k1" is not linearizable
+seed=6175 step=0 Linearizability: 43-op history on key "k0" is not linearizable
+seed=6357 step=0 Linearizability: 20-op history on key "k2" is not linearizable
+seed=6678 step=0 Linearizability: 14-op history on key "k0" is not linearizable
+seed=7028 step=0 Linearizability: 7-op history on key "k1" is not linearizable
+seed=7103 step=0 Linearizability: 9-op history on key "k2" is not linearizable
+seed=7199 step=0 Linearizability: 31-op history on key "k3" is not linearizable
+seed=7249 step=0 Linearizability: 59-op history on key "k1" is not linearizable
+seed=7698 step=0 Linearizability: 25-op history on key "k0" is not linearizable
+seed=7830 step=0 Linearizability: 17-op history on key "k0" is not linearizable
+seed=8006 step=0 Linearizability: 80-op history on key "k0" is not linearizable
+seed=8228 step=0 Linearizability: 28-op history on key "k1" is not linearizable
+seed=8433 step=0 Linearizability: 54-op history on key "k0" is not linearizable
+seed=8559 step=0 Linearizability: 8-op history on key "k0" is not linearizable
+seed=8795 step=0 Linearizability: 143-op history on key "k0" is not linearizable
+seed=8816 step=0 Linearizability: 17-op history on key "k0" is not linearizable
+seed=9056 step=0 Linearizability: 140-op history on key "k0" is not linearizable
+seed=9087 step=0 Linearizability: 22-op history on key "k0" is not linearizable
+seed=9224 step=0 Linearizability: 7-op history on key "k2" is not linearizable
+seed=9231 step=0 Linearizability: 176-op history on key "k0" is not linearizable
+seed=9378 step=0 Linearizability: 30-op history on key "k0" is not linearizable
+seed=9497 step=0 Linearizability: 94-op history on key "k1" is not linearizable
+seed=9594 step=0 Linearizability: 40-op history on key "k1" is not linearizable
+seeds 1..10000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=87.2s
+totals: map[committed_entries:573208 crashes:396565 delivered:53927000 dropped:17318872 duplicated:3269353 elections:211071 partitions:200596 restarts:387875 snapshots:291481 snapshots_installed:217082]
+kv: ops=487666 retries=2261368 redirects=1136145 deduplicated_commits=74950 largest_key_history=240
+heal steps to converge: map[max:284 p50:56 p99:138]
+failed seeds: 41  violations by kind: map[Linearizability:41]
+   seed=126 step=0 Linearizability: 51-op history on key "k1" is not linearizable
+   seed=220 step=0 Linearizability: 59-op history on key "k0" is not linearizable
+   seed=500 step=0 Linearizability: 24-op history on key "k1" is not linearizable
+   seed=1148 step=0 Linearizability: 181-op history on key "k0" is not linearizable
+   seed=1376 step=0 Linearizability: 8-op history on key "k1" is not linearizable
+   seed=1962 step=0 Linearizability: 130-op history on key "k0" is not linearizable
+   seed=2029 step=0 Linearizability: 12-op history on key "k0" is not linearizable
+   seed=2107 step=0 Linearizability: 27-op history on key "k0" is not linearizable
+   seed=2164 step=0 Linearizability: 132-op history on key "k0" is not linearizable
+   seed=2176 step=0 Linearizability: 81-op history on key "k0" is not linearizable
+== raftsim -kv -kv-no-dedup -seeds 1000 (negative control)
+seeds 1..1000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=9.5s
+totals: map[committed_entries:80808 crashes:38301 delivered:6214141 dropped:1870585 duplicated:371678 elections:20572 partitions:19918 restarts:37417 snapshots:42702 snapshots_installed:23641]
+kv: ops=48739 retries=235778 redirects=117228 deduplicated_commits=0 largest_key_history=189
+heal steps to converge: map[max:174 p50:55 p99:133]
+failed seeds: 783  violations by kind: map[Linearizability:783]
+== sha256 of raft.go before mutations: 111a06b91d0d1c72
+== PARALLEL=2 bash scripts/mutate-raft.sh 1000
+== figure8-commit-old-term
+failed seeds: 2  violations by kind: map[LeaderCompleteness:2]
+   seed=6 step=504 LeaderCompleteness: leader 5 (term 16) has a different entry at committed index 151
+   seed=782 step=983 LeaderCompleteness: leader 5 (term 55) has a different entry at committed index 19
+== vote-ignores-log-up-to-date
+failed seeds: 897  violations by kind: map[LeaderCompleteness:892 StateMachineSafety:24]
+   seed=1 step=637 LeaderCompleteness: leader 3 (term 11) has a different entry at committed index 78
+   seed=2 step=158 LeaderCompleteness: leader 1 (term 6) has a different entry at committed index 44
+== follower-commit-past-last-new
+failed seeds: 16  violations by kind: map[Liveness:1 StateMachineSafety:153]
+   seed=44 step=4453 Liveness: no convergence within 3000 steps after healing (max term 30, leader 3)
+   seed=53 step=1109 StateMachineSafety: node 3 applied (term 48) at index 113, another node applied (term 53)
+== vote-not-persisted
+failed seeds: 2  violations by kind: map[ElectionSafety:1 Liveness:1]
+   seed=44 step=4453 Liveness: no convergence within 3000 steps after healing (max term 30, leader 3)
+   seed=61 step=1434 ElectionSafety: nodes 2 and 3 both leader in term 22
+== truncate-on-every-append
+failed seeds: 248  violations by kind: map[LeaderCompleteness:82 Liveness:166]
+   seed=7 step=4285 Liveness: no convergence within 3000 steps after healing (max term 34, leader 3)
+   seed=14 step=1527 LeaderCompleteness: leader 1 (term 25) has a different entry at committed index 210
+== snapshot-installed-not-restored
+failed seeds: 729  violations by kind: map[Panic:729]
+   seed=1 step=261 Panic: raft: Entries(18,35) with first index 35, last index 35
+   seed=2 step=445 Panic: raft: Entries(185,209) with first index 205, last index 208
+== install-stale-snapshot
+failed seeds: 421  violations by kind: map[Panic:421]
+   seed=2 step=196 Panic: raft: Term(100) compacted (snapshot at 101)
+   seed=3 step=372 Panic: raft: Term(100) compacted (snapshot at 103)
+== snapshot-wrong-term
+failed seeds: 437  violations by kind: map[Liveness:1 Panic:436]
+   seed=1 step=259 Panic: raft: Compact(17, term 4) with snapshot 10, last index 17
+   seed=3 step=371 Panic: raft: Compact(103, term 11) with snapshot 0, last index 109
+== ack-last-index-not-commit
+failed seeds: 16  violations by kind: map[Liveness:2 Panic:14]
+   seed=30 step=2731 Panic: raft: Term(136) beyond last index 108
+   seed=94 step=1361 Panic: raft: Term(97) beyond last index 79
+== sha256 of raft.go after mutations: 111a06b91d0d1c72
+done

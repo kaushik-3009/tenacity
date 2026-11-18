@@ -338,7 +338,9 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     nodes (M4), throughput-vs-shards benchmark (M6).
 - [x] **M4 Raft metadata** (done 2026-11-17, tag `v0.4.0`; EVIDENCE E12–E18, ADR-0011–0014; follow-up E19, ADR-0015): own
   Raft (election, log replication, snapshots minimal), shard ownership with fencing epochs, deterministic simulation harness, linearizability check.
-  - [x] Raft core as a pure state machine (ADR-0011); **no snapshots yet (deferred, below)**
+  - [x] Raft core as a pure state machine (ADR-0011)
+  - [x] snapshots and log compaction, `MsgSnap` catch-up, Snapshot Safety check in the
+    simulator, bounded reply-driven appends (ADR-0016, E20)
   - [x] deterministic simulator: swarm profiles, leader-targeted crashes, clock skew,
     safety + liveness checks; found and fixed a liveness bug (E12); 5/5 planted bugs caught (E13)
   - [x] replicated metadata KV with client sessions; linearizability checker (ADR-0012, E14)
@@ -347,8 +349,8 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     multi-node workers; chaos harness kills real node processes (ADR-0014, E18)
   - [x] ownership round = 1 Raft entry (`kv.Op.Also` batch reads) and lazy commit-index
     persistence: idle 3-node cluster 0.23 → 0.13 cores at defaults (E19, ADR-0015)
-  - Deferred: Raft log snapshots / compaction (each ownership round appends 1 entry per
-    node, 2/s per node at the 500 ms default; long-lived clusters still need compaction), rebalancing when a node
+  - Deferred: client-session expiry in the metadata KV, chunked snapshot transfer,
+    membership changes, rebalancing when a node
     returns, data replication across machines (shared storage only), fenced reads,
     measuring the epoch-check cost (M6).
 - [ ] **M5 Agent layer**: LLM/tool activity helpers, token+dollar budgets (durable,
