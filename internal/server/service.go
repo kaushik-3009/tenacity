@@ -428,6 +428,7 @@ func (s *Service) leaseActivityTask(ctx context.Context, ref matching.Ref, req a
 			Seq: sch.Seq, ActivityName: sch.ActivityName, Input: sch.Input, Attempt: t.Attempt,
 			IdempotencyKey: sch.IdempotencyKey, StartToCloseTimeout: sch.StartToCloseTimeout,
 			HeartbeatTimeout: sch.HeartbeatTimeout,
+			VisibleAt:        t.VisibleAt, DispatchedAt: now,
 		}
 		return nil
 	})
