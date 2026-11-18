@@ -30,6 +30,10 @@ go build -o bin/tenacity ./cmd/tenacity
 ./bin/tenacity list
 ```
 
+The server batches concurrent commits on each shard into one fsync (group commit,
+[ADR-0020](docs/ADR/0020-group-commit.md)); `-group-commit=false` turns it off. On one disk,
+fewer shards give bigger batches: 2 shards beat 8 in E25.
+
 ## Writing a workflow
 
 ```go

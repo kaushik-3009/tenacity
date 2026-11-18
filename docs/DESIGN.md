@@ -392,9 +392,20 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     approval (E24)
   - [x] found and fixed by the benchmark: client kept 2 idle connections per host,
     exhausting ephemeral ports under concurrency (E22)
-  - Deferred: sticky workflow caches, commit batching across workflows, Postgres
-    backend, multi-machine benchmarks, measuring the epoch-check cost, streaming LLM
-    calls (heartbeat mid-call to detect a killed call faster than its timeout).
+  - Deferred: sticky workflow caches, commit batching across workflows (done in M7),
+    Postgres backend, multi-machine benchmarks, measuring the epoch-check cost,
+    streaming LLM calls (heartbeat mid-call to detect a killed call faster than its
+    timeout).
+- [x] **M7 Group commit** (done 2026-11-18; ADR-0020, EVIDENCE E25): concurrent
+  transactions on a shard share one `BEGIN IMMEDIATE … COMMIT`, each under its own
+  savepoint, so they share one fsync.
+  - [x] committer per shard, no timer, `MaxBatch` 128; errors, panics and cancelled
+    calls isolated per caller; on by default, `-group-commit=false` to opt out
+  - [x] `GET /v1/admin/store` commit counters (batches, transactions, size histogram);
+    `bench` reports commits/s and mean batch per point
+  - [x] A/B on the M6 benchmarks, crash tests re-run with it on (E25)
+  - Deferred: picking the shard count from measured batch sizes (fewer shards win on
+    one disk, E25), an adaptive wait to grow batches at low load.
 
 ## 11. Open questions
 

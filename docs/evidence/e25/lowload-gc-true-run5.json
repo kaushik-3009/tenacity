@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-18T20:43:14Z",
+  "commit": "40ca1e3657ee4f8067c5514495a6f7bd3e28d105",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 1,
+      "pollers_per_kind": 16,
+      "seconds": 30,
+      "completed": 315,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 10.5,
+      "activities_per_sec": 52.5,
+      "end_to_end_latency": {
+        "n": 315,
+        "p50_ms": 84.758,
+        "p90_ms": 96.582,
+        "p99_ms": 291.987,
+        "max_ms": 503.37
+      },
+      "activity_dispatch_latency": {
+        "n": 1582,
+        "p50_ms": 3.216,
+        "p90_ms": 4.8,
+        "p99_ms": 8.689,
+        "max_ms": 78.571
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 8533,
+        "txs": 8535,
+        "commits_per_sec": 284.43333333333334,
+        "mean_batch": 1.0002343841556312
+      }
+    }
+  ]
+}

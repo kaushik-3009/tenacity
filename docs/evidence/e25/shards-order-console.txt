@@ -1,0 +1,20 @@
+== shards order 1,2,4,8 run 1 20:24:35 commit 40ca1e3+wip
+shards   shards=1 inflight=32     86.0 wf/s ( 430.0 act/s)  e2e p50 320.5 ms p99 527.7 ms  dispatch p50 13.40 ms p99 32.88 ms  (n=860, failed=0, client_errors=0)  commits/s 134  batch 15.4
+shards   shards=2 inflight=32    132.9 wf/s ( 664.5 act/s)  e2e p50 220.3 ms p99 307.3 ms  dispatch p50 8.96 ms p99 24.08 ms  (n=1329, failed=0, client_errors=0)  commits/s 436  batch 7.3
+shards   shards=4 inflight=32    136.8 wf/s ( 684.0 act/s)  e2e p50 207.1 ms p99 409.2 ms  dispatch p50 8.36 ms p99 37.70 ms  (n=1368, failed=0, client_errors=0)  commits/s 885  batch 3.7
+shards   shards=8 inflight=32     49.4 wf/s ( 247.0 act/s)  e2e p50 573.1 ms p99 753.2 ms  dispatch p50 25.25 ms p99 80.79 ms  (n=494, failed=0, client_errors=0)  commits/s 589  batch 2.1
+== shards order 8,4,2,1 run 1 20:25:23 commit 40ca1e3+wip
+shards   shards=8 inflight=32     44.7 wf/s ( 223.5 act/s)  e2e p50 602.5 ms p99 840.5 ms  dispatch p50 27.10 ms p99 72.22 ms  (n=447, failed=0, client_errors=0)  commits/s 539  batch 2.1
+shards   shards=4 inflight=32     55.9 wf/s ( 279.5 act/s)  e2e p50 498.5 ms p99 638.6 ms  dispatch p50 21.02 ms p99 108.22 ms  (n=559, failed=0, client_errors=0)  commits/s 352  batch 4.0
+shards   shards=2 inflight=32     93.2 wf/s ( 466.0 act/s)  e2e p50 306.3 ms p99 359.2 ms  dispatch p50 12.79 ms p99 35.95 ms  (n=932, failed=0, client_errors=0)  commits/s 293  batch 7.7
+shards   shards=1 inflight=32     73.0 wf/s ( 365.0 act/s)  e2e p50 401.9 ms p99 449.6 ms  dispatch p50 16.70 ms p99 37.26 ms  (n=730, failed=0, client_errors=0)  commits/s 113  batch 15.4
+== shards order 1,2,4,8 run 2 20:26:12 commit 40ca1e3+wip
+shards   shards=1 inflight=32     73.3 wf/s ( 366.5 act/s)  e2e p50 399.1 ms p99 460.2 ms  dispatch p50 16.77 ms p99 36.76 ms  (n=733, failed=0, client_errors=0)  commits/s 113  batch 15.3
+shards   shards=2 inflight=32     89.9 wf/s ( 449.5 act/s)  e2e p50 314.5 ms p99 386.1 ms  dispatch p50 13.01 ms p99 40.42 ms  (n=899, failed=0, client_errors=0)  commits/s 286  batch 7.6
+shards   shards=4 inflight=32     55.4 wf/s ( 277.0 act/s)  e2e p50 509.6 ms p99 639.7 ms  dispatch p50 21.28 ms p99 102.12 ms  (n=554, failed=0, client_errors=0)  commits/s 348  batch 4.0
+shards   shards=8 inflight=32     44.8 wf/s ( 224.0 act/s)  e2e p50 585.3 ms p99 809.6 ms  dispatch p50 25.72 ms p99 96.29 ms  (n=448, failed=0, client_errors=0)  commits/s 547  batch 2.1
+== shards order 8,4,2,1 run 2 20:27:01 commit 40ca1e3+wip
+shards   shards=8 inflight=32     46.3 wf/s ( 231.5 act/s)  e2e p50 607.7 ms p99 751.1 ms  dispatch p50 27.25 ms p99 81.41 ms  (n=463, failed=0, client_errors=0)  commits/s 562  batch 2.1
+shards   shards=4 inflight=32     57.5 wf/s ( 287.5 act/s)  e2e p50 480.2 ms p99 659.4 ms  dispatch p50 20.98 ms p99 86.32 ms  (n=575, failed=0, client_errors=0)  commits/s 361  batch 4.0
+shards   shards=2 inflight=32     89.8 wf/s ( 449.0 act/s)  e2e p50 317.6 ms p99 379.8 ms  dispatch p50 13.21 ms p99 38.30 ms  (n=898, failed=0, client_errors=0)  commits/s 282  batch 7.8
+shards   shards=1 inflight=32     68.8 wf/s ( 344.0 act/s)  e2e p50 414.5 ms p99 472.7 ms  dispatch p50 17.39 ms p99 38.33 ms  (n=688, failed=0, client_errors=0)  commits/s 108  batch 15.4

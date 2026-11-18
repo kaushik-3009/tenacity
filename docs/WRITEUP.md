@@ -114,6 +114,17 @@ per step is not what limits an agent. It would matter for high-volume short work
 and DESIGN §11 lists what would help: batching commits across workflows, and a Postgres
 backend for real multi-node storage.
 
+**Group commit (M7, E25, ADR-0020)** did the first of those. Concurrent transactions
+on a shard now share one commit and one fsync, each in its own savepoint. Same laptop,
+same FULL setting, medians of 3 interleaved runs:
+* **Starts from 64 clients:** 389/s → 2,299/s, p99 813 → 89 ms.
+* **Workflows with 32 in flight:** 13.4/s → 56.5/s, end-to-end p99 3.8 s → 0.64 s.
+* **Best shard count:** 89 workflows/s on 2 shards, against 18.9 on 8 before.
+* **Low load:** unchanged, because a lone transaction commits on its own.
+
+More shards now mean smaller batches, so on one disk 2 shards beat 8. The crash tests
+passed again with it on, including 244 server kills across 3,000 workflows.
+
 ## Bugs the testing found
 
 These are the ones worth telling, each with its evidence entry:
