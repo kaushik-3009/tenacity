@@ -180,9 +180,15 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 	if !ok {
 		return w.failWF(ctx, t, api.Failure{Type: api.FailureUnknownType, Message: "workflow type not registered: " + t.WorkflowType})
 	}
-	res, err := workflow.Replay(fn, workflow.Info{
+	res, err := workflow.ReplayWith(fn, workflow.Info{
 		WorkflowID: t.WorkflowID, RunID: t.RunID, WorkflowType: t.WorkflowType, TaskQueue: t.TaskQueue,
-	}, t.History)
+	}, t.History, workflow.ReplayOptions{OnTask: func(tt workflow.TaskTrace) {
+		for _, l := range tt.Logs {
+			if !l.Replaying {
+				w.log.Info(l.Msg, append([]any{"workflow_id", t.WorkflowID, "run_id", t.RunID}, l.Attrs...)...)
+			}
+		}
+	}})
 	if err != nil {
 		f := api.Failure{Type: api.FailureInternal, Message: err.Error()}
 		var nd *workflow.NonDeterminismError

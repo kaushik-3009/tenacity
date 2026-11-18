@@ -363,7 +363,9 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     a server + worker crash mid-call (ADR-0017)
   - [x] `RequestApproval` (notify activity + signal + durable timer), `PendingApprovals`
     from history, `tenacity approvals` / `tenacity approve`; budget top-up via approval
-  - [ ] replay debugger CLI
+  - [x] replay debugger: `tenacity replay ID` / `-file` / `-check` (`sdk/debugger`, embeddable);
+    per-task timeline of results, `workflow.Log` lines and commands vs history, with LLM usage
+    and approval annotations; `-check` replays many runs as a deploy gate
   - [ ] OpenTelemetry traces
   - [ ] demo research agent (real provider + offline fake), tool calls
 - [ ] **M6 Benchmarks + write-up**: starts/sec, dispatch p50/p99, recovery time, shard scaling;

@@ -24,6 +24,8 @@ type env struct {
 	now       time.Time
 	replaying bool
 
+	logs []LogLine
+
 	done     bool
 	result   json.RawMessage
 	failure  *api.Failure
@@ -78,7 +80,43 @@ func (e *NonDeterminismError) Error() string {
 // that task. Results are delivered only up to that point before running the
 // code, so constructs whose behaviour depends on which results had arrived
 // (e.g. "first of two activities to finish") replay identically.
+// Replay re-executes fn against history and returns the commands it issues
+// after the end of history.
 func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
+	return ReplayWith(fn, info, history, ReplayOptions{})
+}
+
+// LogLine is one call to Log made by workflow code.
+type LogLine struct {
+	Msg       string
+	Attrs     []any
+	Replaying bool // the line was emitted while re-executing recorded history
+}
+
+// TaskTrace is what one workflow task did during a replay: the result events
+// delivered to the code, what it logged, the commands it issued, and the
+// command events history recorded for that task.
+type TaskTrace struct {
+	Task      int       // 1-based workflow task index
+	Now       time.Time // workflow time during the task
+	Delivered []api.Event
+	Logs      []LogLine
+	Issued    []api.Command
+	Recorded  []api.Event // nil for the new task after the end of history
+	New       bool        // the task after the end of history (not recorded yet)
+	Err       error       // non-determinism detected in this task, if any
+}
+
+// ReplayOptions observe a replay.
+type ReplayOptions struct {
+	// OnTask is called after each workflow task, including the one that
+	// fails and the new task after the end of history.
+	OnTask func(TaskTrace)
+}
+
+// ReplayWith is Replay with an observer (used by the replay debugger and by
+// the worker to emit non-replayed log lines).
+func ReplayWith(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Result, error) {
 	if len(history) == 0 || history[0].Type != api.EventWorkflowStarted {
 		return nil, fmt.Errorf("history must start with %s", api.EventWorkflowStarted)
 	}
@@ -137,8 +175,10 @@ func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
 	})
 
 	ri := 0
+	var delivered []api.Event
 	deliverUpTo := func(id int64) error {
 		for ri < len(results) && results[ri].ID <= id {
+			delivered = append(delivered, results[ri])
 			if err := e.deliver(results[ri]); err != nil {
 				return err
 			}
@@ -161,6 +201,14 @@ func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
 		return nil
 	}
 
+	observe := func(task int, recorded []api.Event, isNew bool, err error) {
+		if opts.OnTask != nil {
+			opts.OnTask(TaskTrace{Task: task, Now: e.now, Delivered: delivered, Logs: e.logs,
+				Issued: append([]api.Command(nil), e.issued...), Recorded: recorded, New: isNew, Err: err})
+		}
+		delivered, e.logs = nil, nil
+	}
+
 	e.replaying = true
 	for bi, b := range batches {
 		seen := b.wtc.SeenEventID
@@ -169,14 +217,19 @@ func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
 		}
 		e.now = history[seen-1].Time
 		if err := deliverUpTo(seen); err != nil {
-			return nil, e.wrapND(err, bi+1)
+			err = e.wrapND(err, bi+1)
+			observe(bi+1, b.cmds, false, err)
+			return nil, err
 		}
 		if err := step(); err != nil {
+			observe(bi+1, b.cmds, false, err)
 			return nil, err
 		}
 		if err := e.match(bi+1, b.cmds); err != nil {
+			observe(bi+1, b.cmds, false, err)
 			return nil, err
 		}
+		observe(bi+1, b.cmds, false, nil)
 		e.issued = nil
 	}
 	e.replaying = false
@@ -187,11 +240,15 @@ func Replay(fn Func, info Info, history []api.Event) (*Result, error) {
 	}
 	e.now = last.Time
 	if err := deliverUpTo(last.ID); err != nil {
-		return nil, e.wrapND(err, len(batches)+1)
-	}
-	if err := step(); err != nil {
+		err = e.wrapND(err, len(batches)+1)
+		observe(len(batches)+1, nil, true, err)
 		return nil, err
 	}
+	if err := step(); err != nil {
+		observe(len(batches)+1, nil, true, err)
+		return nil, err
+	}
+	observe(len(batches)+1, nil, true, nil)
 	return &Result{Commands: e.issued, SeenEventID: last.ID}, nil
 }
 

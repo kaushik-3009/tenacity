@@ -270,3 +270,13 @@ func AwaitWithTimeout(ctx Context, d time.Duration, cond func() bool) (bool, err
 	ctx.impl().env.disp.block(func() bool { return cond() || timer.IsReady() })
 	return cond(), nil
 }
+
+// Log records a line from workflow code, with slog-style key/value attrs.
+// Workers print a line only when the code that emits it runs past the end
+// of recorded history (not while replaying), so a line normally appears once;
+// it repeats only if a workflow task is retried. The replay debugger shows
+// every line under the workflow task that emitted it.
+func Log(ctx Context, msg string, attrs ...any) {
+	e := ctx.impl().env
+	e.logs = append(e.logs, LogLine{Msg: msg, Attrs: attrs, Replaying: e.replaying})
+}

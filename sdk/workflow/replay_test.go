@@ -355,3 +355,42 @@ func TestSignalsBufferedInOrder(t *testing.T) {
 		t.Fatalf("commands = %+v", res.Commands)
 	}
 }
+
+func TestReplayWithReportsEachTask(t *testing.T) {
+	wf := func(ctx Context, raw json.RawMessage) (any, error) {
+		Log(ctx, "start", "n", 1)
+		var g string
+		if err := ExecuteActivity(ctx, "Greet", "bob").Get(ctx, &g); err != nil {
+			return nil, err
+		}
+		Log(ctx, "greeted", "g", g)
+		return nil, ExecuteActivity(ctx, "Shout", g).Get(ctx, nil)
+	}
+	h := (&hb{}).started(`null`).wtc(1).sched(1, "Greet", `"bob"`).done(1, `"Hello bob"`)
+	var traces []TaskTrace
+	if _, err := ReplayWith(wf, info, h.evs, ReplayOptions{OnTask: func(tt TaskTrace) { traces = append(traces, tt) }}); err != nil {
+		t.Fatal(err)
+	}
+	if len(traces) != 2 {
+		t.Fatalf("traces = %+v", traces)
+	}
+	t1, t2 := traces[0], traces[1]
+	if t1.Task != 1 || t1.New || len(t1.Recorded) != 1 || len(t1.Issued) != 1 || len(t1.Logs) != 1 || !t1.Logs[0].Replaying {
+		t.Fatalf("task 1 = %+v", t1)
+	}
+	if t2.Task != 2 || !t2.New || len(t2.Delivered) != 1 || t2.Delivered[0].Type != api.EventActivityCompleted ||
+		len(t2.Issued) != 1 || t2.Issued[0].ActivityName != "Shout" || len(t2.Logs) != 1 || t2.Logs[0].Replaying {
+		t.Fatalf("task 2 = %+v", t2)
+	}
+
+	// A divergence is reported on the task where it happens.
+	changed := func(ctx Context, raw json.RawMessage) (any, error) {
+		return nil, ExecuteActivity(ctx, "Wave", "bob").Get(ctx, nil)
+	}
+	traces = nil
+	_, err := ReplayWith(changed, info, h.evs, ReplayOptions{OnTask: func(tt TaskTrace) { traces = append(traces, tt) }})
+	var nd *NonDeterminismError
+	if !errors.As(err, &nd) || len(traces) != 1 || traces[0].Err == nil {
+		t.Fatalf("err=%v traces=%+v", err, traces)
+	}
+}

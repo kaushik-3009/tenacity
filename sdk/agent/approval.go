@@ -89,7 +89,7 @@ func (f NotifierFunc) Notify(ctx context.Context, info activity.Info, req Approv
 // LogNotifier logs requests with slog, including the command that answers.
 var LogNotifier = NotifierFunc(func(_ context.Context, info activity.Info, req ApprovalRequest) error {
 	slog.Info("approval requested", "workflow", info.WorkflowID, "id", req.ID, "summary", req.Summary,
-		"answer", fmt.Sprintf("tenacity approve -workflow %s -id %s [-reject]", info.WorkflowID, req.ID))
+		"answer", fmt.Sprintf("tenacity approve %s -id %s [-reject]", info.WorkflowID, req.ID))
 	return nil
 })
 
@@ -137,4 +137,32 @@ func PendingApprovals(history []api.Event, now time.Time) []PendingApproval {
 		out = append(out, r)
 	}
 	return out
+}
+
+// Annotate describes agent events for the replay debugger: token usage of
+// LLM results and the decision carried by approval signals.
+func Annotate(ev api.Event) string {
+	switch {
+	case ev.Type == api.EventActivityCompleted && ev.ActivityName == ActivityLLM:
+		var r LLMResponse
+		if json.Unmarshal(ev.Result, &r) == nil {
+			return fmt.Sprintf("llm: %d in + %d out tokens, stop=%s, %d tool call(s)",
+				r.Usage.InputTokens, r.Usage.OutputTokens, r.StopReason, len(r.ToolCalls))
+		}
+	case ev.Type == api.EventActivityFailed && ev.ActivityName == ActivityLLM:
+		if ev.Failure != nil && ev.Failure.Type == FailureNotBilled {
+			return "llm: not billed, reservation released"
+		}
+		return "llm: outcome unknown, reservation kept"
+	case ev.Type == api.EventSignalReceived && strings.HasPrefix(ev.SignalName, ApprovalSignalPrefix):
+		var d Decision
+		if json.Unmarshal(ev.Input, &d) == nil {
+			verdict := "rejected"
+			if d.Approved {
+				verdict = "approved"
+			}
+			return fmt.Sprintf("approval %s: %s by %q", strings.TrimPrefix(ev.SignalName, ApprovalSignalPrefix), verdict, d.By)
+		}
+	}
+	return ""
 }
