@@ -994,6 +994,78 @@ end at the same index).
 * **Budget not tuned:** the value 8 was picked, not tuned. Heal-time convergence stays
   close to the 3,000-step bound for the worst profiles (max 2,643).
 
+## E21 — M5 agent layer on a real model (OpenRouter, free tier) · measured
+
+* Date: 2026-11-18 · LAPTOP-A · branch `m5/agent-budgets`. Code: ADR-0017 (budgets, approval),
+  replay debugger, ADR-0018 (traces), research agent, plus the fixes this run forced
+  (reasoning headroom, empty-answer handling, Wikipedia pacing); all committed together
+  with this entry.
+* Model: `baidu/ernie-5.5-flash-preview:free` via OpenRouter, no fallbacks; listed price
+  $0/token, so dollar budgets (cap $0.50 per run) stayed at $0. Tools: live Wikipedia API.
+  One server + one worker on the laptop (SQLite, 4 shards).
+* Raw output in `docs/evidence/e21/`: run transcripts, published reports, full histories
+  (`history-*.json`), trace trees and OTLP payloads (`trace-*`), replay timelines,
+  `replay-check.txt`, `checks.txt`. The API key is not in any of them (checked by grep).
+
+| run | what happened | LLM calls (activities) | tokens in / out (provider) | wall to close |
+|---|---|---|---|---|
+| live-1 | first run; plan call got HTTP 429 (marked not billed, reservation released, retried after 5 s); Wikipedia answered 18 attempts with 429, retried by the engine until success; **synthesis returned no text** (`stop=length`, 900/900 tokens spent on reasoning); publish rejected | 18 (1 not billed) | 14,154 / 2,986 | 2 m 35 s (incl. approval) |
+| live-2 | after the fixes below; 3 sub-questions × 4–5 tool calls, cited report, approved and published | 17 | 12,998 / 3,825 | 1 m 10 s (incl. approval) |
+| live-3 | **worker and server hard-killed** (`taskkill /F`) 9.6 s in, with 2 LLM calls in flight; both restarted 11 s later on the same data dir | 15 (2 outcome unknown) | 11,202 / 7,323 | 2 m 45 s |
+
+**Crash run (live-3) accounting.**
+* The 2 in-flight calls failed at their 2-minute start-to-close timeout. The workflow then
+  kept their reservations as `keep` ("may have been billed") and retried them after 5 s.
+* Budget ledger: 15 `reserve`, 13 `settle`, 2 `keep`, which matches the history exactly.
+  Spent = 43,092 tokens, which includes the two kept upper bounds.
+* OpenRouter's own counter for the key (`free_model_daily_requests.used`) went from 378
+  to 392, i.e. **+14 provider requests for 15 recorded attempts**: 13 completed, plus one
+  of the two killed calls that had reached OpenRouter. If recovery had re-run completed
+  calls, the count would be at least 26.
+* Limitation: the counter lags. It moved +3 between two reads before the run started, so
+  this comparison is ±3, not exact.
+
+**Problems the real model found, and the fixes** (none showed up with the fake model):
+* **Reasoning is mandatory on this model.** `reasoning: {"enabled": false}` → HTTP 400
+  "Reasoning is mandatory". `effort: low` still spent 900/900 output tokens on reasoning.
+  `reasoning.max_tokens: 200` used 652 reasoning tokens and still hit the limit.
+  * Fix: `Input.ReasoningTokens` (CLI default 3,000) is added to every call's `max_tokens`.
+  * An empty answer or report is now reported as such (finding error / raw findings)
+    instead of being published blank.
+* **Wikipedia rate limits.** Three parallel tool loops burst the API and got HTTP 429. The
+  engine's activity retries absorbed it (attempt 7 succeeded), but each search waited up to
+  ~60 s.
+  * Fix: request starts are spaced ≥300 ms per process. live-2 still saw 15 retried
+    attempts; live-3 saw 0.
+* **Thin sources.** Pages are cut at 3,000 characters, so the "degradation" section of
+  *Lithium-ion battery* was never read. The model said so in its report instead of
+  inventing a citation (`report-live-2.md`, last paragraph). Not fixed: reading a named
+  section would need a section tool.
+
+**Replay debugger as a deploy gate** (`research-agent replay -check`, `replay-check.txt`):
+* live-2 and live-3 replay OK against the final code.
+* live-1 and the offline `demo-1` **diverge**: the `research.publish` input differs.
+  Today's change trims the report (`strings.TrimSpace`) and replaces an empty report with
+  the raw findings, so old histories no longer replay.
+* That is the gate working on a real incompatible change. There is no workflow-versioning
+  API to keep old runs replayable (deferred).
+
+**Traces** (`trace-*.txt`, `trace-*.otlp.json`): each run is one trace with deterministic
+IDs.
+* `chat <model>` client spans carry `gen_ai.*` token attributes.
+* Failed LLM attempts carry `billed: no / unknown`.
+* There are approval-wait spans, and the 24 h approval timer is marked "unfinished when
+  the run closed".
+* Not verified against a real backend: the OTLP JSON shape is unit-tested, but no
+  collector or Jaeger instance received it.
+
+**Limitations**
+* Three runs, one question type, one model, one machine. This shows the mechanisms work
+  on a real provider; it is not a quality or latency benchmark.
+* Token counts are the provider's reported usage. Dollar accounting is exercised only at
+  $0 prices here; the paid-price path is unit- and integration-tested with a fake
+  provider.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1061,6 +1133,13 @@ Only claims fully backed by an entry above:
   message-storm bug (reply chains amplified by duplication; 200k+ messages in flight) that
   earlier runs had missed; bounded it and confirmed liveness on the same 10,000 seeds."
   (E20, E15)
+* "Built an agent layer on the engine: LLM calls as activities with crash-safe token/dollar
+  budgets (reserve before calling, settle after; rebuilt from history on replay), human
+  approval over durable signals and timers, a replay debugger that doubles as a deploy gate,
+  and OpenTelemetry GenAI traces derived from history. A research agent on a real model
+  (OpenRouter) survived a hard kill of worker and server mid-call: the provider's own
+  counter showed 14 requests for 15 recorded attempts, so no completed call was repeated, and
+  the budget ledger matched the history exactly." (E21; three runs, one machine.)
 * "Profiled an idle 3-node cluster burning 2.75 cores, traced it to per-read Raft entries
   and a synced write per commit advance, and cut it to 0.17 cores (0.23 → 0.13 at default
   settings) and Raft log growth 6.7× at defaults; under a 1,000-workflow load at the test timings, server CPU

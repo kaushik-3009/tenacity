@@ -1,0 +1,138 @@
+replaying live-1 run f5b4f4f7d3caba69b732c5b45b62522e (type Research, 122 events) against this binary's code
+
+task 1  @ 2026-11-18 08:03:58.379
+  ->       schedule activity seq=1 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You are a research planner. Split the use...  = #3
+
+task 2  @ 2026-11-18 08:03:59.477
+  <- #4    ActivityFailed seq=1 agent.llm attempt=1 type=agent.NotBilled: openrouter: HTTP 429: Provider returned error  [llm: not billed, reservation released]
+  ->       start timer seq=2 5s  = #6
+
+task 3  @ 2026-11-18 08:04:04.481
+  <- #7    TimerFired seq=2
+  ->       schedule activity seq=3 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You are a research planner. Split the use...  = #9
+
+task 4  @ 2026-11-18 08:04:06.968
+  <- #10   ActivityCompleted seq=3 agent.llm -> {"text":"[\"What are the main mechanisms of degradation in lithium-ion batteries?\", \"What facto...  [llm: 85 in + 314 out tokens, stop=stop, 0 tool call(s)]
+  log      planned sub_questions=3
+  ->       schedule activity seq=4 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #12
+  ->       schedule activity seq=5 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #13
+  ->       schedule activity seq=6 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #14
+
+task 5  @ 2026-11-18 08:04:09.319
+  <- #15   ActivityCompleted seq=6 agent.llm -> {"tool_calls":[{"id":"call_cdceb85f8e644bbb9e74774e","name":"wiki_search","input":{"query":"lithi...  [llm: 228 in + 80 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=7 research.wiki_search "lithium-ion battery degradation mitigation strategies"  = #17
+
+task 6  @ 2026-11-18 08:04:09.777
+  <- #18   ActivityCompleted seq=7 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=8 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #20
+
+task 7  @ 2026-11-18 08:04:10.324
+  <- #21   ActivityCompleted seq=4 agent.llm -> {"tool_calls":[{"id":"call_b62016cad523444f876e9aab","name":"wiki_search","input":{"query":"lithi...  [llm: 225 in + 104 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=9 research.wiki_search "lithium-ion battery degradation mechanisms aging"  = #24
+
+task 8  @ 2026-11-18 08:04:10.897
+  <- #22   ActivityCompleted seq=5 agent.llm -> {"tool_calls":[{"id":"call_d77453c5da3b4df5984e81ba","name":"wiki_search","input":{"query":"lithi...  [llm: 236 in + 100 out tokens, stop=tool_calls, 1 tool call(s)]
+  <- #25   ActivityCompleted seq=8 agent.llm -> {"tool_calls":[{"id":"call_ed3d9ba1fa134fd3a5a72a21","name":"wiki_read","input":{"title":"Lithium...  [llm: 441 in + 26 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=10 research.wiki_search "lithium-ion battery aging degradation factors temperature depth of discharge"  = #27
+  ->       schedule activity seq=11 research.wiki_read "Lithium-ion battery"  = #28
+
+task 9  @ 2026-11-18 08:04:14.528
+  <- #29   ActivityCompleted seq=11 research.wiki_read -> "Lithium-ion battery\n\nA lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=12 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #31
+
+task 10  @ 2026-11-18 08:04:14.662
+  <- #32   ActivityCompleted seq=9 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=13 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #34
+
+task 11  @ 2026-11-18 08:04:15.480
+  <- #35   ActivityCompleted seq=10 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=14 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #37
+
+task 12  @ 2026-11-18 08:04:16.512
+  <- #38   ActivityCompleted seq=13 agent.llm -> {"tool_calls":[{"id":"call_798cef1a77f7487ab8462c78","name":"wiki_read","input":{"title":"Lithium...  [llm: 444 in + 26 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=15 research.wiki_read "Lithium-ion battery"  = #40
+
+task 13  @ 2026-11-18 08:04:16.623
+  <- #41   ActivityCompleted seq=15 research.wiki_read -> "Lithium-ion battery\n\nA lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=16 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #43
+
+task 14  @ 2026-11-18 08:04:16.819
+  <- #44   ActivityCompleted seq=14 agent.llm -> {"tool_calls":[{"id":"call_d8f85c5aaf0e4ee7b5adf21b","name":"wiki_read","input":{"title":"Lithium...  [llm: 461 in + 42 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=17 research.wiki_read "Lithium-ion battery"  = #46
+
+task 15  @ 2026-11-18 08:04:16.879
+  <- #47   ActivityCompleted seq=12 agent.llm -> {"tool_calls":[{"id":"call_fb8824765eb64e94a189dc82","name":"wiki_search","input":{"query":"\"Lit...  [llm: 1056 in + 109 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=18 research.wiki_search "\"Lithium-ion battery\" aging temperature \"state of charge\" OR depth of discharge"  = #49
+
+task 16  @ 2026-11-18 08:04:16.949
+  <- #50   ActivityCompleted seq=17 research.wiki_read -> "Lithium-ion battery\n\nA lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=19 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #53
+
+task 17  @ 2026-11-18 08:04:17.471
+  <- #51   ActivityCompleted seq=18 research.wiki_search -> "- State of charge: cell is fully discharged. State of charge is normally used when discussing th...
+  ->       schedule activity seq=20 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #55
+
+task 18  @ 2026-11-18 08:04:19.447
+  <- #56   ActivityCompleted seq=19 agent.llm -> {"tool_calls":[{"id":"call_380901fce13148039f13cae9","name":"wiki_search","input":{"query":"\"dep...  [llm: 1076 in + 102 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=21 research.wiki_search "\"depth of discharge\" \"lithium-ion\" OR \"lithium ion\" degradation aging"  = #58
+
+task 19  @ 2026-11-18 08:04:19.585
+  <- #59   ActivityCompleted seq=21 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=22 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #61
+
+task 20  @ 2026-11-18 08:04:20.170
+  <- #62   ActivityCompleted seq=20 agent.llm -> {"tool_calls":[{"id":"call_1d91b83ebd5c46ceb7e8a44d","name":"wiki_search","input":{"query":"lithi...  [llm: 1299 in + 36 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=23 research.wiki_search "lithium ion battery calendar aging degradation state of charge depth of discharge"  = #64
+
+task 21  @ 2026-11-18 08:04:20.443
+  <- #65   ActivityCompleted seq=23 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=24 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #67
+
+task 22  @ 2026-11-18 08:04:20.934
+  <- #68   ActivityCompleted seq=16 agent.llm -> {"tool_calls":[{"id":"call_5dd76a3610554a25a5cae5f9","name":"wiki_search","input":{"query":"solid...  [llm: 1059 in + 95 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=25 research.wiki_search "solid electrolyte interphase lithium plating lithium-ion battery degradation"  = #71
+
+task 23  @ 2026-11-18 08:04:20.943
+  <- #69   ActivityCompleted seq=22 agent.llm -> {"tool_calls":[{"id":"call_f448437d9abf4218ba379f31","name":"wiki_search","input":{"query":"batte...  [llm: 1297 in + 80 out tokens, stop=tool_calls, 1 tool call(s)]
+  ->       schedule activity seq=26 research.wiki_search "battery degradation temperature state of charge lithium-ion aging"  = #73
+
+task 24  @ 2026-11-18 08:04:21.288
+  <- #75   ActivityCompleted seq=25 research.wiki_search -> "- Solid-state battery: polymer electrolytes found in conventional batteries. Theoretically, soli...
+  ->       schedule activity seq=27 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #77
+
+task 25  @ 2026-11-18 08:04:22.753
+  <- #79   ActivityCompleted seq=24 agent.llm -> {"text":"Strategies to slow lithium-ion battery degradation include avoiding prolonged high tempe...  [llm: 1381 in + 186 out tokens, stop=stop, 0 tool call(s)]
+
+task 26  @ 2026-11-18 08:04:23.806
+  <- #81   ActivityCompleted seq=27 agent.llm -> {"tool_calls":[{"id":"call_8e24ac331df948ca8f3afe8d","name":"wiki_search","input":{"query":"\"Lit...  [llm: 1271 in + 182 out tokens, stop=tool_calls, 2 tool call(s)]
+  ->       schedule activity seq=28 research.wiki_search "\"Lithium-ion battery\" \"degradation\" OR \"capacity fade\" OR \"solid electrolyte interphase\""  = #83
+  ->       schedule activity seq=29 research.wiki_search "\"Lithium-ion battery\" \"lithium plating\" OR \"SEI\" OR \"cathode\" degradation"  = #84
+
+task 27  @ 2026-11-18 08:05:24.958
+  <- #101  ActivityCompleted seq=26 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=30 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #103
+
+task 28  @ 2026-11-18 08:05:26.923
+  <- #104  ActivityCompleted seq=28 research.wiki_search -> "- Solid electrolyte interphase: L. (2016). \"The state of understanding of the lithium-ion-batte...
+
+task 29  @ 2026-11-18 08:05:27.963
+  <- #106  ActivityCompleted seq=30 agent.llm -> {"text":"The pages I retrieved didn't cover aging in detail — the Lithium-ion battery article w...  [llm: 1412 in + 275 out tokens, stop=stop, 0 tool call(s)]
+
+task 30  @ 2026-11-18 08:05:33.552
+  <- #108  ActivityCompleted seq=29 research.wiki_search -> "- Lithium-ion battery: A lithium-ion battery or Li-ion battery is a type of rechargeable battery...
+  ->       schedule activity seq=31 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"You answer one research sub-question usin...  = #110
+
+task 31  @ 2026-11-18 08:05:36.513
+  <- #111  ActivityCompleted seq=31 agent.llm -> {"text":"Main degradation mechanisms in lithium-ion batteries include:\n\n- Solid electrolyte int...  [llm: 1620 in + 329 out tokens, stop=stop, 0 tool call(s)]
+  ->       schedule activity seq=32 agent.llm {"model":"baidu/ernie-5.5-flash-preview:free","system":"Write a concise report (at most 350 words...  = #113
+
+task 32  @ 2026-11-18 08:05:41.950
+  <- #114  ActivityCompleted seq=32 agent.llm -> {"stop_reason":"length","usage":{"input_tokens":563,"output_tokens":900},"model":"baidu/ernie-5.5...  [llm: 563 in + 900 out tokens, stop=length, 0 tool call(s)]
+  log      synthesis returned no text stop=length output_tokens=900
+  ->       schedule activity seq=33 agent.approval.requested {"id":"publish","summary":"(synthesis returned no text, stop=length; raw findings follow)\n\n## W...  = #116
+  ->       start timer seq=34 24h0m0s  = #117
+  !! non-determinism in run f5b4f4f7d3caba69b732c5b45b62522e at workflow task 32, seq=33: activity input differs
+
+outcome: DIVERGES at workflow task 32: activity input differs
+  history: ActivityScheduled seq=33 name="agent.approval.requested" input_sha=74ed4b0a12d0
+  code:    ActivityScheduled seq=33 name="agent.approval.requested" input_sha=bc6e55188094

@@ -1,0 +1,30 @@
+date: 2026-11-18T08:13:59Z  branch: m5/agent-budgets (93423c8 + uncommitted reasoning headroom, empty-answer handling, wiki pacing, run pricing)  go version go1.27.4 windows/amd64
+== gofmt -l .
+== go vet ./...
+vet ok
+== staticcheck ./...
+staticcheck ok
+== go build ./...
+build ok
+== go test -count=1 -p 2 ./...
+ok  	tenacity/examples/research	1.625s
+ok  	tenacity/internal/effector	0.575s
+ok  	tenacity/internal/kv	0.574s
+ok  	tenacity/internal/kvsim	10.471s
+ok  	tenacity/internal/linz	0.863s
+ok  	tenacity/internal/matching	0.757s
+ok  	tenacity/internal/meta	2.149s
+ok  	tenacity/internal/ownership	1.528s
+ok  	tenacity/internal/ownership/ownsim	18.279s
+ok  	tenacity/internal/raft	0.761s
+ok  	tenacity/internal/raftsim	20.851s
+ok  	tenacity/internal/server	0.916s
+ok  	tenacity/internal/store	3.769s
+ok  	tenacity/internal/verify	1.564s
+ok  	tenacity/sdk/agent	1.819s
+ok  	tenacity/sdk/agent/openrouter	2.385s
+ok  	tenacity/sdk/tracing	1.535s
+ok  	tenacity/sdk/workflow	0.772s
+ok  	tenacity/test/chaos	22.802s
+ok  	tenacity/test/integration	13.762s
+ok  	tenacity/test/property	3.601s

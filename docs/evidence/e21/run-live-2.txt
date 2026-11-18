@@ -1,0 +1,22 @@
+price of baidu/ernie-5.5-flash-preview:free: $0.0000 / $0.0000 per million input / output tokens; budget $0.500000
+started live-2 (run 2afa5b2337a728b92d96c88453cc2e71)
+
+waiting for approval "publish":
+  Lithium-ion batteries degrade through loss of cyclable lithium and loss of active material. Main mechanisms include solid-electrolyte interphase (SEI) growth on graphite anodes, lithium plating during fast or cold charging, and cathode degradation from structural changes, particle cracking, transiti...
+  approve: tenacity approve live-2 -id publish
+  reject:  tenacity approve live-2 -id publish -reject
+
+Lithium-ion batteries degrade through loss of cyclable lithium and loss of active material. Main mechanisms include solid-electrolyte interphase (SEI) growth on graphite anodes, lithium plating during fast or cold charging, and cathode degradation from structural changes, particle cracking, transition-metal dissolution, and electrolyte oxidation [Lithium-ion battery]. Calendar aging occurs at rest, while cycling adds mechanical stress; both rise steeply with temperature and stored charge, especially at high charge and heat [Lithium-ion battery].
+
+Environmental and usage factors accelerate aging: high temperature roughly doubles degradation per ~10°C, deep discharge increases mechanical/structural strain, fast charging promotes lithium plating—especially when cold—and prolonged full charge raises cathode potential and electrolyte oxidation [Lithium-ion battery]. These effects compound: heat plus full charge plus fast charging is most damaging [Lithium-ion battery].
+
+Degradation is slowed by partial charging and avoiding sustained 100% charge or deep discharge; constrained state-of-charge windows slow aging [State of charge]. Battery management systems provide state-of-charge estimation, state-of-health monitoring, and thermal management to prevent damaging conditions [Equivalent circuit model for Li-ion cells]. Thermal management keeps cells cool, reducing side reactions [Equivalent circuit model for Li-ion cells]. Storage conditioning at moderate state of charge and cool temperatures reduces calendar aging [Capacity loss] [Electric vehicle battery]; storage around 40–60% charge minimizes aging [Lithium-ion battery]. Chemistry also matters: LFP cathodes resist degradation better than cobalt-based ones [Lithium iron phosphate battery].
+
+Missing/limitation: findings note the retrieved [Lithium-ion battery] page was truncated before its degradation section and did not detail the requested mechanisms, so some mechanism details rely on general understanding rather than page-specific text. No direct conflict was found.
+
+- What are the primary chemical and physical mechanisms that cause capacity loss in lithium-ion batteries over time (e.g., SEI growth, lithium plating, cathode degradation)?: 4 tool calls, sources [Degradation of lithium-ion batteries Lithium-ion battery] 
+- How do environmental and usage factors such as temperature, depth of discharge, charge rate, and state-of-charge exposure accelerate lithium-ion battery aging?: 4 tool calls, sources [Lithium-ion battery] 
+- What practices and technologies — such as partial charging, battery management systems, thermal management, and storage conditioning — slow lithium-ion battery degradation?: 5 tool calls, sources [Lithium-ion battery] 
+
+decision: approved by claude  published: C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\demo\reports\live-2.md
+LLM calls: 17  spent: 16823 tokens / $0.000000 of limits 150000 tokens / $0.500000
