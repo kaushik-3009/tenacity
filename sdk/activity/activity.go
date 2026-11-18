@@ -35,9 +35,13 @@ func GetInfo(ctx context.Context) Info {
 	return info
 }
 
-// Error is an activity error that can opt out of retries.
+// Error is an activity error that can opt out of retries. Type and Details
+// are recorded in the failure (empty Type = api.FailureApplication), so
+// workflow code can tell failure kinds apart.
 type Error struct {
 	Message      string
+	Type         string
+	Details      string
 	NonRetryable bool
 	Cause        error
 }

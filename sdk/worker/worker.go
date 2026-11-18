@@ -239,9 +239,15 @@ func (w *Worker) ProcessActivityTask(ctx context.Context, t *api.ActivityTask) e
 		return nil
 	}
 	if err != nil {
-		return w.failAct(ctx, t, api.Failure{
-			Type: api.FailureApplication, Message: err.Error(), NonRetryable: activity.IsNonRetryable(err),
-		})
+		f := api.Failure{Type: api.FailureApplication, Message: err.Error(), NonRetryable: activity.IsNonRetryable(err)}
+		var ae *activity.Error
+		if errors.As(err, &ae) {
+			if ae.Type != "" {
+				f.Type = ae.Type
+			}
+			f.Details = ae.Details
+		}
+		return w.failAct(ctx, t, f)
 	}
 	raw, err := json.Marshal(result)
 	if err != nil {
