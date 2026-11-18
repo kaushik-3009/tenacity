@@ -151,6 +151,14 @@ type Node struct {
 	// leader
 	next, match  map[NodeID]uint64
 	recentActive map[NodeID]bool
+	// replyBudget: appends that a follower's stale, duplicated or rejecting
+	// replies may still trigger this tick (replies that advance match always
+	// trigger one).
+	// Every reply used to trigger one, so duplicated messages could grow
+	// reply chains without bound (message storms in 3 of 10,000 swarm seeds
+	// even before snapshots; EVIDENCE E20). Heartbeats and proposals are
+	// not limited, so progress never depends on the budget.
+	replyBudget map[NodeID]int
 
 	msgs    []Message
 	applied uint64 // highest index returned in Ready (Committed or Snapshot)
@@ -249,6 +257,7 @@ func (n *Node) becomeLeader() {
 	n.resetTimers()
 	last := n.st.LastIndex()
 	n.next, n.match, n.recentActive = map[NodeID]uint64{}, map[NodeID]uint64{}, map[NodeID]bool{}
+	n.replyBudget = map[NodeID]int{}
 	for _, p := range n.peers {
 		n.next[p], n.match[p] = last+1, 0
 	}
@@ -286,6 +295,9 @@ func (n *Node) Propose(data []byte) (index, term uint64, ok bool) {
 func (n *Node) Tick() {
 	switch n.state {
 	case Leader:
+		for _, p := range n.peers {
+			n.replyBudget[p] = maxReplyAppendsPerTick
+		}
 		n.heartbeatElapsed++
 		if n.heartbeatElapsed >= n.cfg.HeartbeatTick {
 			n.heartbeatElapsed = 0
@@ -520,10 +532,11 @@ func (n *Node) handleAppendResp(m Message) {
 			nx = m.Index + 1
 		}
 		n.next[m.From] = max(nx, max(n.match[m.From]+1, 1))
-		n.sendAppend(m.From)
+		n.replyAppend(m.From)
 		return
 	}
-	if m.Index > n.match[m.From] {
+	progress := m.Index > n.match[m.From]
+	if progress {
 		n.match[m.From] = m.Index
 		n.maybeCommit()
 	}
@@ -531,7 +544,11 @@ func (n *Node) handleAppendResp(m Message) {
 		n.next[m.From] = m.Index + 1
 	}
 	if n.next[m.From] <= n.st.LastIndex() {
-		n.sendAppend(m.From)
+		if progress {
+			n.sendAppend(m.From) // one per advance of match: cannot amplify
+		} else {
+			n.replyAppend(m.From) // stale or duplicated reply: budgeted
+		}
 	}
 }
 
@@ -566,4 +583,18 @@ func (n *Node) Ready() Ready {
 		n.applied = n.commit
 	}
 	return rd
+}
+
+// maxReplyAppendsPerTick bounds the appends one follower's replies can
+// trigger per tick (see replyBudget).
+const maxReplyAppendsPerTick = 8
+
+// replyAppend sends an append in response to a follower's reply, if the
+// follower's budget for this tick allows.
+func (n *Node) replyAppend(to NodeID) {
+	if n.replyBudget[to] <= 0 {
+		return
+	}
+	n.replyBudget[to]--
+	n.sendAppend(to)
 }

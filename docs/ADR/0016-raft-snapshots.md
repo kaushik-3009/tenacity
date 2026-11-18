@@ -41,7 +41,21 @@ Snapshots follow the etcd/raft design and stay as small as possible:
    That part of the log is committed, so it already matches the leader's, and it may be
    compacted locally. This also changes behaviour without snapshots: a delayed old append
    is answered with the commit index instead of being re-checked entry by entry.
-6. **Restart.** `NewNode` returns the stored snapshot in the first `Ready`, then the
+6. **Bounded reply-driven appends (found while testing this ADR).** A leader used to
+   answer every `MsgAppResp` with another append. With duplicated messages, these reply
+   chains multiplied without bound. On the pre-snapshot code, 3 of 10,000 swarm seeds
+   built up more than 200,000 messages in flight. Nothing flagged it before (E15 passed),
+   but with snapshot data in the messages, one run ran out of memory.
+   * Now a reply that advances `match` still triggers one append; there is at most one
+     per index advance, so it cannot amplify.
+   * A stale, duplicated or rejecting reply triggers one only while the follower's
+     per-tick budget lasts (8).
+   * Heartbeats and proposals are not limited, so progress never waits on the budget.
+   * Two stricter designs failed liveness in the simulator: sending only on progress, and
+     pipelining in probe/replicate modes without a window. They are recorded in E20.
+   * raftsim now reports more than 200,000 messages in flight as a `MessageStorm`
+     violation instead of running out of memory.
+7. **Restart.** `NewNode` returns the stored snapshot in the first `Ready`, then the
    entries after it. The commit index is at least the snapshot index, because the commit
    index is saved lazily (ADR-0015).
 

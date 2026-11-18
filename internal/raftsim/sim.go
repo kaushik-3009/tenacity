@@ -566,9 +566,17 @@ func (s *Sim) checkLogMatching() {
 	}
 }
 
+const maxInflight = 200_000
+
 func (s *Sim) step() {
 	s.injectFaults()
 	s.deliver()
+	if len(s.inflight) > maxInflight {
+		// A message storm (e.g. a reply loop amplified by duplication) would
+		// otherwise run the harness out of memory; report it as a bug.
+		s.violate("MessageStorm", fmt.Sprintf("%d messages in flight", len(s.inflight)))
+		s.inflight = nil
+	}
 	s.tick()
 	if s.driver != nil {
 		s.driver.Step(s)
