@@ -173,8 +173,9 @@ These are the ones worth telling, each with its evidence entry:
   catching one), but there is no API to keep old runs replaying alongside new code.
 * **No sticky caches.** Each workflow task replays the full history, which is O(n²) for
   an n-step workflow (E5).
-* **A killed LLM call is detected only by its start-to-close timeout** (60 s in E24).
-  A single provider call cannot heartbeat mid-request without streaming.
+* **A stalled provider is detected only by the stall timeout** (30 s by default, E27).
+  A killed worker is caught by its heartbeats (8–9 s after the kill in E27). Before M9
+  model calls had no heartbeat timeout, and recovery took about 60 s (E24).
 * The benchmarks are one laptop's numbers, not a capacity plan.
 
 ## Reproduce

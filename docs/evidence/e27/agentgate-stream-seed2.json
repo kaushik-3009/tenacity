@@ -1,0 +1,102 @@
+{
+  "config": {
+    "kill_every": "1s",
+    "llm_heartbeat": "0s",
+    "llm_latency_max": "50ms",
+    "llm_timeout": "3s",
+    "model": "fake (research.FakeModel behind an OpenAI-compatible HTTP server)",
+    "p429": 0.03,
+    "p_after": 0.004,
+    "p_before": 0.002,
+    "p_stall": 0.01,
+    "p_wf": 0.002,
+    "reject_every": 5,
+    "seed": 2,
+    "shards": 4,
+    "stall_timeout": "500ms",
+    "stream": true,
+    "synchronous": "FULL",
+    "tight_every": 5,
+    "workers": 4,
+    "workflows": 1000
+  },
+  "environment": {
+    "cpus": 8,
+    "go": "go1.27.4",
+    "goarch": "amd64",
+    "goos": "windows"
+  },
+  "started_at": "2026-11-19T05:07:11.9779153Z",
+  "duration_s": 76.6525854,
+  "workflows": {
+    "started": 1000,
+    "completed": 1000,
+    "lost": 0,
+    "approved": 800,
+    "rejected": 200,
+    "topped_up": 189,
+    "with_finding_errors": 1
+  },
+  "kills": {
+    "external": 71,
+    "self_crash": 134,
+    "worker_processes": 209,
+    "self_crash_by_point_activity": {
+      "after_activity agent.approval.requested": 7,
+      "after_activity agent.llm": 29,
+      "after_activity research.publish": 6,
+      "after_activity research.wiki_read": 11,
+      "after_activity research.wiki_search": 12,
+      "before_activity agent.approval.requested": 8,
+      "before_activity agent.llm": 27,
+      "before_activity research.wiki_read": 6,
+      "before_activity research.wiki_search": 8,
+      "before_wf_complete -": 20
+    }
+  },
+  "llm": {
+    "http_requests": 11880,
+    "rate_limited_429": 349,
+    "streamed_responses": 11531,
+    "stalled_responses": 111,
+    "billed_calls": 11531,
+    "billed_keys": 11531,
+    "max_billed_per_key": 1,
+    "requests_without_key": 0,
+    "activities_scheduled": 12006,
+    "activities_completed": 10999,
+    "activities_failed": 1007,
+    "billed_but_not_completed": 532,
+    "completed_but_not_billed": 0,
+    "billed_tokens": 2516406,
+    "ledger_spent_tokens": 3251913,
+    "workflows_ledger_equals_billed": 579,
+    "workflows_ledger_over_billed": 421,
+    "workflows_ledger_under_billed": 0
+  },
+  "publish": {
+    "effects": 800,
+    "duplicates": 0,
+    "approved_without_effect": 0,
+    "effect_without_approval": 0
+  },
+  "effector": {
+    "dedup_enabled": true,
+    "requests": 812,
+    "applied": 800,
+    "dedup_hits": 12,
+    "duplicate_effects": []
+  },
+  "verify": {
+    "shards": 4,
+    "runs": 1000,
+    "events": 56652,
+    "by_status": {
+      "COMPLETED": 1000
+    },
+    "replayed": 1000,
+    "violations": []
+  },
+  "violations": null,
+  "pass": true
+}

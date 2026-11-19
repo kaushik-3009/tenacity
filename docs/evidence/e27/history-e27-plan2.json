@@ -1,0 +1,2144 @@
+{
+  "run_id": "1e7e8b830a3d55e3ca21b7bd4632e2b6",
+  "events": [
+    {
+      "id": 1,
+      "type": "WorkflowStarted",
+      "time": "2026-11-19T05:12:52.1503139Z",
+      "workflow_type": "Research",
+      "task_queue": "default",
+      "input": {
+        "question": "How does the Raft consensus algorithm handle leader failure?",
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "limits": {
+          "tokens": 150000,
+          "micro_usd": 500000
+        },
+        "prices": {
+          "baidu/ernie-5.5-flash-preview:free": {
+            "input_per_mtok": 0,
+            "output_per_mtok": 0
+          }
+        },
+        "reasoning_tokens": 3000,
+        "call": {
+          "MaxAttempts": 0,
+          "Timeout": 60000000000,
+          "HeartbeatTimeout": 10000000000,
+          "InitialBackoff": 0,
+          "Ref": ""
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:12:52.1576873Z",
+      "seen_event_id": 1,
+      "worker_id": "LAPTOP-917M4TD3:47964"
+    },
+    {
+      "id": 3,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:12:52.1576873Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You are a research planner. Split the user's question into 2 to 3 focused sub-questions that can each be answered from Wikipedia. Reply with only a JSON array of strings, nothing else.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does the Raft consensus algorithm handle leader failure?"
+          }
+        ],
+        "max_tokens": 3400
+      },
+      "seq": 1,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/1",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 4,
+      "type": "ActivityFailed",
+      "time": "2026-11-19T05:13:02.2184927Z",
+      "seq": 1,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "failure": {
+        "message": "no heartbeat from \"LAPTOP-917M4TD3:47964\" within heartbeat timeout",
+        "type": "HeartbeatTimeout"
+      }
+    },
+    {
+      "id": 5,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:02.2323537Z",
+      "seen_event_id": 4,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 6,
+      "type": "TimerStarted",
+      "time": "2026-11-19T05:13:02.2323537Z",
+      "seq": 2,
+      "timer_duration": 5000000000,
+      "fire_at": "2026-11-19T05:13:07.2323537Z"
+    },
+    {
+      "id": 7,
+      "type": "TimerFired",
+      "time": "2026-11-19T05:13:07.232741Z",
+      "seq": 2
+    },
+    {
+      "id": 8,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:07.2474535Z",
+      "seen_event_id": 7,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 9,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:07.2474535Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You are a research planner. Split the user's question into 2 to 3 focused sub-questions that can each be answered from Wikipedia. Reply with only a JSON array of strings, nothing else.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does the Raft consensus algorithm handle leader failure?"
+          }
+        ],
+        "max_tokens": 3400
+      },
+      "seq": 3,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/3",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 10,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:09.5360865Z",
+      "seq": 3,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "text": "[\"How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?\", \"How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?\", \"How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?\"]",
+        "stop_reason": "stop",
+        "usage": {
+          "input_tokens": 81,
+          "output_tokens": 258
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 11,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:09.5500288Z",
+      "seen_event_id": 10,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 12,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:09.5500288Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?"
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 4,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/4",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 13,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:09.5500288Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?"
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 5,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/5",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 14,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:09.5500288Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?"
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 6,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/6",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 15,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:10.9173278Z",
+      "seq": 5,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_4462f0287e9648729119b1f6",
+            "name": "wiki_read",
+            "input": {
+              "title": "Raft (algorithm)"
+            }
+          },
+          {
+            "id": "call_64e9cd2dbd6f46cbbdf8a1db",
+            "name": "wiki_read",
+            "input": {
+              "title": "Raft (computer science)"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 242,
+          "output_tokens": 195
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 16,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:10.9305599Z",
+      "seen_event_id": 15,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 17,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:10.9305599Z",
+      "input": "Raft (algorithm)",
+      "seq": 7,
+      "activity_name": "research.wiki_read",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/7",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 18,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:10.9305599Z",
+      "input": "Raft (computer science)",
+      "seq": 8,
+      "activity_name": "research.wiki_read",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/8",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 19,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:11.2201715Z",
+      "seq": 7,
+      "activity_name": "research.wiki_read",
+      "attempt": 1,
+      "result": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+    },
+    {
+      "id": 20,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:11.2231555Z",
+      "seen_event_id": 19,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 21,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:11.3057917Z",
+      "seq": 8,
+      "activity_name": "research.wiki_read",
+      "attempt": 1,
+      "result": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+    },
+    {
+      "id": 22,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:11.3106896Z",
+      "seen_event_id": 21,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 23,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:11.3106896Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_4462f0287e9648729119b1f6",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (algorithm)"
+                }
+              },
+              {
+                "id": "call_64e9cd2dbd6f46cbbdf8a1db",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (computer science)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_4462f0287e9648729119b1f6",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              },
+              {
+                "call_id": "call_64e9cd2dbd6f46cbbdf8a1db",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 9,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/9",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 24,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:11.555586Z",
+      "seq": 6,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_65c7e19edf80403a9a48e521",
+            "name": "wiki_search",
+            "input": {
+              "query": "Raft consensus algorithm log replication commit index leader election"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 244,
+          "output_tokens": 91
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 25,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:11.568755Z",
+      "seen_event_id": 24,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 26,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:11.568755Z",
+      "input": "Raft consensus algorithm log replication commit index leader election",
+      "seq": 10,
+      "activity_name": "research.wiki_search",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/10",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 27,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:11.6836282Z",
+      "seq": 4,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_c076669521b642ffa0ffb2cc",
+            "name": "wiki_search",
+            "input": {
+              "query": "Raft consensus algorithm leader election randomized timeout heartbeat"
+            }
+          },
+          {
+            "id": "call_330b15c9251d4ae8a196f5ee",
+            "name": "wiki_read",
+            "input": {
+              "title": "Raft (consensus algorithm)"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 244,
+          "output_tokens": 137
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 28,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:11.6879919Z",
+      "seen_event_id": 27,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 29,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:11.6879919Z",
+      "input": "Raft consensus algorithm leader election randomized timeout heartbeat",
+      "seq": 11,
+      "activity_name": "research.wiki_search",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/11",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 30,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:11.6879919Z",
+      "input": "Raft (consensus algorithm)",
+      "seq": 12,
+      "activity_name": "research.wiki_read",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/12",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 31,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:11.8580687Z",
+      "seq": 10,
+      "activity_name": "research.wiki_search",
+      "attempt": 1,
+      "result": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+    },
+    {
+      "id": 32,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:11.8628863Z",
+      "seen_event_id": 31,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 33,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:11.8628863Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_65c7e19edf80403a9a48e521",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm log replication commit index leader election"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_65c7e19edf80403a9a48e521",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 13,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/13",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 34,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:12.242006Z",
+      "seq": 12,
+      "activity_name": "research.wiki_read",
+      "attempt": 1,
+      "result": "no page titled Raft (consensus algorithm)"
+    },
+    {
+      "id": 35,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:12.2570392Z",
+      "seen_event_id": 34,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 36,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:12.3079073Z",
+      "seq": 11,
+      "activity_name": "research.wiki_search",
+      "attempt": 1,
+      "result": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+    },
+    {
+      "id": 37,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:12.3121707Z",
+      "seen_event_id": 36,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 38,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:12.3121707Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_c076669521b642ffa0ffb2cc",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm leader election randomized timeout heartbeat"
+                }
+              },
+              {
+                "id": "call_330b15c9251d4ae8a196f5ee",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (consensus algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_c076669521b642ffa0ffb2cc",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              },
+              {
+                "call_id": "call_330b15c9251d4ae8a196f5ee",
+                "content": "no page titled Raft (consensus algorithm)"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 14,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/14",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 39,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:13.1620827Z",
+      "seq": 13,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_94ca3c2471a34fc2b8c4db96",
+            "name": "wiki_read",
+            "input": {
+              "title": "Raft (algorithm)"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 325,
+          "output_tokens": 26
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 40,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:13.1768468Z",
+      "seen_event_id": 39,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 41,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:13.1768468Z",
+      "input": "Raft (algorithm)",
+      "seq": 15,
+      "activity_name": "research.wiki_read",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/15",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 42,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:13.2481134Z",
+      "seq": 15,
+      "activity_name": "research.wiki_read",
+      "attempt": 1,
+      "result": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+    },
+    {
+      "id": 43,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:13.2528147Z",
+      "seen_event_id": 42,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 44,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:13.2528147Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_65c7e19edf80403a9a48e521",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm log replication commit index leader election"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_65c7e19edf80403a9a48e521",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_94ca3c2471a34fc2b8c4db96",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_94ca3c2471a34fc2b8c4db96",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 16,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/16",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 45,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:13.9223842Z",
+      "seq": 14,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_9db7d20b3ce7495aa54ecb64",
+            "name": "wiki_read",
+            "input": {
+              "title": "Raft (algorithm)"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 360,
+          "output_tokens": 26
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 46,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:13.9263531Z",
+      "seen_event_id": 45,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 47,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:13.9263531Z",
+      "input": "Raft (algorithm)",
+      "seq": 17,
+      "activity_name": "research.wiki_read",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/17",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 48,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:14.0502041Z",
+      "seq": 17,
+      "activity_name": "research.wiki_read",
+      "attempt": 1,
+      "result": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+    },
+    {
+      "id": 49,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:14.0560902Z",
+      "seen_event_id": 48,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 50,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:14.0560902Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_c076669521b642ffa0ffb2cc",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm leader election randomized timeout heartbeat"
+                }
+              },
+              {
+                "id": "call_330b15c9251d4ae8a196f5ee",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (consensus algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_c076669521b642ffa0ffb2cc",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              },
+              {
+                "call_id": "call_330b15c9251d4ae8a196f5ee",
+                "content": "no page titled Raft (consensus algorithm)"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_9db7d20b3ce7495aa54ecb64",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_9db7d20b3ce7495aa54ecb64",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 18,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/18",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 51,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:14.8413084Z",
+      "seq": 16,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_c3f7175d4a044803a276d7ea",
+            "name": "wiki_search",
+            "input": {
+              "query": "Raft election restriction commit index log replication"
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 945,
+          "output_tokens": 159
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 52,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:14.8458917Z",
+      "seen_event_id": 51,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 53,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:14.8458917Z",
+      "input": "Raft election restriction commit index log replication",
+      "seq": 19,
+      "activity_name": "research.wiki_search",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/19",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 54,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:15.1591788Z",
+      "seq": 19,
+      "activity_name": "research.wiki_search",
+      "attempt": 1,
+      "result": "- Raft (algorithm): candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs\n"
+    },
+    {
+      "id": 55,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:15.1738065Z",
+      "seen_event_id": 54,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 56,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:15.1738065Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_65c7e19edf80403a9a48e521",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm log replication commit index leader election"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_65c7e19edf80403a9a48e521",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_94ca3c2471a34fc2b8c4db96",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_94ca3c2471a34fc2b8c4db96",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_c3f7175d4a044803a276d7ea",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft election restriction commit index log replication"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_c3f7175d4a044803a276d7ea",
+                "content": "- Raft (algorithm): candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs\n"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 20,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/20",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 57,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:15.8876817Z",
+      "seq": 18,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "tool_calls": [
+          {
+            "id": "call_d12e0f2cb38846b1bc065023",
+            "name": "wiki_search",
+            "input": {
+              "query": "\"Raft\" \"randomized\" election timeout \"Raft (algorithm)\""
+            }
+          }
+        ],
+        "stop_reason": "tool_calls",
+        "usage": {
+          "input_tokens": 980,
+          "output_tokens": 37
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 58,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:15.9020853Z",
+      "seen_event_id": 57,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 59,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:15.9020853Z",
+      "input": "\"Raft\" \"randomized\" election timeout \"Raft (algorithm)\"",
+      "seq": 21,
+      "activity_name": "research.wiki_search",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/21",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 60,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:16.0612333Z",
+      "seq": 21,
+      "activity_name": "research.wiki_search",
+      "attempt": 1,
+      "result": "- Raft (algorithm): split vote, then a new term starts, and a new election begins. Raft uses a randomized election timeout to ensure that split vote problems are resolved\n"
+    },
+    {
+      "id": 61,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:16.0670144Z",
+      "seen_event_id": 60,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 62,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:16.0670144Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "You answer one research sub-question using the tools. Search Wikipedia, read the most relevant page, then answer in at most 120 words. Cite the pages you used as [Page title]. Use as few tool calls as you can.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_c076669521b642ffa0ffb2cc",
+                "name": "wiki_search",
+                "input": {
+                  "query": "Raft consensus algorithm leader election randomized timeout heartbeat"
+                }
+              },
+              {
+                "id": "call_330b15c9251d4ae8a196f5ee",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (consensus algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_c076669521b642ffa0ffb2cc",
+                "content": "- Raft (algorithm): Raft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means\n"
+              },
+              {
+                "call_id": "call_330b15c9251d4ae8a196f5ee",
+                "content": "no page titled Raft (consensus algorithm)"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_9db7d20b3ce7495aa54ecb64",
+                "name": "wiki_read",
+                "input": {
+                  "title": "Raft (algorithm)"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_9db7d20b3ce7495aa54ecb64",
+                "content": "Raft (algorithm)\n\nRaft is a consensus algorithm designed as an alternative to the Paxos family of algorithms. It was meant to be more understandable than Paxos by means of separation of logic, but it is also formally proven safe and offers some additional features. Raft offers a generic way to distribute a state machine across a cluster of computing systems, ensuring that each node in the cluster agrees upon the same series of state transitions. It has a number of open-source reference implementations, with full-specification implementations in Go, C++, Java, JavaScript, and Scala. It is named after Reliable, Replicated, Redundant, And Fault-Tolerant.\nRaft is not Byzantine fault tolerant in the base form; the nodes trust the elected leader, and the algorithm assumes all participants are trustworthy, yielding only crash fault tolerance. However there exist variants that use cryptographic signatures to achieve Byzantine fault tolerance.\n\n\n== Basics ==\nRaft achieves consensus via an elected leader. A server in a raft cluster is either a leader or a follower, and can be a candidate in the precise case of an election (leader unavailable). The leader is responsible for log replication to the followers. It regularly informs the followers of its existence by sending a heartbeat message. Each follower has a timeout (typically between 150 and 300 ms) in which it expects the heartbeat from the leader. The timeout is reset on receiving the heartbeat. If no heartbeat is received the follower changes its status to candidate and starts a leader election.\n\n\n=== Approach of the consensus problem in Raft ===\nRaft implements consensus by a leader approach. The cluster has one and only one elected leader which is fully responsible for managing log replication on the other servers of the cluster. It means that the leader can decide on new entries' placement and establishment of data flow between it and the other servers without consulting other servers. A leader leads until it fails or disconnects, in which case surviving servers elect a new leader.\nThe consensus problem is decomposed in Raft into two relatively independent subproblems listed down below.\n\n\n==== Leader election ====\nWhen the existing leader fails or when the algorithm initializes, a new leader needs to be elected.\nIn this case, a new term starts in the cluster. A term is an arbitrary period of time on the server for which a new leader needs to be elected. Each term starts with a leader election. If the election is completed successfully (i.e. a single leader is elected) the term keeps going with normal operations orchestrated by the new leader. If the election is a failure, a new term starts, with a new election.\nA leader election is started by a candidate server. A server becomes a candidate if it receives no communication by the leader over a period called the election timeout, so it assumes there is no acting leader anymore. It starts the election by increasing the term counter, voting for itself as new leader, and  [truncated]"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_d12e0f2cb38846b1bc065023",
+                "name": "wiki_search",
+                "input": {
+                  "query": "\"Raft\" \"randomized\" election timeout \"Raft (algorithm)\""
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "tool_results": [
+              {
+                "call_id": "call_d12e0f2cb38846b1bc065023",
+                "content": "- Raft (algorithm): split vote, then a new term starts, and a new election begins. Raft uses a randomized election timeout to ensure that split vote problems are resolved\n"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 3500,
+        "tools": [
+          {
+            "name": "wiki_search",
+            "description": "Search English Wikipedia. Returns up to 5 page titles with snippets.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          {
+            "name": "wiki_read",
+            "description": "Read the start of a Wikipedia page (plain text, truncated).",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        ]
+      },
+      "seq": 22,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/22",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 63,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:17.8463109Z",
+      "seq": 20,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "text": "Raft keeps committed entries durable across leader changes through three interacting mechanisms [Raft (algorithm)]:\n\n**Log replication.** The cluster has exactly one elected leader, fully responsible for managing log replication: it places new entries and drives data flow to followers without consulting them, and continues until it fails or disconnects [Raft (algorithm)].\n\n**Commit index.** An entry is committed only once it is replicated on a majority of servers; the leader then advances its commit index and applies the entry. Because any future leader must have been voted for by a majority, and votes require an up-to-date log, every committed entry is present in the new leader's log, which then forces followers to converge to it.\n\n**Election restriction.** When the election timeout expires, a server becomes a candidate, increments the term counter, and votes for itself [Raft (algorithm)]. A candidate cannot win without a majority, and voters reject candidates whose logs are less up-to-date than their own — so a candidate missing committed entries cannot become leader.",
+        "stop_reason": "stop",
+        "usage": {
+          "input_tokens": 1020,
+          "output_tokens": 314
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 64,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:17.862164Z",
+      "seen_event_id": 63,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 65,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:20.8670001Z",
+      "seq": 9,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "text": "Raft uses monotonically increasing **terms** as a logical clock to prevent stale leaders from disrupting the cluster. Every `RequestVote` and `AppendEntries` RPC includes the sender's current term.\n\n*   **Rejecting Stale Leaders:** If a server receives an RPC with an older term than its own, it rejects the request. Thus, when a partitioned former leader sends `AppendEntries` to the active cluster, followers reject its outdated term, preventing log overwrites.\n*   **Stepping Down:** Conversely, if a node receives an RPC with a higher term, it updates its term and reverts to a follower, forcing a rejoined former leader to step down.\n*   **Elections:** `RequestVote` ensures safety by only granting votes when the request's term is current and the candidate's log is up-to-date. [Raft (algorithm)]",
+        "stop_reason": "stop",
+        "usage": {
+          "input_tokens": 1469,
+          "output_tokens": 2587
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 66,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:20.881788Z",
+      "seen_event_id": 65,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 67,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:23.4843203Z",
+      "seq": 22,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "text": "In Raft, servers are either leaders, followers, or candidates. The leader sends periodic heartbeats, which reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election. [Raft (algorithm)]\n\nThe leader election process consists of:\n1. **Become Candidate:** The follower increments the current term, votes for itself, changes status to candidate, and sends vote requests to all other servers. [Raft (algorithm)]\n2. **Win Majority:** A candidate receiving votes from a majority of servers becomes the new leader and starts sending heartbeats. [Raft (algorithm)]\n3. **Resolve Split Votes:** If votes split without a majority winner, the election fails and a new term and election begin. Randomized election timeouts ensure staggered timeouts, preventing split votes and ensuring a new leader is elected. [Raft (algorithm)]",
+        "stop_reason": "stop",
+        "usage": {
+          "input_tokens": 1066,
+          "output_tokens": 1659
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 68,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:23.499824Z",
+      "seen_event_id": 67,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 69,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:23.499824Z",
+      "input": {
+        "model": "baidu/ernie-5.5-flash-preview:free",
+        "system": "Write a concise report (at most 350 words) that answers the question using only the findings. Cite sources as [Page title]. Say clearly if findings are missing or conflict.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: How does the Raft consensus algorithm handle leader failure?\n\nFindings:\n## How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?\nIn Raft, servers are either leaders, followers, or candidates. The leader sends periodic heartbeats, which reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election. [Raft (algorithm)]\n\nThe leader election process consists of:\n1. **Become Candidate:** The follower increments the current term, votes for itself, changes status to candidate, and sends vote requests to all other servers. [Raft (algorithm)]\n2. **Win Majority:** A candidate receiving votes from a majority of servers becomes the new leader and starts sending heartbeats. [Raft (algorithm)]\n3. **Resolve Split Votes:** If votes split without a majority winner, the election fails and a new term and election begin. Randomized election timeouts ensure staggered timeouts, preventing split votes and ensuring a new leader is elected. [Raft (algorithm)]\n\n## How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?\nRaft uses monotonically increasing **terms** as a logical clock to prevent stale leaders from disrupting the cluster. Every `RequestVote` and `AppendEntries` RPC includes the sender's current term.\n\n*   **Rejecting Stale Leaders:** If a server receives an RPC with an older term than its own, it rejects the request. Thus, when a partitioned former leader sends `AppendEntries` to the active cluster, followers reject its outdated term, preventing log overwrites.\n*   **Stepping Down:** Conversely, if a node receives an RPC with a higher term, it updates its term and reverts to a follower, forcing a rejoined former leader to step down.\n*   **Elections:** `RequestVote` ensures safety by only granting votes when the request's term is current and the candidate's log is up-to-date. [Raft (algorithm)]\n\n## How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?\nRaft keeps committed entries durable across leader changes through three interacting mechanisms [Raft (algorithm)]:\n\n**Log replication.** The cluster has exactly one elected leader, fully responsible for managing log replication: it places new entries and drives data flow to followers without consulting them, and continues until it fails or disconnects [Raft (algorithm)].\n\n**Commit index.** An entry is committed only once it is replicated on a majority of servers; the leader then advances its commit index and applies the entry. Because any future leader must have been voted for by a majority, and votes require an up-to-date log, every committed entry is present in the new leader's log, which then forces followers to converge to it.\n\n**Election restriction.** When the election timeout expires, a server becomes a candidate, increments the term counter, and votes for itself [Raft (algorithm)]. A candidate cannot win without a majority, and voters reject candidates whose logs are less up-to-date than their own — so a candidate missing committed entries cannot become leader.\n\n"
+          }
+        ],
+        "max_tokens": 3900
+      },
+      "seq": 23,
+      "activity_name": "agent.llm",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/23",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 1
+      },
+      "start_to_close_timeout": 60000000000,
+      "heartbeat_timeout": 10000000000
+    },
+    {
+      "id": 70,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:26.3232939Z",
+      "seq": 23,
+      "activity_name": "agent.llm",
+      "attempt": 1,
+      "result": {
+        "text": "# How Raft Handles Leader Failure\n\nRaft handles leader failure through timeout-based detection, leader election, and safeguards that preserve consistency.\n\n## Detecting Failure\n\nEach server is a leader, follower, or candidate. The leader sends periodic heartbeats that reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election [Raft (algorithm)].\n\n## Leader Election\n\nThe election process has three steps:\n1. **Become Candidate:** The follower increments the current term, votes for itself, becomes a candidate, and sends vote requests to all other servers.\n2. **Win Majority:** A candidate receiving votes from a majority becomes the new leader and begins sending heartbeats.\n3. **Resolve Split Votes:** If votes split with no majority winner, the election fails and a new term/election begins. Randomized timeouts stagger the timeouts, preventing split votes and ensuring a new leader is elected [Raft (algorithm)].\n\n## Preventing Disruption by Former Leaders\n\nRaft uses monotonically increasing **terms** as a logical clock, included in every `RequestVote` and `AppendEntries` RPC:\n- **Rejecting stale requests:** Servers reject RPCs carrying an older term, so a partitioned former leader's `AppendEntries` are rejected, preventing log overwrites.\n- **Stepping down:** A node receiving a higher-term RPC updates its term and reverts to follower, forcing a rejoined former leader to step down.\n- **Election safety:** `RequestVote` only grants votes when the term is current and the candidate's log is up-to-date [Raft (algorithm)].\n\n## Preserving Committed Entries\n\nCommitted entries survive leader changes through three mechanisms:\n- **Log replication:** The single elected leader alone manages and drives log replication to followers.\n- **Commit index:** An entry is committed once replicated on a majority; since any future leader needed a majority vote and votes require an up-to-date log, every committed entry is present in the new leader's log, forcing followers to converge.\n- **Election restriction:** Voters reject candidates whose logs are less up-to-date than their own, so a candidate missing committed entries cannot win [Raft (algorithm)].\n\nAll findings are consistent and directly address the question; no gaps or conflicts were identified.",
+        "stop_reason": "stop",
+        "usage": {
+          "input_tokens": 746,
+          "output_tokens": 576
+        },
+        "model": "baidu/ernie-5.5-flash-preview:free"
+      }
+    },
+    {
+      "id": 71,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:26.3374391Z",
+      "seen_event_id": 70,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 72,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:26.3374391Z",
+      "input": {
+        "id": "publish",
+        "summary": "# How Raft Handles Leader Failure\n\nRaft handles leader failure through timeout-based detection, leader election, and safeguards that preserve consistency.\n\n## Detecting Failure\n\nEach server is a leader, follower, or candidate. The leader sends periodic heartbeats that reset followers' election timeo...",
+        "timeout": 86400000000000
+      },
+      "seq": 24,
+      "activity_name": "agent.approval.requested",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/24",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 73,
+      "type": "TimerStarted",
+      "time": "2026-11-19T05:13:26.3374391Z",
+      "seq": 25,
+      "timer_duration": 86400000000000,
+      "fire_at": "2026-11-20T05:13:26.3374391Z"
+    },
+    {
+      "id": 74,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:26.3412412Z",
+      "seq": 24,
+      "activity_name": "agent.approval.requested",
+      "attempt": 1,
+      "result": {}
+    },
+    {
+      "id": 75,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:26.344915Z",
+      "seen_event_id": 74,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 76,
+      "type": "SignalReceived",
+      "time": "2026-11-19T05:13:26.4966294Z",
+      "input": {
+        "approved": true,
+        "by": "drill"
+      },
+      "signal_name": "approval/publish"
+    },
+    {
+      "id": 77,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:26.5011971Z",
+      "seen_event_id": 76,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 78,
+      "type": "ActivityScheduled",
+      "time": "2026-11-19T05:13:26.5011971Z",
+      "input": {
+        "question": "How does the Raft consensus algorithm handle leader failure?",
+        "report": "# How Raft Handles Leader Failure\n\nRaft handles leader failure through timeout-based detection, leader election, and safeguards that preserve consistency.\n\n## Detecting Failure\n\nEach server is a leader, follower, or candidate. The leader sends periodic heartbeats that reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election [Raft (algorithm)].\n\n## Leader Election\n\nThe election process has three steps:\n1. **Become Candidate:** The follower increments the current term, votes for itself, becomes a candidate, and sends vote requests to all other servers.\n2. **Win Majority:** A candidate receiving votes from a majority becomes the new leader and begins sending heartbeats.\n3. **Resolve Split Votes:** If votes split with no majority winner, the election fails and a new term/election begins. Randomized timeouts stagger the timeouts, preventing split votes and ensuring a new leader is elected [Raft (algorithm)].\n\n## Preventing Disruption by Former Leaders\n\nRaft uses monotonically increasing **terms** as a logical clock, included in every `RequestVote` and `AppendEntries` RPC:\n- **Rejecting stale requests:** Servers reject RPCs carrying an older term, so a partitioned former leader's `AppendEntries` are rejected, preventing log overwrites.\n- **Stepping down:** A node receiving a higher-term RPC updates its term and reverts to follower, forcing a rejoined former leader to step down.\n- **Election safety:** `RequestVote` only grants votes when the term is current and the candidate's log is up-to-date [Raft (algorithm)].\n\n## Preserving Committed Entries\n\nCommitted entries survive leader changes through three mechanisms:\n- **Log replication:** The single elected leader alone manages and drives log replication to followers.\n- **Commit index:** An entry is committed once replicated on a majority; since any future leader needed a majority vote and votes require an up-to-date log, every committed entry is present in the new leader's log, forcing followers to converge.\n- **Election restriction:** Voters reject candidates whose logs are less up-to-date than their own, so a candidate missing committed entries cannot win [Raft (algorithm)].\n\nAll findings are consistent and directly address the question; no gaps or conflicts were identified.",
+        "findings": [
+          {
+            "sub_question": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?",
+            "answer": "In Raft, servers are either leaders, followers, or candidates. The leader sends periodic heartbeats, which reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election. [Raft (algorithm)]\n\nThe leader election process consists of:\n1. **Become Candidate:** The follower increments the current term, votes for itself, changes status to candidate, and sends vote requests to all other servers. [Raft (algorithm)]\n2. **Win Majority:** A candidate receiving votes from a majority of servers becomes the new leader and starts sending heartbeats. [Raft (algorithm)]\n3. **Resolve Split Votes:** If votes split without a majority winner, the election fails and a new term and election begin. Randomized election timeouts ensure staggered timeouts, preventing split votes and ensuring a new leader is elected. [Raft (algorithm)]",
+            "sources": [
+              "Raft (consensus algorithm)",
+              "Raft (algorithm)"
+            ],
+            "tool_calls": 4
+          },
+          {
+            "sub_question": "How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?",
+            "answer": "Raft uses monotonically increasing **terms** as a logical clock to prevent stale leaders from disrupting the cluster. Every `RequestVote` and `AppendEntries` RPC includes the sender's current term.\n\n*   **Rejecting Stale Leaders:** If a server receives an RPC with an older term than its own, it rejects the request. Thus, when a partitioned former leader sends `AppendEntries` to the active cluster, followers reject its outdated term, preventing log overwrites.\n*   **Stepping Down:** Conversely, if a node receives an RPC with a higher term, it updates its term and reverts to a follower, forcing a rejoined former leader to step down.\n*   **Elections:** `RequestVote` ensures safety by only granting votes when the request's term is current and the candidate's log is up-to-date. [Raft (algorithm)]",
+            "sources": [
+              "Raft (algorithm)",
+              "Raft (computer science)"
+            ],
+            "tool_calls": 2
+          },
+          {
+            "sub_question": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?",
+            "answer": "Raft keeps committed entries durable across leader changes through three interacting mechanisms [Raft (algorithm)]:\n\n**Log replication.** The cluster has exactly one elected leader, fully responsible for managing log replication: it places new entries and drives data flow to followers without consulting them, and continues until it fails or disconnects [Raft (algorithm)].\n\n**Commit index.** An entry is committed only once it is replicated on a majority of servers; the leader then advances its commit index and applies the entry. Because any future leader must have been voted for by a majority, and votes require an up-to-date log, every committed entry is present in the new leader's log, which then forces followers to converge to it.\n\n**Election restriction.** When the election timeout expires, a server becomes a candidate, increments the term counter, and votes for itself [Raft (algorithm)]. A candidate cannot win without a majority, and voters reject candidates whose logs are less up-to-date than their own — so a candidate missing committed entries cannot become leader.",
+            "sources": [
+              "Raft (algorithm)"
+            ],
+            "tool_calls": 3
+          }
+        ]
+      },
+      "seq": 26,
+      "activity_name": "research.publish",
+      "idempotency_key": "e27-plan2/1e7e8b830a3d55e3ca21b7bd4632e2b6/26",
+      "retry_policy": {
+        "initial_interval": 1000000000,
+        "backoff_coefficient": 2,
+        "maximum_interval": 100000000000,
+        "maximum_attempts": 10
+      },
+      "start_to_close_timeout": 30000000000
+    },
+    {
+      "id": 79,
+      "type": "ActivityCompleted",
+      "time": "2026-11-19T05:13:26.5049673Z",
+      "seq": 26,
+      "activity_name": "research.publish",
+      "attempt": 1,
+      "result": "C:\\Users\\91914\\AppData\\Local\\Temp\\e27-drill-plan2\\reports\\e27-plan2.md"
+    },
+    {
+      "id": 80,
+      "type": "WorkflowTaskCompleted",
+      "time": "2026-11-19T05:13:26.5102632Z",
+      "seen_event_id": 79,
+      "worker_id": "LAPTOP-917M4TD3:49520"
+    },
+    {
+      "id": 81,
+      "type": "WorkflowCompleted",
+      "time": "2026-11-19T05:13:26.5102632Z",
+      "result": {
+        "report": "# How Raft Handles Leader Failure\n\nRaft handles leader failure through timeout-based detection, leader election, and safeguards that preserve consistency.\n\n## Detecting Failure\n\nEach server is a leader, follower, or candidate. The leader sends periodic heartbeats that reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election [Raft (algorithm)].\n\n## Leader Election\n\nThe election process has three steps:\n1. **Become Candidate:** The follower increments the current term, votes for itself, becomes a candidate, and sends vote requests to all other servers.\n2. **Win Majority:** A candidate receiving votes from a majority becomes the new leader and begins sending heartbeats.\n3. **Resolve Split Votes:** If votes split with no majority winner, the election fails and a new term/election begins. Randomized timeouts stagger the timeouts, preventing split votes and ensuring a new leader is elected [Raft (algorithm)].\n\n## Preventing Disruption by Former Leaders\n\nRaft uses monotonically increasing **terms** as a logical clock, included in every `RequestVote` and `AppendEntries` RPC:\n- **Rejecting stale requests:** Servers reject RPCs carrying an older term, so a partitioned former leader's `AppendEntries` are rejected, preventing log overwrites.\n- **Stepping down:** A node receiving a higher-term RPC updates its term and reverts to follower, forcing a rejoined former leader to step down.\n- **Election safety:** `RequestVote` only grants votes when the term is current and the candidate's log is up-to-date [Raft (algorithm)].\n\n## Preserving Committed Entries\n\nCommitted entries survive leader changes through three mechanisms:\n- **Log replication:** The single elected leader alone manages and drives log replication to followers.\n- **Commit index:** An entry is committed once replicated on a majority; since any future leader needed a majority vote and votes require an up-to-date log, every committed entry is present in the new leader's log, forcing followers to converge.\n- **Election restriction:** Voters reject candidates whose logs are less up-to-date than their own, so a candidate missing committed entries cannot win [Raft (algorithm)].\n\nAll findings are consistent and directly address the question; no gaps or conflicts were identified.",
+        "findings": [
+          {
+            "sub_question": "How does Raft detect leader failure through randomized election timeouts and missing heartbeats, and what steps make up the leader election process that selects a new leader?",
+            "answer": "In Raft, servers are either leaders, followers, or candidates. The leader sends periodic heartbeats, which reset followers' election timeouts (typically 150–300 ms). If a follower receives no heartbeat before its timeout expires, it assumes the leader has failed or disconnected and initiates an election. [Raft (algorithm)]\n\nThe leader election process consists of:\n1. **Become Candidate:** The follower increments the current term, votes for itself, changes status to candidate, and sends vote requests to all other servers. [Raft (algorithm)]\n2. **Win Majority:** A candidate receiving votes from a majority of servers becomes the new leader and starts sending heartbeats. [Raft (algorithm)]\n3. **Resolve Split Votes:** If votes split without a majority winner, the election fails and a new term and election begin. Randomized election timeouts ensure staggered timeouts, preventing split votes and ensuring a new leader is elected. [Raft (algorithm)]",
+            "sources": [
+              "Raft (consensus algorithm)",
+              "Raft (algorithm)"
+            ],
+            "tool_calls": 4
+          },
+          {
+            "sub_question": "How does Raft use terms and RequestVote/AppendEntries RPCs to prevent stale or partitioned former leaders from disrupting the cluster after an election?",
+            "answer": "Raft uses monotonically increasing **terms** as a logical clock to prevent stale leaders from disrupting the cluster. Every `RequestVote` and `AppendEntries` RPC includes the sender's current term.\n\n*   **Rejecting Stale Leaders:** If a server receives an RPC with an older term than its own, it rejects the request. Thus, when a partitioned former leader sends `AppendEntries` to the active cluster, followers reject its outdated term, preventing log overwrites.\n*   **Stepping Down:** Conversely, if a node receives an RPC with a higher term, it updates its term and reverts to a follower, forcing a rejoined former leader to step down.\n*   **Elections:** `RequestVote` ensures safety by only granting votes when the request's term is current and the candidate's log is up-to-date. [Raft (algorithm)]",
+            "sources": [
+              "Raft (algorithm)",
+              "Raft (computer science)"
+            ],
+            "tool_calls": 2
+          },
+          {
+            "sub_question": "How does Raft guarantee committed entries are preserved across leader changes, including log replication, the commit index, and restrictions on which candidates can win an election?",
+            "answer": "Raft keeps committed entries durable across leader changes through three interacting mechanisms [Raft (algorithm)]:\n\n**Log replication.** The cluster has exactly one elected leader, fully responsible for managing log replication: it places new entries and drives data flow to followers without consulting them, and continues until it fails or disconnects [Raft (algorithm)].\n\n**Commit index.** An entry is committed only once it is replicated on a majority of servers; the leader then advances its commit index and applies the entry. Because any future leader must have been voted for by a majority, and votes require an up-to-date log, every committed entry is present in the new leader's log, which then forces followers to converge to it.\n\n**Election restriction.** When the election timeout expires, a server becomes a candidate, increments the term counter, and votes for itself [Raft (algorithm)]. A candidate cannot win without a majority, and voters reject candidates whose logs are less up-to-date than their own — so a candidate missing committed entries cannot become leader.",
+            "sources": [
+              "Raft (algorithm)"
+            ],
+            "tool_calls": 3
+          }
+        ],
+        "published": "C:\\Users\\91914\\AppData\\Local\\Temp\\e27-drill-plan2\\reports\\e27-plan2.md",
+        "decision": "approved by drill",
+        "spent": {
+          "tokens": 17511,
+          "micro_usd": 0
+        },
+        "limits": {
+          "tokens": 150000,
+          "micro_usd": 500000
+        },
+        "llm_calls": 12,
+        "ledger": [
+          {
+            "kind": "reserve",
+            "ref": "plan",
+            "amount": {
+              "tokens": 3724,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "keep",
+            "ref": "plan",
+            "amount": {
+              "tokens": 3724,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "plan",
+            "amount": {
+              "tokens": 3724,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "plan",
+            "amount": {
+              "tokens": 339,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 81,
+              "output_tokens": 258
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub1.step1",
+            "amount": {
+              "tokens": 4300,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub2.step1",
+            "amount": {
+              "tokens": 4278,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub3.step1",
+            "amount": {
+              "tokens": 4307,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub2.step1",
+            "amount": {
+              "tokens": 437,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 242,
+              "output_tokens": 195
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub2.step2",
+            "amount": {
+              "tokens": 10631,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub3.step1",
+            "amount": {
+              "tokens": 335,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 244,
+              "output_tokens": 91
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub1.step1",
+            "amount": {
+              "tokens": 381,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 244,
+              "output_tokens": 137
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub3.step2",
+            "amount": {
+              "tokens": 4692,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub1.step2",
+            "amount": {
+              "tokens": 4863,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub3.step2",
+            "amount": {
+              "tokens": 351,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 325,
+              "output_tokens": 26
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub3.step3",
+            "amount": {
+              "tokens": 7881,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub1.step2",
+            "amount": {
+              "tokens": 386,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 360,
+              "output_tokens": 26
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub1.step3",
+            "amount": {
+              "tokens": 8052,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub3.step3",
+            "amount": {
+              "tokens": 1104,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 945,
+              "output_tokens": 159
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub3.step4",
+            "amount": {
+              "tokens": 8252,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub1.step3",
+            "amount": {
+              "tokens": 1017,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 980,
+              "output_tokens": 37
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "sub1.step4",
+            "amount": {
+              "tokens": 8429,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub3.step4",
+            "amount": {
+              "tokens": 1334,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 1020,
+              "output_tokens": 314
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub2.step2",
+            "amount": {
+              "tokens": 4056,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 1469,
+              "output_tokens": 2587
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "sub1.step4",
+            "amount": {
+              "tokens": 2725,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 1066,
+              "output_tokens": 1659
+            }
+          },
+          {
+            "kind": "reserve",
+            "ref": "synthesize",
+            "amount": {
+              "tokens": 7605,
+              "micro_usd": 0
+            }
+          },
+          {
+            "kind": "settle",
+            "ref": "synthesize",
+            "amount": {
+              "tokens": 1322,
+              "micro_usd": 0
+            },
+            "usage": {
+              "input_tokens": 746,
+              "output_tokens": 576
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

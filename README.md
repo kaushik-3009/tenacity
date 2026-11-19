@@ -166,6 +166,9 @@ The gate runs the agent through the real provider client against a fake model se
 while it kills workers. It checks that no run is lost, that no model call is billed
 twice, that the budget ledger never under-counts, and that the report is published
 exactly once if and only if it was approved ([ADR-0019](docs/ADR/0019-agent-acceptance-gate.md)).
+Model calls stream and heartbeat ([ADR-0022](docs/ADR/0022-streaming-and-llm-heartbeats.md)). A killed
+worker's call is retried after `-llm-heartbeat` (10 s), and a call whose stream goes quiet
+is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-stall`.
 
 ## Layout
 
