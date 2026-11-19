@@ -108,6 +108,9 @@ type Store interface {
 	// Tx runs fn in a serializable read-write transaction. If fn returns an
 	// error, nothing it did is persisted.
 	Tx(ctx context.Context, fn func(Tx) error) error
+	// TxRelaxed is Tx for writes that may be lost on power failure but not
+	// on a process crash: leases and heartbeats (ADR-0021).
+	TxRelaxed(ctx context.Context, fn func(Tx) error) error
 
 	// Read-only helpers outside a transaction.
 	GetRunByWorkflowID(ctx context.Context, workflowID string) (Run, error)

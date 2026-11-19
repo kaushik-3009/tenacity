@@ -129,6 +129,7 @@ func runServer(args []string) error {
 	wfTimeout := fs.Duration("workflow-task-timeout", 10*time.Second, "workflow task lease")
 	sync := fs.String("synchronous", "FULL", "SQLite synchronous pragma (FULL for durability)")
 	groupCommit := fs.Bool("group-commit", true, "commit concurrent transactions together, one fsync per batch (ADR-0020)")
+	relaxedLeases := fs.Bool("relaxed-leases", true, "commit leases and heartbeats without fsync; they survive process crashes, not power loss (ADR-0021)")
 	verbose := fs.Bool("v", false, "debug logging")
 	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID in -peers (0 = single-node mode)")
 	peers := fs.String("peers", "", "cluster mode: all nodes as id=host:port,... (this node listens on its own entry; -addr is ignored)")
@@ -154,7 +155,7 @@ func runServer(args []string) error {
 	if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
 		*numShards = 4
 	}
-	shards, meta, err := store.OpenCluster(*dataDir, *numShards, store.SQLiteOptions{Synchronous: *sync, NoGroupCommit: !*groupCommit})
+	shards, meta, err := store.OpenCluster(*dataDir, *numShards, store.SQLiteOptions{Synchronous: *sync, NoGroupCommit: !*groupCommit, NoRelaxedTx: !*relaxedLeases})
 	if err != nil {
 		return err
 	}

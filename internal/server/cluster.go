@@ -63,7 +63,12 @@ func (s *Service) tx(ctx context.Context, shard int, op txOp, fn func(store.Tx) 
 		return notOwner(shard)
 	}
 	s.ops[op].Add(1)
-	err := s.shards[shard].Tx(ctx, fn)
+	var err error
+	if op.relaxed() {
+		err = s.shards[shard].TxRelaxed(ctx, fn)
+	} else {
+		err = s.shards[shard].Tx(ctx, fn)
+	}
 	if errors.Is(err, store.ErrFenced) {
 		if s.owned != nil {
 			s.owned[shard].Store(false)
@@ -173,7 +178,7 @@ func (s *Service) StoreStats() api.StoreStats {
 	for i, st := range s.shards {
 		if g, ok := st.(interface{ GroupStats() store.GroupStats }); ok {
 			gs := g.GroupStats()
-			out = append(out, api.CommitStats{Shard: i, Batches: gs.Batches, Empty: gs.Empty, Txs: gs.Txs, Hist: gs.Hist})
+			out = append(out, api.CommitStats{Shard: i, Batches: gs.Batches, Empty: gs.Empty, Relaxed: gs.Relaxed, Txs: gs.Txs, Hist: gs.Hist})
 		}
 	}
 	ops := make(map[string]int64, numOps)
@@ -205,3 +210,11 @@ var opNames = [numOps]string{"start", "lease_workflow_task", "lease_activity_tas
 	"fail_workflow_task", "complete_activity_task", "fail_activity_task", "heartbeat", "signal", "reap", "fire_timers"}
 
 func (o txOp) String() string { return opNames[o] }
+
+// relaxed reports whether the operation only writes lease state, which the
+// system can lose on power failure (the task becomes leasable again) and so
+// may commit without fsync (ADR-0021). Lease tokens stay unique across such
+// a loss because the store raises their floor on every open.
+func (o txOp) relaxed() bool {
+	return o == opLeaseWorkflow || o == opLeaseActivity || o == opHeartbeat
+}

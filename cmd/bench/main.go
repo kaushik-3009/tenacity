@@ -64,6 +64,9 @@ func main() {
 // groupCommit is passed to every server child.
 var groupCommit = true
 
+// relaxedLeases is passed to every server child.
+var relaxedLeases = true
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -73,11 +76,12 @@ func runServer(args []string) error {
 	shards := fs.Int("shards", 4, "shard count")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	group := fs.Bool("group-commit", true, "group commit (ADR-0020)")
+	relaxed := fs.Bool("relaxed-leases", true, "leases commit without fsync (ADR-0021)")
 	_ = fs.Parse(args)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 5 * time.Second
 	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode, NoGroupCommit: !*group})
+	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode, NoGroupCommit: !*group, NoRelaxedTx: !*relaxed})
 	if err != nil {
 		return err
 	}
@@ -129,7 +133,7 @@ func startServer(dir string, shards int, syncMode string) (*child, error) {
 		return nil, err
 	}
 	cmd := exec.Command(self, "server", "-data-dir", filepath.Join(dir, "data"), "-addr", addr,
-		"-shards", strconv.Itoa(shards), "-synchronous", syncMode, "-group-commit="+strconv.FormatBool(groupCommit))
+		"-shards", strconv.Itoa(shards), "-synchronous", syncMode, "-group-commit="+strconv.FormatBool(groupCommit), "-relaxed-leases="+strconv.FormatBool(relaxedLeases))
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -350,7 +354,8 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 // measurement window (zero with -group-commit=false: not counted).
 type CommitDelta struct {
 	Commits   int64   `json:"commits"`
-	Writes    int64   `json:"writes"` // commits that changed rows: the ones that pay an fsync
+	Writes    int64   `json:"writes"` // commits that changed rows
+	Synced    int64   `json:"synced"` // writing commits that paid an fsync (not relaxed, ADR-0021)
 	Txs       int64   `json:"txs"`
 	PerSec    float64 `json:"commits_per_sec"`
 	MeanBatch float64 `json:"mean_batch"`
@@ -358,6 +363,7 @@ type CommitDelta struct {
 	// Approximate: the window also sees commits of work that started or
 	// finished outside it.
 	WritesPerUnit float64            `json:"writes_per_unit"`
+	SyncedPerUnit float64            `json:"synced_per_unit"`
 	TxsPerUnit    float64            `json:"txs_per_unit"`
 	Ops           map[string]int64   `json:"txs_by_op"`
 	OpsPerUnit    map[string]float64 `json:"txs_by_op_per_unit"`
@@ -377,6 +383,7 @@ func commitDelta(s0, s1 api.StoreStats, secs float64, units int64) CommitDelta {
 		for _, sh := range st.Shards {
 			d.Commits += sign * sh.Batches
 			d.Writes += sign * (sh.Batches - sh.Empty)
+			d.Synced += sign * (sh.Batches - sh.Empty - sh.Relaxed)
 			d.Txs += sign * sh.Txs
 		}
 	}
@@ -401,6 +408,7 @@ func commitDelta(s0, s1 api.StoreStats, secs float64, units int64) CommitDelta {
 	}
 	if units > 0 {
 		d.WritesPerUnit = float64(d.Writes) / float64(units)
+		d.SyncedPerUnit = float64(d.Synced) / float64(units)
 		d.TxsPerUnit = float64(opTxs) / float64(units)
 	}
 	return d
@@ -410,17 +418,18 @@ func commitDelta(s0, s1 api.StoreStats, secs float64, units int64) CommitDelta {
 
 // Report is the JSON output.
 type Report struct {
-	Date        string         `json:"date"`
-	Commit      string         `json:"commit"`
-	Modified    string         `json:"vcs_modified"`
-	GoVer       string         `json:"go"`
-	OS          string         `json:"os"`
-	CPUs        int            `json:"cpus"`
-	Sync        string         `json:"synchronous"`
-	GroupCommit bool           `json:"group_commit"`
-	Starts      []StartsResult `json:"starts,omitempty"`
-	Chain       []ChainResult  `json:"chain,omitempty"`
-	Shards      []ChainResult  `json:"shards,omitempty"`
+	Date          string         `json:"date"`
+	Commit        string         `json:"commit"`
+	Modified      string         `json:"vcs_modified"`
+	GoVer         string         `json:"go"`
+	OS            string         `json:"os"`
+	CPUs          int            `json:"cpus"`
+	Sync          string         `json:"synchronous"`
+	GroupCommit   bool           `json:"group_commit"`
+	RelaxedLeases bool           `json:"relaxed_leases"`
+	Starts        []StartsResult `json:"starts,omitempty"`
+	Chain         []ChainResult  `json:"chain,omitempty"`
+	Shards        []ChainResult  `json:"shards,omitempty"`
 }
 
 func ints(s string) ([]int, error) {
@@ -449,6 +458,7 @@ func runBench(args []string) error {
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
+	fs.BoolVar(&relaxedLeases, "relaxed-leases", true, "server commits leases and heartbeats without fsync (ADR-0021)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
 	_ = fs.Parse(args)
@@ -460,7 +470,7 @@ func runBench(args []string) error {
 		}
 	}
 	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
-		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit}
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit, RelaxedLeases: relaxedLeases}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			switch s.Key {
@@ -496,8 +506,8 @@ func runBench(args []string) error {
 		}
 	}
 	printChain := func(tag string, r ChainResult) {
-		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)  commits/s %.0f  batch %.1f  txs/wf %.1f  writes/wf %.1f\n",
-			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors, r.Commits.PerSec, r.Commits.MeanBatch, r.Commits.TxsPerUnit, r.Commits.WritesPerUnit)
+		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)  commits/s %.0f  batch %.1f  txs/wf %.1f  writes/wf %.1f  fsyncs/wf %.1f\n",
+			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors, r.Commits.PerSec, r.Commits.MeanBatch, r.Commits.TxsPerUnit, r.Commits.WritesPerUnit, r.Commits.SyncedPerUnit)
 	}
 	if want("chain") {
 		ks, err := ints(*inflight)

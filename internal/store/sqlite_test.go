@@ -150,7 +150,7 @@ func TestLeaseTokensAndExclusivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first == nil || first.LeaseToken != 1 {
+	if first == nil || first.LeaseToken != 1<<32 { // boot 1: tokens start at 1<<32 (ADR-0021)
 		t.Fatalf("first lease = %+v", first)
 	}
 	if second != nil {
@@ -174,7 +174,7 @@ func TestLeaseTokensAndExclusivity(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if again == nil || again.LeaseToken != 2 || again.ID != first.ID {
+		if again == nil || again.LeaseToken != first.LeaseToken+1 || again.ID != first.ID {
 			t.Fatalf("re-lease = %+v", again)
 		}
 		return nil
@@ -261,7 +261,7 @@ func TestLeaseTaskConditions(t *testing.T) {
 		if task, ok, _ := tx.LeaseTask(id, "w", t0, t0.Add(time.Minute)); task == nil || ok {
 			t.Fatalf("not-yet-visible task leased: %+v %v", task, ok)
 		}
-		if task, ok, _ := tx.LeaseTask(id, "w", t0.Add(time.Second), t0.Add(time.Minute)); !ok || task.LeaseToken != 1 {
+		if task, ok, _ := tx.LeaseTask(id, "w", t0.Add(time.Second), t0.Add(time.Minute)); !ok || task.LeaseToken != 1<<32 {
 			t.Fatalf("visible task not leased: %+v %v", task, ok)
 		}
 		if task, ok, _ := tx.LeaseTask(id, "w2", t0.Add(time.Second), t0.Add(time.Minute)); ok || task.LeaseOwner != "w" {
