@@ -157,7 +157,10 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 	q.Add("_pragma", "synchronous("+opts.Synchronous+")")
 	q.Add("_pragma", "busy_timeout(10000)")
 	q.Add("_txlock", "immediate")
-	dsn := "file:" + filepath.ToSlash(abs) + "?" + q.Encode()
+	// Escape the URI delimiters: a "#" or "?" in the path would otherwise end
+	// it (SQLite decodes %HH in file: URIs).
+	esc := strings.NewReplacer("%", "%25", "#", "%23", "?", "%3F").Replace(filepath.ToSlash(abs))
+	dsn := "file:" + esc + "?" + q.Encode()
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
