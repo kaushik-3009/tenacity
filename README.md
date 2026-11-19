@@ -75,69 +75,17 @@ Token and dollar limits reserve before each model call and settle after it.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph clients["Clients"]
-    CLI["tenacity CLI"]
-    SDK["sdk/client"]
-  end
-
-  subgraph workers["Workers · your Go code"]
-    WF["Workflow code<br/>deterministic replay<br/>sticky cache"]
-    ACT["Activities<br/>model calls · tools · payments<br/>heartbeats · retries"]
-  end
-
-  subgraph server["Tenacity server"]
-    API["HTTP/JSON API"]
-    HIST["History service<br/>event log · leases<br/>fencing tokens"]
-    MATCH["Matching<br/>fair dispatch across tenants"]
-    TIME["Durable timers<br/>and signals"]
-    GC["Group commit<br/>one flush per batch"]
-  end
-
-  subgraph store["Storage · one writer per shard"]
-    SQL[("SQLite<br/>one file per shard")]
-    PG[("Postgres<br/>one schema per shard")]
-  end
-
-  RAFT["Cluster mode<br/>own Raft · shard ownership<br/>epochs fence every write"]
-
-  CLI --> API
-  SDK --> API
-  WF <-->|poll · complete| API
-  ACT <-->|poll · heartbeat · complete| API
-  API --> HIST
-  HIST --> MATCH
-  HIST --> TIME
-  HIST --> GC
-  GC --> SQL
-  GC --> PG
-  RAFT -.->|who owns which shard| HIST
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/arch-dark.png">
+  <img src="docs/img/arch-light.png" alt="Architecture: clients and workers talk HTTP/JSON to the Tenacity server (history service with event log, leases and fencing tokens; matching; timers and signals; group commit over 4 shards), which stores each shard in SQLite or Postgres; in cluster mode a Raft group decides which server owns each shard" width="100%">
+</picture>
 
 ### What happens when a worker dies mid-step
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant W1 as Worker w1
-  participant S as Server
-  participant DB as Store
-  participant W2 as Worker w2
-
-  W1->>S: poll
-  S->>DB: ActivityStarted · attempt 1 · lease b1·3
-  S-->>W1: task + lease token
-  Note over W1: SIGKILL while writing the report
-  S->>DB: ActivityTimedOut · no heartbeat
-  W2->>S: poll
-  S-->>W2: history (only new events if w2 has the run cached)
-  Note over W2: replays the log: finished steps return<br/>their recorded results, nothing is re-run
-  S->>DB: ActivityStarted · attempt 2 · lease b1·4
-  W2->>S: complete with lease b1·4
-  S->>DB: ActivityCompleted
-  Note over W1,S: had w1 only been paused, its late completion<br/>with lease b1·3 would be rejected as stale
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/crash-dark.png">
+  <img src="docs/img/crash-light.png" alt="Timeline: worker w1 runs attempt 1 with lease b1·3 and is SIGKILLed; with no heartbeats the log records ActivityTimedOut; worker w2 replays 10 events in under a millisecond, starts attempt 2 with lease b1·4 and the same idempotency key, and the log records ActivityCompleted" width="100%">
+</picture>
 
 ## Proof
 
