@@ -144,6 +144,24 @@ Other benchmarks: `go run ./cmd/fairbench` (tenant fairness, FIFO vs fair) and
 `go run ./cmd/timerbench -pending 1000000` (timer firing with 1M pending). Measured results
 are in [docs/EVIDENCE.md](docs/EVIDENCE.md) (M2: E6–E7, M3: E9–E11).
 
+## Postgres (M11)
+
+The server can keep its shards in Postgres instead of SQLite files: one schema per
+shard, one writer connection per shard, the same transactions
+([ADR-0024](docs/ADR/0024-postgres-backend.md)). The connection string is read from
+`-postgres` or `$TENACITY_POSTGRES` and is never logged.
+
+```bash
+scripts/pg-dev.sh                                  # local Postgres 17 in Docker, 127.0.0.1:55432
+export TENACITY_POSTGRES='postgres://tenacity@127.0.0.1:55432/tenacity?sslmode=disable'
+./bin/tenacity server -shards 4 -pg-namespace dev   # tables in schemas dev_s0000..dev_s0003
+./bin/chaos -workflows 500 -server-kill-every 5s           # -postgres defaults to $TENACITY_POSTGRES
+TENACITY_TEST_POSTGRES="$TENACITY_POSTGRES" go test ./internal/store
+TENACITY_TEST_POSTGRES="$TENACITY_POSTGRES" TENACITY_TEST_BACKEND=postgres go test ./test/integration
+```
+
+Cluster mode runs on SQLite only for now. Results: [E29](docs/EVIDENCE.md).
+
 ## Agent layer (M5) and acceptance gate (M6)
 
 `sdk/agent` runs LLM calls as activities, with token and dollar budgets that survive

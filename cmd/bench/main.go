@@ -73,6 +73,10 @@ var stickyCache = 0
 // numWorkers is how many bench workers poll the task queue (chain).
 var numWorkers = 1
 
+// pgDSN: run the server children on Postgres (ADR-0024). Passed to them in
+// the environment, never on the command line.
+var pgDSN = ""
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -83,16 +87,18 @@ func runServer(args []string) error {
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	group := fs.Bool("group-commit", true, "group commit (ADR-0020)")
 	relaxed := fs.Bool("relaxed-leases", true, "leases commit without fsync (ADR-0021)")
+	pgNS := fs.String("pg-namespace", "", "Postgres namespace (with )")
 	_ = fs.Parse(args)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 5 * time.Second
 	cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *syncMode, NoGroupCommit: !*group, NoRelaxedTx: !*relaxed})
+	st, _, closeSt, err := store.Open(context.Background(), store.OpenOptions{Postgres: os.Getenv("TENACITY_POSTGRES"), PGNamespace: *pgNS,
+		DataDir: *dataDir, NumShards: *shards, Synchronous: *syncMode, NoGroupCommit: !*group, NoRelaxedTx: !*relaxed})
 	if err != nil {
 		return err
 	}
-	defer store.CloseAll(st)
-	svc := server.New(store.AsStores(st), clock.Real{}, cfg)
+	defer closeSt()
+	svc := server.New(st, clock.Real{}, cfg)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	go svc.RunReaper(ctx)
@@ -113,6 +119,7 @@ func runServer(args []string) error {
 type child struct {
 	cmd *exec.Cmd
 	url string
+	ns  string // Postgres namespace, dropped by stop
 }
 
 func freePort() (int, error) {
@@ -141,10 +148,18 @@ func startServer(dir string, shards int, syncMode string) (*child, error) {
 	cmd := exec.Command(self, "server", "-data-dir", filepath.Join(dir, "data"), "-addr", addr,
 		"-shards", strconv.Itoa(shards), "-synchronous", syncMode, "-group-commit="+strconv.FormatBool(groupCommit), "-relaxed-leases="+strconv.FormatBool(relaxedLeases))
 	cmd.Stdout, cmd.Stderr = logf, logf
+	var ns string
+	if pgDSN != "" {
+		ns = fmt.Sprintf("bench_%d_%d", os.Getpid(), port)
+		cmd.Args = append(cmd.Args, "-pg-namespace", ns)
+		cmd.Env = append(os.Environ(), "TENACITY_POSTGRES="+pgDSN)
+	} else {
+		cmd.Env = append(os.Environ(), "TENACITY_POSTGRES=")
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	c := &child{cmd: cmd, url: "http://" + addr}
+	c := &child{cmd: cmd, url: "http://" + addr, ns: ns}
 	cl := client.New(c.url)
 	for i := 0; i < 200; i++ {
 		if _, err := cl.List(context.Background(), "", 1); err == nil {
@@ -157,6 +172,11 @@ func startServer(dir string, shards int, syncMode string) (*child, error) {
 }
 
 func (c *child) stop() {
+	defer func() {
+		if c.ns != "" {
+			_ = store.DropPostgresNamespace(context.Background(), pgDSN, c.ns)
+		}
+	}()
 	_ = c.cmd.Process.Kill()
 	_, _ = c.cmd.Process.Wait()
 }
@@ -490,6 +510,7 @@ type Report struct {
 	Sync          string         `json:"synchronous"`
 	GroupCommit   bool           `json:"group_commit"`
 	RelaxedLeases bool           `json:"relaxed_leases"`
+	Backend       string         `json:"backend"`
 	StickyCache   int            `json:"sticky_cache_size"`
 	Starts        []StartsResult `json:"starts,omitempty"`
 	Chain         []ChainResult  `json:"chain,omitempty"`
@@ -522,12 +543,16 @@ func runBench(args []string) error {
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
+	fs.StringVar(&pgDSN, "postgres", "", "run the server on Postgres (connection string; default $TENACITY_POSTGRES)")
 	fs.IntVar(&numWorkers, "workers", 1, "chain/shards: bench workers polling the queue (each with -pollers pollers per kind)")
 	fs.IntVar(&stickyCache, "sticky-cache", 0, "bench worker's sticky cache size: 0 = default, -1 = off (ADR-0023)")
 	fs.BoolVar(&relaxedLeases, "relaxed-leases", true, "server commits leases and heartbeats without fsync (ADR-0021)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
 	_ = fs.Parse(args)
+	if pgDSN == "" {
+		pgDSN = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	if *dir == "" {
 		var err error
@@ -536,7 +561,7 @@ func runBench(args []string) error {
 		}
 	}
 	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
-		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit, RelaxedLeases: relaxedLeases, StickyCache: stickyCache}
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit, RelaxedLeases: relaxedLeases, StickyCache: stickyCache, Backend: store.OpenOptions{Postgres: pgDSN}.Backend()}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			switch s.Key {

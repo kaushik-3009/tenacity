@@ -143,6 +143,22 @@ Results on the same laptop, alternating runs:
 The same work measured the cost of fencing: 20 µs of CPU per write transaction, less
 than 2% of a durable commit.
 
+**A Postgres backend (M11, E29, ADR-0024).** Each shard is a Postgres schema with the
+same tables, written through one connection, so the service code did not change. Group
+commit and relaxed commits carry over (`synchronous_commit=off` for leases). Next to the
+database, in the same VM and on the same disk, Postgres matched or beat SQLite:
+* **Starts from 16 clients:** 1,076/s against 620/s.
+* **Workflows with 8 in flight:** 34.4/s against 20.5/s.
+* **At 64 clients and 32 in flight:** equal.
+
+From Windows, through Docker Desktop's port forward, every round trip cost 0.8 ms, and
+Postgres ran at a quarter of SQLite's speed until I sent several statements per round
+trip.
+
+The crash tests pass on Postgres, including 396 server kills and 29 SIGKILLs of
+Postgres itself in the middle of runs, with no duplicate or missing effects. Killing
+Postgres found a bug, below.
+
 ## Bugs the testing found
 
 These are the ones worth telling, each with its evidence entry:
@@ -164,11 +180,17 @@ These are the ones worth telling, each with its evidence entry:
   opened a new TCP connection. On Windows that exhausted the ephemeral ports and killed
   the benchmark process with thread exhaustion. A controlled A/B showed 16,376 sockets in
   TIME_WAIT before the fix and 20 after. (E22)
+* **A lost database connection was reported as "internal".** Killing Postgres in the
+  middle of a crash test made a start fail with `internal: conn closed`, which clients
+  do not retry. Lost connections are now "unavailable" and retried. (E29)
+* **A `#` in a data path truncated SQLite's file URI**, so two test databases shared
+  one file. (E29)
 
 ## What it does not do
 
-* **One machine, shared storage.** Cluster mode moves shard ownership between processes,
-  but the data is not replicated across machines.
+* **Cluster mode is one machine, shared storage.** It moves shard ownership between
+  processes on SQLite files. Postgres puts the data on another machine (E29), but
+  cluster mode does not run on it yet, and Postgres was only tested on the same laptop.
 * **No workflow versioning.** The replay gate catches incompatible changes (E21 shows it
   catching one), but there is no API to keep old runs replaying alongside new code.
 * **Sticky caches are per worker, not routed.** A worker that holds a run gets only the

@@ -1,0 +1,123 @@
+{
+  "date": "2026-11-19T06:31:15Z",
+  "commit": "d0c862fe5d61e75bc1520e5b7b4e4d809e7ed81f",
+  "vcs_modified": "false",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "relaxed_leases": true,
+  "backend": "postgres",
+  "sticky_cache_size": 0,
+  "starts": [
+    {
+      "clients": 1,
+      "shards": 4,
+      "seconds": 10.000133,
+      "started": 1158,
+      "errors": 0,
+      "starts_per_sec": 115.79845988048359,
+      "start_latency": {
+        "n": 1158,
+        "p50_ms": 7.989,
+        "p90_ms": 9.67,
+        "p99_ms": 23.694,
+        "max_ms": 53.287
+      },
+      "commits": {
+        "commits": 1538,
+        "writes": 1158,
+        "synced": 1158,
+        "txs": 1538,
+        "commits_per_sec": 153.79795448720532,
+        "mean_batch": 1,
+        "writes_per_unit": 1,
+        "synced_per_unit": 1,
+        "txs_per_unit": 1.3290155440414508,
+        "txs_by_op": {
+          "fire_timers": 36,
+          "reap": 344,
+          "start": 1159
+        },
+        "txs_by_op_per_unit": {
+          "fire_timers": 0.031088082901554404,
+          "reap": 0.2970639032815199,
+          "start": 1.0008635578583764
+        }
+      }
+    },
+    {
+      "clients": 16,
+      "shards": 4,
+      "seconds": 10.0004334,
+      "started": 4894,
+      "errors": 0,
+      "starts_per_sec": 489.37879032322735,
+      "start_latency": {
+        "n": 4894,
+        "p50_ms": 31.325,
+        "p90_ms": 47.48,
+        "p99_ms": 70.724,
+        "max_ms": 100.544
+      },
+      "commits": {
+        "commits": 2049,
+        "writes": 2019,
+        "synced": 2019,
+        "txs": 5109,
+        "commits_per_sec": 204.89112001885837,
+        "mean_batch": 2.493411420204978,
+        "writes_per_unit": 0.4125459746628525,
+        "synced_per_unit": 0.4125459746628525,
+        "txs_per_unit": 1.0474049856967715,
+        "txs_by_op": {
+          "fire_timers": 36,
+          "reap": 180,
+          "start": 4910
+        },
+        "txs_by_op_per_unit": {
+          "fire_timers": 0.0073559460563955865,
+          "reap": 0.03677973028197793,
+          "start": 1.003269309358398
+        }
+      }
+    },
+    {
+      "clients": 64,
+      "shards": 4,
+      "seconds": 10.0010119,
+      "started": 6270,
+      "errors": 0,
+      "starts_per_sec": 626.9365602894643,
+      "start_latency": {
+        "n": 6270,
+        "p50_ms": 95.077,
+        "p90_ms": 150.997,
+        "p99_ms": 209.885,
+        "max_ms": 310.743
+      },
+      "commits": {
+        "commits": 733,
+        "writes": 720,
+        "synced": 720,
+        "txs": 6395,
+        "commits_per_sec": 73.29258352347325,
+        "mean_batch": 8.724420190995907,
+        "writes_per_unit": 0.11483253588516747,
+        "synced_per_unit": 0.11483253588516747,
+        "txs_per_unit": 1.030462519936204,
+        "txs_by_op": {
+          "fire_timers": 36,
+          "reap": 91,
+          "start": 6334
+        },
+        "txs_by_op_per_unit": {
+          "fire_timers": 0.005741626794258373,
+          "reap": 0.014513556618819777,
+          "start": 1.0102073365231259
+        }
+      }
+    }
+  ]
+}

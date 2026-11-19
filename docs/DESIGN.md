@@ -432,8 +432,17 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     fsync is not the bottleneck; crash tests pass with the cache on (E28)
   - Deferred: routing a run's tasks to the worker that holds it (hit rate falls to about
     1/workers on a shared queue, E28); memory per cached run is not measured.
+- [x] **M11 Postgres backend** (done 2026-11-19; ADR-0024, EVIDENCE E29):
+  - [x] `store.Postgres`: one schema per shard, the SQLite tables, one writer connection
+    per shard (same transaction semantics), group commit shared with SQLite
+  - [x] relaxed commits via `synchronous_commit=off`; the lease-token floor rises on
+    every writer reconnect; fencing with advisory locks (tested on both backends)
+  - [x] `-postgres` on server, verify, bench and chaos; the store tests and the
+    integration suite run on Postgres
+  - [x] crash tests on Postgres, including killing Postgres itself (E29)
+  - Deferred: cluster mode on Postgres; concurrency inside a shard (SERIALIZABLE with
+    retries); a Linux host for the database.
 
 ## 11. Open questions
 
-* Postgres backend: needed for honest multi-node benchmarks (SQLite is single-writer).
 * Continue-as-new for unbounded histories (long-lived agents): likely M5.

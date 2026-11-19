@@ -97,6 +97,8 @@ type Config struct {
 	Dedup               bool    `json:"effector_dedup"`
 	SQLiteSynchronous   string  `json:"sqlite_synchronous"`
 	DataDir             string  `json:"data_dir"`
+	Backend             string  `json:"backend"`                // sqlite | postgres (ADR-0024)
+	PGNamespace         string  `json:"pg_namespace,omitempty"` // never the connection string
 	TimeoutS            float64 `json:"timeout_s"`
 	OrphanSweepDelayMs  float64 `json:"orphan_second_sweep_ms"`
 	WorkerWorkflowPoll  int     `json:"worker_workflow_pollers"`
@@ -298,7 +300,11 @@ func runChaos(args []string) (bool, error) {
 	out := fs.String("out", "", "also write the report JSON here")
 	timeout := fs.Duration("timeout", 10*time.Minute, "give up after this long")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
+	pgDSN := fs.String("postgres", "", "run the servers on Postgres (connection string; default $TENACITY_POSTGRES; passed to them in the environment)")
 	_ = fs.Parse(args)
+	if *pgDSN == "" {
+		*pgDSN = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	if *dir == "" {
 		d, err := os.MkdirTemp("", "tenacity-chaos-*")
@@ -320,18 +326,31 @@ func runChaos(args []string) (bool, error) {
 		TimeoutS: timeout.Seconds(), OrphanSweepDelayMs: 500, WorkerWorkflowPoll: 2, WorkerActivityPolls: 8,
 	}
 	clustered := *clusterNodes > 0
+	if *pgDSN != "" {
+		if clustered {
+			return false, errors.New("-cluster-nodes with -postgres is not supported yet (ADR-0024)")
+		}
+		cfg.Backend, cfg.PGNamespace = "postgres", fmt.Sprintf("chaos_%d_%d", *seed, time.Now().UnixNano()%1e9)
+		os.Setenv("TENACITY_POSTGRES", *pgDSN) // inherited by the server children
+	} else {
+		cfg.Backend = "sqlite"
+		os.Setenv("TENACITY_POSTGRES", "")
+	}
+	openOpts := store.OpenOptions{Postgres: *pgDSN, PGNamespace: cfg.PGNamespace, DataDir: cfg.DataDir}
 	if clustered {
 		cfg.ClusterNodes, cfg.DeadAfterMs = *clusterNodes, ms(*deadAfter)
 	}
-	fmt.Printf("chaos: dir=%s workflows=%d workers=%d shards=%d kill-every=%v server-kill-every=%v cluster-nodes=%d seed=%d dedup=%v\n",
-		*dir, *nWF, *nWorkers, *nShards, *killEvery, *serverKillEvery, *clusterNodes, *seed, !*noDedup)
+	fmt.Printf("chaos: dir=%s workflows=%d workers=%d shards=%d kill-every=%v server-kill-every=%v cluster-nodes=%d seed=%d dedup=%v backend=%s\n",
+		*dir, *nWF, *nWorkers, *nShards, *killEvery, *serverKillEvery, *clusterNodes, *seed, !*noDedup, cfg.Backend)
 
 	// Create the data dir with the right shard count up front.
-	ss, _, err := store.OpenCluster(cfg.DataDir, *nShards, store.SQLiteOptions{Synchronous: *syncMode})
+	create := openOpts
+	create.NumShards, create.Synchronous = *nShards, *syncMode
+	_, _, closeNew, err := store.Open(context.Background(), create)
 	if err != nil {
 		return false, err
 	}
-	store.CloseAll(ss)
+	closeNew()
 
 	ledger := effector.New(!*noDedup)
 	effURL, stopEff, err := serve(ledger.Handler())
@@ -394,6 +413,9 @@ func runChaos(args []string) (bool, error) {
 			p := &proc{kind: "server", slot: slot, gen: serverGen, id: fmt.Sprintf("g%d", serverGen)}
 			args := []string{"server", "-data-dir", cfg.DataDir, "-addr", addrs[slot], "-shards", fmt.Sprint(*nShards),
 				"-workflow-task-timeout", wftTO.String(), "-synchronous", *syncMode, "-seed", fmt.Sprint(*seed + uint64(serverGen))}
+			if cfg.PGNamespace != "" {
+				args = append(args, "-pg-namespace", cfg.PGNamespace)
+			}
 			if clustered {
 				p.id = fmt.Sprintf("n%d-g%d", slot+1, serverGen)
 				args = append(args, "-node-id", fmt.Sprint(slot+1), "-peers", strings.Join(peerSpec, ","), "-dead-after", deadAfter.String())
@@ -709,6 +731,7 @@ loop:
 				continue
 			}
 			if len(running.Runs) == 0 {
+				fmt.Printf("  t=%5.1fs all workflows closed\n", time.Since(rep.StartedAt).Seconds())
 				break loop
 			}
 			if time.Since(lastProgress) > 10*time.Second {
@@ -750,7 +773,7 @@ loop:
 	}
 
 	rep.Sticky = stickySum
-	pass, err := analyse(&rep, cfg, ledger, orphans, timedOut, *timeout, backlogAct, backlogWF, *dir)
+	pass, err := analyse(&rep, cfg, ledger, orphans, timedOut, *timeout, backlogAct, backlogWF, *dir, openOpts)
 	if err != nil {
 		return false, err
 	}
@@ -785,7 +808,7 @@ func addSticky(sum, last *api.StickyStats, cur api.StickyStats) {
 	*last = cur
 }
 
-func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan, timedOut bool, timeout time.Duration, backlogAct, backlogWF []float64, dir string) (bool, error) {
+func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan, timedOut bool, timeout time.Duration, backlogAct, backlogWF []float64, dir string, openOpts store.OpenOptions) (bool, error) {
 	ctx := context.Background()
 	rep.Config = cfg
 	rep.Environment = environment()
@@ -796,11 +819,11 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 	if timedOut {
 		fail("timed out after %v", timeout)
 	}
-	shards, _, err := store.OpenCluster(cfg.DataDir, 0, store.SQLiteOptions{})
+	shards, _, closeShards, err := store.Open(context.Background(), openOpts)
 	if err != nil {
 		return false, err
 	}
-	defer store.CloseAll(shards)
+	defer closeShards()
 
 	type runHist struct {
 		run  store.Run
@@ -1021,7 +1044,7 @@ func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan,
 
 	w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
 	chaosapp.Register(w, "")
-	rep.Verify, err = verify.Check(ctx, store.AsStores(shards), verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
+	rep.Verify, err = verify.Check(ctx, shards, verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
 	if err != nil {
 		return false, err
 	}

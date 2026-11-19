@@ -1056,6 +1056,8 @@ func mapErr(err error) error {
 		return api.Errorf(api.CodeAlreadyStarted, "%v", err)
 	case errors.Is(err, store.ErrConflict):
 		return api.Errorf(api.CodeConflict, "%v", err)
+	case store.IsUnavailable(err):
+		return api.Errorf(api.CodeUnavailable, "store unavailable: %v", err)
 	}
 	return err
 }

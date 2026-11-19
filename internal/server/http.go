@@ -80,7 +80,14 @@ func reply[T any](w http.ResponseWriter, resp T, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
 		var ae *api.Error
-		if !errors.As(err, &ae) {
+		switch {
+		case errors.As(err, &ae):
+		case store.IsUnavailable(err):
+			// The database is unreachable or dropped the connection: the
+			// request failed or its outcome is unknown, so clients retry
+			// (ADR-0024).
+			ae = &api.Error{Code: api.CodeUnavailable, Message: "store unavailable: " + err.Error()}
+		default:
 			ae = &api.Error{Code: api.CodeInternal, Message: err.Error()}
 		}
 		w.WriteHeader(statusFor(ae.Code))

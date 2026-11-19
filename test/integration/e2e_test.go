@@ -39,15 +39,12 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 func setup(t *testing.T, register func(*worker.Worker), opts ...func(*worker.Options)) *env {
 	t.Helper()
 	// 3 shards so routing by workflow ID and task ID is exercised end to end.
-	shards, _, err := store.OpenCluster(filepath.Join(t.TempDir(), "data"), 3, store.SQLiteOptions{Synchronous: "FULL"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	shards := openShards(t, 3)
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = 2 * time.Second
 	cfg.WorkflowTaskRetry = api.RetryPolicy{InitialInterval: 50 * time.Millisecond, MaximumInterval: 200 * time.Millisecond}
 	cfg.Logger = quiet
-	svc := server.New(store.AsStores(shards), clock.Real{}, cfg)
+	svc := server.New(shards, clock.Real{}, cfg)
 	ts := httptest.NewServer(svc.Handler())
 	ctx, cancel := context.WithCancel(context.Background())
 	go svc.RunReaper(ctx)
@@ -67,7 +64,6 @@ func setup(t *testing.T, register func(*worker.Worker), opts ...func(*worker.Opt
 		cancel()
 		<-done
 		ts.Close()
-		store.CloseAll(shards)
 	})
 	return &env{c: c, ctx: ctx, cancel: cancel, url: ts.URL, svc: svc, w: w}
 }

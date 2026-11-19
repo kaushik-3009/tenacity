@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -16,11 +17,12 @@ var ErrClosed = errors.New("store: closed")
 // commits once. A call whose fn fails is rolled back to its savepoint alone
 // and gets its own error; the others still commit. Every caller learns its
 // outcome only after the COMMIT, so a nil error still means "durable".
+// The committer works on any batchBackend (SQLite, Postgres).
 //
 // There is no timer: a batch is whatever queued during the previous commit,
 // so a lone caller pays no extra latency (it runs as a plain transaction).
 type committer struct {
-	s     *SQLite
+	s     batchBackend
 	max   int
 	reqs  chan *txReq
 	quit  chan struct{}
@@ -41,12 +43,35 @@ type txReq struct {
 	relaxed bool // TxRelaxed: may commit without fsync (ADR-0021)
 }
 
+// batchBackend is a database the committer can batch transactions on.
+type batchBackend interface {
+	// canRelax reports whether a batch of TxRelaxed calls may commit
+	// without waiting for a flush (ADR-0021).
+	canRelax() bool
+	// beginBatch opens a write transaction (with the fencing check).
+	beginBatch(ctx context.Context, relaxed bool) (batchTx, error)
+}
+
+// batchTx is one open transaction of a batchBackend.
+type batchTx interface {
+	// savepoint, rollbackTo and release bracket each call of a batch. A
+	// backend may defer a release and send it with the next statement.
+	savepoint() error
+	rollbackTo() error
+	release() error
+	storeTx() Tx
+	// commit commits and reports whether the transaction changed anything
+	// (true if unknown): a transaction that wrote nothing needs no flush.
+	commit() (wrote bool, err error)
+	rollback() error
+}
+
 // panicError carries a panic from fn back to the caller's goroutine.
 type panicError struct{ v any }
 
 func (p panicError) Error() string { return fmt.Sprintf("panic in transaction: %v", p.v) }
 
-func newCommitter(s *SQLite, max int) *committer {
+func newCommitter(s batchBackend, max int) *committer {
 	if max <= 0 {
 		max = 128
 	}
@@ -165,19 +190,13 @@ func (s *SQLite) GroupStats() GroupStats {
 // batch changed any rows.
 func (c *committer) run(batch []*txReq) (wrote, relaxed bool) {
 	// A batch commits without fsync only if every call in it allows that.
-	relaxed = c.s.relax
+	relaxed = c.s.canRelax()
 	for _, r := range batch {
 		relaxed = relaxed && r.relaxed
 	}
-	if err := c.s.setSync(relaxed); err != nil {
-		for _, r := range batch {
-			r.out <- err
-		}
-		return false, false
-	}
 	if len(batch) == 1 {
 		r := batch[0]
-		err, w := c.callOnce(r)
+		err, w := c.callOnce(r, relaxed)
 		r.out <- err
 		return w, relaxed
 	}
@@ -187,38 +206,37 @@ func (c *committer) run(batch []*txReq) (wrote, relaxed bool) {
 			r.out <- err
 		}
 	}
-	tx, err := c.s.begin(context.Background())
+	tx, err := c.s.beginBatch(context.Background(), relaxed)
 	if err != nil {
 		fail(err)
 		return false, false
 	}
-	before := totalChanges(tx)
 	for i, r := range batch {
 		if err := r.ctx.Err(); err != nil {
 			results[i] = err // gave up while queued: never ran
 			continue
 		}
-		if _, err := tx.Exec(`SAVEPOINT g`); err != nil {
-			_ = tx.Rollback()
+		if err := tx.savepoint(); err != nil {
+			_ = tx.rollback()
 			fail(err)
 			return false, false
 		}
-		if err := call(r.fn, &sqliteTx{tx: tx, tokenBase: c.s.tokenBase}); err != nil {
+		if err := call(r.fn, tx.storeTx()); err != nil {
 			results[i] = err
-			if _, rerr := tx.Exec(`ROLLBACK TO g`); rerr != nil {
-				_ = tx.Rollback()
+			if rerr := tx.rollbackTo(); rerr != nil {
+				_ = tx.rollback()
 				fail(fmt.Errorf("group commit: rollback to savepoint: %w", rerr))
 				return
 			}
 		}
-		if _, err := tx.Exec(`RELEASE g`); err != nil {
-			_ = tx.Rollback()
+		if err := tx.release(); err != nil {
+			_ = tx.rollback()
 			fail(err)
 			return false, false
 		}
 	}
-	wrote = before < 0 || totalChanges(tx) != before
-	if err := tx.Commit(); err != nil {
+	wrote, err = tx.commit()
+	if err != nil {
 		// Nothing in the batch is durable; calls that failed on their own
 		// keep their own error.
 		for i := range results {
@@ -234,22 +252,54 @@ func (c *committer) run(batch []*txReq) (wrote, relaxed bool) {
 }
 
 // callOnce runs a lone request as a plain transaction.
-func (c *committer) callOnce(r *txReq) (err error, wrote bool) {
+func (c *committer) callOnce(r *txReq, relaxed bool) (err error, wrote bool) {
 	if err := r.ctx.Err(); err != nil {
 		return err, false
 	}
-	tx, err := c.s.begin(r.ctx)
+	tx, err := c.s.beginBatch(r.ctx, relaxed)
 	if err != nil {
 		return err, false
 	}
-	before := totalChanges(tx)
-	if err := call(r.fn, &sqliteTx{tx: tx, tokenBase: c.s.tokenBase}); err != nil {
-		_ = tx.Rollback()
+	if err := call(r.fn, tx.storeTx()); err != nil {
+		_ = tx.rollback()
 		return err, false
 	}
-	wrote = before < 0 || totalChanges(tx) != before
-	return tx.Commit(), wrote
+	wrote, err = tx.commit()
+	return err, wrote
 }
+
+// ---- SQLite as a batchBackend ----
+
+func (s *SQLite) canRelax() bool { return s.relax }
+
+func (s *SQLite) beginBatch(ctx context.Context, relaxed bool) (batchTx, error) {
+	if err := s.setSync(relaxed); err != nil {
+		return nil, err
+	}
+	tx, err := s.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return sqliteBatch{tx: tx, tokenBase: s.tokenBase, before: totalChanges(tx)}, nil
+}
+
+type sqliteBatch struct {
+	tx        *sql.Tx
+	tokenBase int64
+	before    int64 // total_changes() at begin
+}
+
+func (b sqliteBatch) exec(stmt string) error { _, err := b.tx.Exec(stmt); return err }
+func (b sqliteBatch) savepoint() error       { return b.exec(`SAVEPOINT g`) }
+func (b sqliteBatch) rollbackTo() error      { return b.exec(`ROLLBACK TO g`) }
+func (b sqliteBatch) release() error         { return b.exec(`RELEASE g`) }
+func (b sqliteBatch) storeTx() Tx            { return &sqliteTx{tx: b.tx, tokenBase: b.tokenBase} }
+
+func (b sqliteBatch) commit() (bool, error) {
+	wrote := b.before < 0 || totalChanges(b.tx) != b.before
+	return wrote, b.tx.Commit()
+}
+func (b sqliteBatch) rollback() error { return b.tx.Rollback() }
 
 // totalChanges is SQLite's count of rows changed on this connection; -1 if
 // it cannot be read (then the batch counts as having written).
