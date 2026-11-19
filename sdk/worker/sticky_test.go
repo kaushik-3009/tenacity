@@ -117,3 +117,14 @@ func TestFailedFetchDropsTheTask(t *testing.T) {
 		t.Fatalf("err %v failed %+v completed %+v", err, svc.failed, svc.completed)
 	}
 }
+
+func TestGroupSharesOneCache(t *testing.T) {
+	g := NewGroup("http://127.0.0.1:1,http://127.0.0.1:2", Options{TaskQueue: "q", WorkerID: "w"}, func(*Worker) {})
+	if len(g) != 2 || g[0].cache == nil || g[0].cache != g[1].cache || !g[0].shared || !g[1].shared {
+		t.Fatalf("members do not share a cache: %+v %+v", g[0].cache, g[1].cache)
+	}
+	solo := NewGroup("http://127.0.0.1:1", Options{TaskQueue: "q", WorkerID: "w"}, func(*Worker) {})
+	if solo[0].shared {
+		t.Fatal("a single worker's cache is marked shared")
+	}
+}

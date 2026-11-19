@@ -71,6 +71,7 @@ type Worker struct {
 	activities map[string]ActivityFunc
 
 	cache  *stickyCache // nil when disabled
+	shared bool         // cache belongs to a Group, which closes it
 	sticky stickyCounters
 }
 
@@ -165,7 +166,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		go func() { defer wg.Done(); w.loop(ctx, w.pollActivity) }()
 	}
 	wg.Wait()
-	if w.cache != nil {
+	if w.cache != nil && !w.shared {
 		w.cache.closeAll()
 	}
 	return nil

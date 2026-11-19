@@ -70,6 +70,9 @@ var relaxedLeases = true
 // stickyCache is the bench worker's StickyCacheSize (ADR-0023).
 var stickyCache = 0
 
+// numWorkers is how many bench workers poll the task queue (chain).
+var numWorkers = 1
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -247,6 +250,7 @@ type ChainResult struct {
 	Activities    int         `json:"activities_per_workflow"`
 	InFlight      int         `json:"workflows_in_flight"`
 	Pollers       int         `json:"pollers_per_kind"`
+	Workers       int         `json:"workers"`
 	Seconds       float64     `json:"seconds"`
 	Completed     int64       `json:"completed"`
 	Failed        int64       `json:"failed"`
@@ -318,22 +322,40 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 		dispatch []time.Duration
 		measure  atomic.Bool
 	)
-	w := worker.New(cl, worker.Options{TaskQueue: "bench", WorkerID: "bench-worker",
-		WorkflowPollers: pollers, ActivityPollers: pollers, StickyCacheSize: stickyCache,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Hooks: &worker.Hooks{BeforeActivity: func(t *api.ActivityTask) {
-			if measure.Load() && t.Attempt == 1 && !t.VisibleAt.IsZero() {
-				mu.Lock()
-				dispatch = append(dispatch, t.DispatchedAt.Sub(t.VisibleAt))
-				mu.Unlock()
-			}
-		}}})
-	worker.RegisterWorkflow(w, "Chain", chainWF)
-	worker.RegisterActivity(w, "Noop", func(context.Context, int) (int, error) { return 0, nil })
+	var ws []*worker.Worker
 	wctx, wcancel := context.WithCancel(context.Background())
-	wdone := make(chan struct{})
-	go func() { _ = w.Run(wctx); close(wdone) }()
-	defer func() { wcancel(); <-wdone }()
+	var wwg sync.WaitGroup
+	defer func() { wcancel(); wwg.Wait() }()
+	for i := 0; i < numWorkers; i++ {
+		w := worker.New(cl, worker.Options{TaskQueue: "bench", WorkerID: fmt.Sprintf("bench-worker-%d", i),
+			WorkflowPollers: pollers, ActivityPollers: pollers, StickyCacheSize: stickyCache,
+			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Hooks: &worker.Hooks{BeforeActivity: func(t *api.ActivityTask) {
+				if measure.Load() && t.Attempt == 1 && !t.VisibleAt.IsZero() {
+					mu.Lock()
+					dispatch = append(dispatch, t.DispatchedAt.Sub(t.VisibleAt))
+					mu.Unlock()
+				}
+			}}})
+		worker.RegisterWorkflow(w, "Chain", chainWF)
+		worker.RegisterActivity(w, "Noop", func(context.Context, int) (int, error) { return 0, nil })
+		ws = append(ws, w)
+		wwg.Add(1)
+		go func() { defer wwg.Done(); _ = w.Run(wctx) }()
+	}
+	wstats := func() worker.StickyStats {
+		var t worker.StickyStats
+		for _, w := range ws {
+			st := w.StickyStats()
+			t.Hits += st.Hits
+			t.Replays += st.Replays
+			t.Stale += st.Stale
+			t.Fetches += st.Fetches
+			t.Cached += st.Cached
+			t.Exec += st.Exec
+		}
+		return t
+	}
 
 	var completed, failed, clientErrs atomic.Int64
 	var e2e []time.Duration
@@ -378,13 +400,13 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 	}
 	time.Sleep(warm)
 	measure.Store(true)
-	s0, w0 := commitSnap(cl), w.StickyStats()
+	s0, w0 := commitSnap(cl), wstats()
 	wg.Wait()
 	el := d.Seconds()
-	s1, w1 := commitSnap(cl), w.StickyStats()
+	s1, w1 := commitSnap(cl), wstats()
 	mu.Lock()
 	defer mu.Unlock()
-	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Seconds: el,
+	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Workers: numWorkers, Seconds: el,
 		Completed: completed.Load(), Failed: failed.Load(), ClientErrors: clientErrs.Load(), PerSecond: float64(completed.Load()) / el,
 		ActivitiesSec: float64(completed.Load()*int64(n)) / el, EndToEnd: dist(e2e), Dispatch: dist(dispatch),
 		Warmup: warm.Seconds(), Commits: commitDelta(s0, s1, el, completed.Load()),
@@ -500,6 +522,7 @@ func runBench(args []string) error {
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
+	fs.IntVar(&numWorkers, "workers", 1, "chain/shards: bench workers polling the queue (each with -pollers pollers per kind)")
 	fs.IntVar(&stickyCache, "sticky-cache", 0, "bench worker's sticky cache size: 0 = default, -1 = off (ADR-0023)")
 	fs.BoolVar(&relaxedLeases, "relaxed-leases", true, "server commits leases and heartbeats without fsync (ADR-0021)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
