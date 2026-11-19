@@ -393,9 +393,8 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] found and fixed by the benchmark: client kept 2 idle connections per host,
     exhausting ephemeral ports under concurrency (E22)
   - Deferred: sticky workflow caches, commit batching across workflows (done in M7),
-    Postgres backend, multi-machine benchmarks, measuring the epoch-check cost,
-    streaming LLM calls (heartbeat mid-call to detect a killed call faster than its
-    timeout).
+    Postgres backend, multi-machine benchmarks, measuring the epoch-check cost
+    (done in M8), streaming LLM calls (done in M9).
 - [x] **M7 Group commit** (done 2026-11-18; ADR-0020, EVIDENCE E25): concurrent
   transactions on a shard share one `BEGIN IMMEDIATE … COMMIT`, each under its own
   savepoint, so they share one fsync.
@@ -414,6 +413,13 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] cost of the fencing check measured (20 µs CPU per transaction, E26)
   - Deferred: merging "complete activity" with the next workflow task's lease (eager
     dispatch); a power-cut test rig for ADR-0021.
+- [x] **M9 Model calls heartbeat and stream** (done 2026-11-19; ADR-0022, EVIDENCE E27):
+  - [x] research agent sets a heartbeat timeout on model calls (default 10 s): a killed
+    worker's call is retried in 8–9 s instead of ~60 s (E27, real model)
+  - [x] `openrouter.Provider.Stream`: SSE responses, tool-call deltas, usage; a stall
+    timeout aborts a call that makes no progress (outcome unknown, reservation kept)
+  - [x] `agentgate` streams and injects provider stalls; 3 × 1,000 workflows pass
+  - Deferred: streaming tokens to a user, keeping partial output of a stalled call.
 
 ## 11. Open questions
 

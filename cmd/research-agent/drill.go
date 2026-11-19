@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,6 +50,8 @@ func runDrill(args []string) error {
 	microUSD := fs.Int64("micro-usd", 500_000, "dollar budget")
 	timeout := fs.Duration("timeout", 20*time.Minute, "give up after this long")
 	fake := fs.Bool("fake", false, "rehearse offline: fake model and pages, no key, no network")
+	llmHeartbeat := fs.Duration("llm-heartbeat", 10*time.Second, "heartbeat timeout of model calls (0 = none: a killed call waits for -call-timeout)")
+	stream := fs.Bool("stream", true, "workers stream model responses (ADR-0022)")
 	_ = fs.Parse(args)
 	if *q == "" || *dir == "" {
 		return errors.New("-q and -dir are required")
@@ -121,7 +124,7 @@ func runDrill(args []string) error {
 		if crashAfter != "" {
 			env = append(env, "TENACITY_CRASH_AFTER="+crashAfter)
 		}
-		wargs := []string{"worker", "-server", srvURL, "-fallbacks", "", "-out", filepath.Join(*dir, "reports")}
+		wargs := []string{"worker", "-server", srvURL, "-fallbacks", "", "-out", filepath.Join(*dir, "reports"), "-stream=" + strconv.FormatBool(*stream)}
 		if *fake {
 			return start("worker", env, self, append(wargs, "-fake")...)
 		}
@@ -151,7 +154,7 @@ func runDrill(args []string) error {
 		return err
 	}
 	in := research.Input{Question: *q, Model: *model, Limits: agent.Limits{Tokens: 150_000, MicroUSD: *microUSD},
-		Prices: prices, ReasoningTokens: 3000, Call: agent.CallOptions{Timeout: *callTimeout}}
+		Prices: prices, ReasoningTokens: 3000, Call: agent.CallOptions{Timeout: *callTimeout, HeartbeatTimeout: *llmHeartbeat}}
 	if _, err := c.StartWorkflow(ctx, *id, research.WorkflowName, "default", in); err != nil {
 		return err
 	}

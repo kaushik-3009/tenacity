@@ -1307,9 +1307,10 @@ configuration, re-run at this commit:
   call (~0.3 s) is too short to hit reliably from outside. At the process level the
   effect is the same.
 * Recovery time after a killed LLM call is dominated by the configured activity
-  timeout (60 s here, 2 min by default). Heartbeats do not help, because a single
-  provider call cannot heartbeat mid-request. Streaming responses could, but they are
-  not implemented.
+  timeout (60 s here, 2 min by default), because no heartbeat timeout was set on model
+  calls. *Correction (E27): the claim first written here, that heartbeats cannot help,
+  was wrong. The worker heartbeats automatically while any activity runs; with a 10 s
+  heartbeat timeout, recovery took 8–9 s.*
 
 ## E25 — Group commit: 4–6× throughput under concurrency, crash safety unchanged · measured
 
@@ -1525,6 +1526,79 @@ pass (`checks.txt`). New store tests cover:
   power.
 * The fencing numbers are per lone transaction on a single shard.
 
+## E27 — A killed model call is retried in 8–9 s instead of ~60 s; streamed calls and stalls · measured
+
+* Date: 2026-11-19 05:05–05:14 UTC · LAPTOP-A · Go 1.27.4 · commit `7f759de` (branch
+  `m9/streaming-llm`) · ADR-0022.
+* Raw output in `docs/evidence/e27/`:
+  * gate: `agentgate-console.txt`, `agentgate-stream-seed{1,2,3}.json`;
+  * drills: `drill-console.txt`, `history-e27-{none,synth,plan2}.json`,
+    `live-{none,synth,plan}.md` (published reports).
+* The API key appears in none of them (checked with grep).
+
+**Correction to E24.** E24 said a killed model call is detected only by its start-to-close
+timeout, "because a single provider call cannot heartbeat mid-request". That was wrong.
+The worker sends heartbeats automatically while any activity runs. The research agent had
+never set a heartbeat timeout on its model calls, so it now does (default 10 s).
+
+**Real model, worker hard-killed mid-call** (OpenRouter free tier,
+`baidu/ernie-5.5-flash-preview:free`, the E24 question).
+* Command: `research-agent drill -phase {none,plan,synth} -llm-heartbeat 10s`, streaming
+  on, call timeout 60 s as in E24, killed processes down for 3 s.
+
+| run | fault | LLM activities (completed / failed) | first activity result after the kill | E24 |
+|---|---|---|---|---|
+| none | no fault | 12 / 0 | – | – |
+| plan (`-kill-after 500ms`) | worker hard-killed 1.1 s in, planning call in flight | 12 / 1 (`no heartbeat … within heartbeat timeout`) | **+9.3 s** | +59.8 s |
+| synth | worker hard-killed during the synthesis call | 13 / 1 (same) | **+8.0 s** | +57.9 s |
+
+* Every run finished and published a cited report.
+* The first `plan` attempt (default `-kill-after 2s`) missed its window: the planning
+  call returned before the kill. E24 had the same miss.
+* The synth run also had 12 Wikipedia reads rate-limited (HTTP 429); the engine retried
+  them.
+* **Provider-side check.** OpenRouter's `free_model_daily_requests.used` went from 3
+  (05:10:03) to 56 (05:14:10), i.e. **+53**. The four drill runs recorded 54 model-call
+  attempts (12 + 15 for the missed plan run + 14 + 13). The two killed attempts are
+  among them, and each was retried once. E24's gap was the same: 71 counted for 72
+  recorded.
+* Each recovery is n=1 per phase: a demonstration, not a distribution. It equals the
+  heartbeat timeout minus the time since the last heartbeat.
+
+**Streaming under the acceptance gate.** Command: `agentgate -workflows 1000 -workers 4
+-kill-every 1s -seed {1,2,3}`, with streaming on and `-p-stall 0.01`. A stalled response
+is billed, sends one event, then hangs. Workers abort after 500 ms without data.
+
+| seed | wall | worker deaths | streamed / stalled | billed (max per key) | ledger under billed | publish (effects / dup / missing / unwanted) | verify |
+|---|---|---|---|---|---|---|---|
+| 1 | 84.9 s | 219 | 11,563 / 126 | 11,563 (1) | 0 | 800 / 0 / 0 / 0 | 0 violations, 1,000 replayed |
+| 2 | 76.7 s | 205 | 11,531 / 111 | 11,531 (1) | 0 | 800 / 0 / 0 / 0 | 0 violations, 1,000 replayed |
+| 3 | 79.0 s | 230 | 11,644 / 100 | 11,644 (1) | 0 | 800 / 0 / 0 / 0 | 0 violations, 1,000 replayed |
+
+* All 3,000 workflows completed and all 3 runs PASS.
+* 337 stalled calls were aborted and retried. No call was billed twice. No workflow's
+  ledger was below what the provider billed.
+* Seed 2 has `with_finding_errors=1`: one sub-question's model calls failed every
+  attempt. The workflow still completed and its report says so; the gate allows this,
+  and E23 counted the same field.
+
+**Unit tests** (`sdk/agent/openrouter/stream_test.go`):
+* a round trip of text, two tool calls split across deltas, usage and model;
+* keep-alive comments and CRLF line endings;
+* a slow stream that is not a stall (1.2 s of data at 150 ms gaps, with a 300 ms
+  timeout);
+* stalls before headers and mid-stream, both outcome-unknown;
+* error events before output (not billed) and after output (unknown);
+* a truncated stream;
+* fallback to a JSON answer;
+* HTTP errors.
+
+**Limitations**
+* One machine and one free model.
+* The real provider never stalled during these runs, so stalls were exercised only
+  against the fake provider.
+* Drill recoveries are single runs.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1644,6 +1718,12 @@ Only claims fully backed by an entry above:
   laptop; power loss argued and unit-tested, not exercised.)
 * "Measured the cost of the shard-ownership fencing check: 20 µs of CPU per write
   transaction, under 1.5% of a durable commit." (E26)
+
+* "Cut recovery of a hard-killed agent's in-flight model call from about 60 s to 8–9 s
+  (real model, OpenRouter) by heartbeating model calls, and added streamed responses
+  with a stall timeout. Under the acceptance gate (3,000 workflows, 654 worker deaths,
+  337 injected provider stalls) no model call was billed twice and the budget ledger
+  never under-counted the provider." (E27; drill recoveries are single runs.)
 
 Not yet claimable: multi-machine deployment, timer *lag* figures,
 throughput on a server-class machine or Linux, and anything about model quality.

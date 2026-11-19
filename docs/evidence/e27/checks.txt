@@ -1,0 +1,50 @@
+== checks 2026-11-19T05:15:38Z commit 7f759de (+ uncommitted docs only)
+go version go1.27.4 windows/amd64
+== gofmt -l .
+exit=0
+== go vet ./...
+exit=0
+== staticcheck ./...
+exit=0
+== go build ./...
+exit=0
+== go test -count=1 -p 2 ./...
+?   	tenacity/api	[no test files]
+?   	tenacity/cmd/agentgate	[no test files]
+?   	tenacity/cmd/bench	[no test files]
+?   	tenacity/cmd/chaos	[no test files]
+?   	tenacity/cmd/fairbench	[no test files]
+?   	tenacity/cmd/raftsim	[no test files]
+?   	tenacity/cmd/research-agent	[no test files]
+?   	tenacity/cmd/tenacity	[no test files]
+?   	tenacity/cmd/timerbench	[no test files]
+?   	tenacity/examples	[no test files]
+ok  	tenacity/examples/research	1.201s
+?   	tenacity/internal/chaosapp	[no test files]
+?   	tenacity/internal/clock	[no test files]
+?   	tenacity/internal/cluster	[no test files]
+ok  	tenacity/internal/effector	0.433s
+ok  	tenacity/internal/kv	0.438s
+ok  	tenacity/internal/kvsim	5.061s
+ok  	tenacity/internal/linz	0.579s
+ok  	tenacity/internal/matching	0.574s
+ok  	tenacity/internal/meta	1.920s
+ok  	tenacity/internal/ownership	0.984s
+ok  	tenacity/internal/ownership/ownsim	8.513s
+ok  	tenacity/internal/raft	0.571s
+ok  	tenacity/internal/raftsim	12.384s
+ok  	tenacity/internal/server	0.600s
+ok  	tenacity/internal/store	3.319s
+ok  	tenacity/internal/verify	1.149s
+?   	tenacity/sdk/activity	[no test files]
+ok  	tenacity/sdk/agent	0.111s
+ok  	tenacity/sdk/agent/openrouter	3.029s
+?   	tenacity/sdk/client	[no test files]
+?   	tenacity/sdk/debugger	[no test files]
+ok  	tenacity/sdk/tracing	0.703s
+?   	tenacity/sdk/worker	[no test files]
+ok  	tenacity/sdk/workflow	0.574s
+ok  	tenacity/test/chaos	28.392s
+ok  	tenacity/test/integration	10.786s
+ok  	tenacity/test/property	2.545s
+exit=0
