@@ -105,7 +105,7 @@ func New(svc TaskService, opts Options) *Worker {
 // StickyStats reports how this worker's workflow tasks were executed.
 func (w *Worker) StickyStats() StickyStats {
 	st := StickyStats{Hits: w.sticky.hits.Load(), Replays: w.sticky.replays.Load(),
-		Stale: w.sticky.stale.Load(), Fetches: w.sticky.fetches.Load()}
+		Stale: w.sticky.stale.Load(), Fetches: w.sticky.fetches.Load(), Exec: time.Duration(w.sticky.execNanos.Load())}
 	if w.cache != nil {
 		st.Cached = w.cache.len()
 	}
@@ -224,7 +224,9 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 			}
 		}
 	}}
+	t0 := time.Now()
 	x, res, err := w.execute(ctx, fn, info, t, opts)
+	w.sticky.execNanos.Add(int64(time.Since(t0)))
 	if x != nil {
 		// Cached only once the completion is recorded (below); until then
 		// nobody else can reach it.

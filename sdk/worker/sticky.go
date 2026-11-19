@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"tenacity/sdk/workflow"
 )
@@ -94,8 +95,11 @@ type StickyStats struct {
 	Stale   int64 // had a cached execution that did not fit the history
 	Fetches int64 // got a tail without the execution and fetched the full history
 	Cached  int   // executions currently cached
+	// Exec is the total time spent turning workflow tasks into commands
+	// (continue or replay, including any full-history fetch).
+	Exec time.Duration
 }
 
 type stickyCounters struct {
-	hits, replays, stale, fetches atomic.Int64
+	hits, replays, stale, fetches, execNanos atomic.Int64
 }
