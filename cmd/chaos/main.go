@@ -728,6 +728,7 @@ loop:
 				continue
 			}
 			if len(running.Runs) == 0 {
+				fmt.Printf("  t=%5.1fs all workflows closed\n", time.Since(rep.StartedAt).Seconds())
 				break loop
 			}
 			if time.Since(lastProgress) > 10*time.Second {
