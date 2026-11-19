@@ -1,0 +1,91 @@
+== chaos on postgres, postgres SIGKILLed every 6-10s, seed 1 07:04:47 commit 41751d6
+pg-kill 1 down_ms=2720
+pg-kill 2 down_ms=2807
+pg-kill 3 down_ms=2955
+==== chaos exited rc=0
+  t= 33.6s all workflows closed
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+signals             sent=0 not_running=0 failed=0
+==== chaos report ====
+duration            33.6s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=24 self_crashes=58 map[after_activity:26 before_activity:21 before_wf_complete:11] (worker processes started=86)
+server kills        0
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=1042 applied=1000 dedup_hits=42 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=381 activity=288 workflow=93 unresolved=0 finished_by_holder=25
+recovery (all)      n=356 p50=1628ms p90=5024ms p99=8591ms max=11080ms mean=2435ms
+recovery (activity) n=265 p50=1480ms p90=4711ms p99=8393ms max=11080ms mean=2164ms
+recovery (wf task)  n=91 p50=2214ms p90=7281ms p99=9816ms max=9816ms mean=3225ms
+detect (activity)   n=265 p50=1077ms p90=1241ms p99=3654ms max=4192ms mean=1219ms
+server downtime     n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+server resume       n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+sticky              tail tasks=93 full tasks=2497 (events 337 / 24074) full-history fetches=0  (lower bound, ADR-0023)
+backlog             activity p50=0 p90=93 max=140 | workflow p50=393 p90=409 max=443  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=9823 replayed=500 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\tenacity-chaos-1661558674\report.json
+==== chaos exited rc=0
+== chaos on postgres, postgres SIGKILLed every 6-10s, seed 2 07:05:23 commit 41751d6
+pg-kill 1 down_ms=2611
+pg-kill 2 down_ms=2852
+pg-kill 3 down_ms=2716
+==== chaos exited rc=0
+  t= 35.4s all workflows closed
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+signals             sent=0 not_running=0 failed=0
+==== chaos report ====
+duration            35.4s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=28 self_crashes=60 map[after_activity:32 before_activity:17 before_wf_complete:11] (worker processes started=92)
+server kills        0
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=1045 applied=1000 dedup_hits=45 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=408 activity=318 workflow=90 unresolved=0 finished_by_holder=27
+recovery (all)      n=381 p50=2139ms p90=4826ms p99=9133ms max=9290ms mean=2787ms
+recovery (activity) n=295 p50=1737ms p90=4707ms p99=7921ms max=8719ms mean=2575ms
+recovery (wf task)  n=86 p50=2246ms p90=7983ms p99=9290ms max=9290ms mean=3517ms
+detect (activity)   n=295 p50=1083ms p90=3259ms p99=4048ms max=4283ms mean=1443ms
+server downtime     n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+server resume       n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+sticky              tail tasks=38 full tasks=2545 (events 173 / 24862) full-history fetches=0  (lower bound, ADR-0023)
+backlog             activity p50=0 p90=104 max=199 | workflow p50=429 p90=447 max=469  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=9842 replayed=500 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\tenacity-chaos-4054608475\report.json
+==== chaos exited rc=0
+== chaos on postgres, postgres SIGKILLed every 6-10s, seed 3 07:06:00 commit 41751d6
+pg-kill 1 down_ms=2897
+pg-kill 2 down_ms=2883
+pg-kill 3 down_ms=2949
+==== chaos exited rc=0
+  t= 37.0s all workflows closed
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+signals             sent=0 not_running=0 failed=0
+==== chaos report ====
+duration            37.0s
+workflows           started=500 completed=500 failed=0 lost=0 approved=500 approval_timed_out=0
+worker deaths       external_kills=31 self_crashes=64 map[after_activity:37 before_activity:15 before_wf_complete:12] (worker processes started=99)
+server kills        0
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=1048 applied=1000 dedup_hits=48 expected=1000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=425 activity=325 workflow=100 unresolved=0 finished_by_holder=31
+recovery (all)      n=394 p50=2005ms p90=4549ms p99=9332ms max=9894ms mean=2479ms
+recovery (activity) n=294 p50=1721ms p90=4160ms p99=6270ms max=6953ms mean=2121ms
+recovery (wf task)  n=100 p50=2267ms p90=6527ms p99=9887ms max=9894ms mean=3534ms
+detect (activity)   n=294 p50=1100ms p90=1304ms p99=4017ms max=4259ms mean=1290ms
+server downtime     n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+server resume       n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+sticky              tail tasks=24 full tasks=2577 (events 93 / 25002) full-history fetches=0  (lower bound, ADR-0023)
+backlog             activity p50=0 p90=74 max=131 | workflow p50=446 p90=483 max=487  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=500 events=9840 replayed=500 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\tenacity-chaos-1705105995\report.json
+==== chaos exited rc=0
+DONE

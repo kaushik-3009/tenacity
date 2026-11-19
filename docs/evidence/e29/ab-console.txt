@@ -1,0 +1,44 @@
+commit d0c862f 2026-11-19T06:27:15Z
+== rep=1 backend=sqlite 06:27:15
+chain    shards=4 inflight=1      35.3 wf/s ( 176.5 act/s)  e2e p50 24.2 ms p99 44.2 ms  dispatch p50 1.57 ms p99 5.11 ms  (n=353, failed=0, client_errors=0)  commits/s 856  batch 1.0  txs/wf 24.3  writes/wf 23.0  fsyncs/wf 12.0
+chain    shards=4 inflight=8      88.9 wf/s ( 444.5 act/s)  e2e p50 85.7 ms p99 145.4 ms  dispatch p50 4.20 ms p99 17.90 ms  (n=889, failed=0, client_errors=0)  commits/s 1477  batch 1.4  txs/wf 23.6  writes/wf 16.4  fsyncs/wf 9.8
+chain    shards=4 inflight=32     70.8 wf/s ( 354.0 act/s)  e2e p50 433.3 ms p99 784.6 ms  dispatch p50 16.80 ms p99 106.00 ms  (n=708, failed=0, client_errors=0)  commits/s 509  batch 3.4  txs/wf 24.5  writes/wf 7.1  fsyncs/wf 5.6
+starts   shards=4 clients=1      237.1 starts/s  latency p50 3.69 ms  p99 9.55 ms  (n=2371, errors=0)  commits/s 279  batch 1.0
+starts   shards=4 clients=16     799.2 starts/s  latency p50 17.42 ms  p99 70.86 ms  (n=7992, errors=0)  commits/s 307  batch 2.7
+starts   shards=4 clients=64    2051.1 starts/s  latency p50 23.07 ms  p99 109.58 ms  (n=20515, errors=0)  commits/s 255  batch 8.2
+== rep=1 backend=postgres 06:28:23
+chain    shards=4 inflight=1       4.1 wf/s (  20.5 act/s)  e2e p50 189.4 ms p99 599.2 ms  dispatch p50 11.93 ms p99 37.08 ms  (n=41, failed=0, client_errors=0)  commits/s 132  batch 1.0  txs/wf 32.2  writes/wf 23.3  fsyncs/wf 12.2
+chain    shards=4 inflight=8      13.5 wf/s (  67.5 act/s)  e2e p50 506.4 ms p99 802.0 ms  dispatch p50 27.21 ms p99 51.58 ms  (n=135, failed=0, client_errors=0)  commits/s 313  batch 1.1  txs/wf 26.6  writes/wf 22.9  fsyncs/wf 13.1
+chain    shards=4 inflight=32      8.7 wf/s (  43.5 act/s)  e2e p50 2567.2 ms p99 3331.7 ms  dispatch p50 129.78 ms p99 263.67 ms  (n=87, failed=0, client_errors=0)  commits/s 82  batch 3.5  txs/wf 32.7  writes/wf 9.0  fsyncs/wf 6.9
+starts   shards=4 clients=1      108.2 starts/s  latency p50 8.96 ms  p99 14.33 ms  (n=1082, errors=0)  commits/s 146  batch 1.0
+starts   shards=4 clients=16     495.3 starts/s  latency p50 30.99 ms  p99 67.90 ms  (n=4953, errors=0)  commits/s 207  batch 2.5
+starts   shards=4 clients=64     684.5 starts/s  latency p50 91.52 ms  p99 190.14 ms  (n=6846, errors=0)  commits/s 77  batch 9.1
+== rep=2 backend=sqlite 06:29:31
+chain    shards=4 inflight=1      19.4 wf/s (  97.0 act/s)  e2e p50 45.5 ms p99 68.7 ms  dispatch p50 3.13 ms p99 7.42 ms  (n=194, failed=0, client_errors=0)  commits/s 492  batch 1.0  txs/wf 25.4  writes/wf 23.1  fsyncs/wf 12.1
+chain    shards=4 inflight=8      26.0 wf/s ( 130.0 act/s)  e2e p50 255.1 ms p99 784.1 ms  dispatch p50 14.75 ms p99 72.14 ms  (n=260, failed=0, client_errors=0)  commits/s 545  batch 1.2  txs/wf 24.8  writes/wf 20.8  fsyncs/wf 11.9
+chain    shards=4 inflight=32     59.7 wf/s ( 298.5 act/s)  e2e p50 482.2 ms p99 722.9 ms  dispatch p50 20.35 ms p99 104.97 ms  (n=597, failed=0, client_errors=0)  commits/s 392  batch 3.7  txs/wf 24.6  writes/wf 6.5  fsyncs/wf 5.4
+starts   shards=4 clients=1      220.6 starts/s  latency p50 3.81 ms  p99 12.49 ms  (n=2206, errors=0)  commits/s 263  batch 1.0
+starts   shards=4 clients=16     866.0 starts/s  latency p50 16.58 ms  p99 55.98 ms  (n=8660, errors=0)  commits/s 332  batch 2.7
+starts   shards=4 clients=64    2055.6 starts/s  latency p50 23.69 ms  p99 96.59 ms  (n=20558, errors=0)  commits/s 255  batch 8.2
+== rep=2 backend=postgres 06:30:38
+chain    shards=4 inflight=1       4.8 wf/s (  24.0 act/s)  e2e p50 187.6 ms p99 235.4 ms  dispatch p50 11.75 ms p99 17.00 ms  (n=48, failed=0, client_errors=0)  commits/s 151  batch 1.0  txs/wf 31.4  writes/wf 23.5  fsyncs/wf 12.3
+chain    shards=4 inflight=8      14.1 wf/s (  70.5 act/s)  e2e p50 494.1 ms p99 893.8 ms  dispatch p50 26.06 ms p99 66.77 ms  (n=141, failed=0, client_errors=0)  commits/s 312  batch 1.2  txs/wf 26.3  writes/wf 21.6  fsyncs/wf 12.3
+chain    shards=4 inflight=32      7.7 wf/s (  38.5 act/s)  e2e p50 2992.9 ms p99 4139.1 ms  dispatch p50 130.90 ms p99 287.22 ms  (n=77, failed=0, client_errors=0)  commits/s 75  batch 3.5  txs/wf 34.2  writes/wf 9.4  fsyncs/wf 7.5
+starts   shards=4 clients=1      115.8 starts/s  latency p50 7.99 ms  p99 23.69 ms  (n=1158, errors=0)  commits/s 154  batch 1.0
+starts   shards=4 clients=16     489.4 starts/s  latency p50 31.32 ms  p99 70.72 ms  (n=4894, errors=0)  commits/s 205  batch 2.5
+starts   shards=4 clients=64     626.9 starts/s  latency p50 95.08 ms  p99 209.88 ms  (n=6270, errors=0)  commits/s 73  batch 8.7
+== rep=3 backend=sqlite 06:31:45
+chain    shards=4 inflight=1      18.2 wf/s (  91.0 act/s)  e2e p50 49.0 ms p99 70.6 ms  dispatch p50 3.22 ms p99 7.33 ms  (n=182, failed=0, client_errors=0)  commits/s 464  batch 1.0  txs/wf 25.5  writes/wf 23.1  fsyncs/wf 12.1
+chain    shards=4 inflight=8      32.1 wf/s ( 160.5 act/s)  e2e p50 239.1 ms p99 367.9 ms  dispatch p50 11.82 ms p99 39.70 ms  (n=321, failed=0, client_errors=0)  commits/s 592  batch 1.3  txs/wf 24.4  writes/wf 18.1  fsyncs/wf 10.6
+chain    shards=4 inflight=32     64.0 wf/s ( 320.0 act/s)  e2e p50 449.2 ms p99 557.2 ms  dispatch p50 19.26 ms p99 94.97 ms  (n=640, failed=0, client_errors=0)  commits/s 425  batch 3.7  txs/wf 24.7  writes/wf 6.6  fsyncs/wf 5.6
+starts   shards=4 clients=1      260.0 starts/s  latency p50 3.56 ms  p99 8.20 ms  (n=2600, errors=0)  commits/s 302  batch 1.0
+starts   shards=4 clients=16     851.4 starts/s  latency p50 16.93 ms  p99 57.26 ms  (n=8515, errors=0)  commits/s 325  batch 2.7
+starts   shards=4 clients=64    2288.0 starts/s  latency p50 22.25 ms  p99 91.04 ms  (n=22882, errors=0)  commits/s 269  batch 8.6
+== rep=3 backend=postgres 06:32:53
+chain    shards=4 inflight=1       4.6 wf/s (  23.0 act/s)  e2e p50 188.7 ms p99 304.1 ms  dispatch p50 11.71 ms p99 30.83 ms  (n=46, failed=0, client_errors=0)  commits/s 146  batch 1.0  txs/wf 31.7  writes/wf 23.5  fsyncs/wf 12.3
+chain    shards=4 inflight=8      15.1 wf/s (  75.5 act/s)  e2e p50 474.5 ms p99 744.6 ms  dispatch p50 25.26 ms p99 52.00 ms  (n=151, failed=0, client_errors=0)  commits/s 338  batch 1.1  txs/wf 25.4  writes/wf 22.1  fsyncs/wf 12.5
+chain    shards=4 inflight=32      8.1 wf/s (  40.5 act/s)  e2e p50 2671.8 ms p99 3866.2 ms  dispatch p50 135.88 ms p99 309.28 ms  (n=81, failed=0, client_errors=0)  commits/s 71  batch 3.6  txs/wf 31.9  writes/wf 8.5  fsyncs/wf 7.1
+starts   shards=4 clients=1       96.1 starts/s  latency p50 9.46 ms  p99 28.65 ms  (n=961, errors=0)  commits/s 132  batch 1.0
+starts   shards=4 clients=16     503.7 starts/s  latency p50 30.43 ms  p99 70.25 ms  (n=5037, errors=0)  commits/s 208  batch 2.5
+starts   shards=4 clients=64     647.6 starts/s  latency p50 99.09 ms  p99 181.68 ms  (n=6477, errors=0)  commits/s 73  batch 9.0
+DONE

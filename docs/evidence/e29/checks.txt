@@ -1,0 +1,56 @@
+commit a8219a9 2026-11-19T07:07:39Z (docs uncommitted)
+== gofmt -l .
+rc=0
+== go vet ./...
+rc=0
+== staticcheck ./...
+rc=0
+== go build ./...
+rc=0
+== go test -count=1 -p 2 ./...  (07:12:11)
+?   	tenacity/api	[no test files]
+?   	tenacity/cmd/agentgate	[no test files]
+?   	tenacity/cmd/bench	[no test files]
+?   	tenacity/cmd/chaos	[no test files]
+?   	tenacity/cmd/fairbench	[no test files]
+?   	tenacity/cmd/raftsim	[no test files]
+?   	tenacity/cmd/research-agent	[no test files]
+?   	tenacity/cmd/tenacity	[no test files]
+?   	tenacity/cmd/timerbench	[no test files]
+?   	tenacity/examples	[no test files]
+ok  	tenacity/examples/research	1.196s
+?   	tenacity/internal/chaosapp	[no test files]
+?   	tenacity/internal/clock	[no test files]
+?   	tenacity/internal/cluster	[no test files]
+ok  	tenacity/internal/effector	0.452s
+ok  	tenacity/internal/kv	0.395s
+ok  	tenacity/internal/kvsim	5.620s
+ok  	tenacity/internal/linz	0.522s
+ok  	tenacity/internal/matching	0.560s
+ok  	tenacity/internal/meta	2.029s
+ok  	tenacity/internal/ownership	1.134s
+ok  	tenacity/internal/ownership/ownsim	10.334s
+ok  	tenacity/internal/raft	0.528s
+ok  	tenacity/internal/raftsim	14.733s
+ok  	tenacity/internal/server	0.680s
+ok  	tenacity/internal/store	2.723s
+ok  	tenacity/internal/verify	0.308s
+?   	tenacity/sdk/activity	[no test files]
+ok  	tenacity/sdk/agent	0.274s
+ok  	tenacity/sdk/agent/openrouter	3.249s
+?   	tenacity/sdk/client	[no test files]
+?   	tenacity/sdk/debugger	[no test files]
+ok  	tenacity/sdk/tracing	0.642s
+ok  	tenacity/sdk/worker	1.261s
+ok  	tenacity/sdk/workflow	0.790s
+ok  	tenacity/test/chaos	24.860s
+ok  	tenacity/test/integration	10.952s
+ok  	tenacity/test/property	2.755s
+rc=0
+== TENACITY_TEST_POSTGRES=<local> go test -count=1 -p 1 ./internal/store  (07:13:09)
+ok  	tenacity/internal/store	5.027s
+rc=0
+== TENACITY_TEST_POSTGRES=<local> TENACITY_TEST_BACKEND=postgres go test -count=1 -p 1 ./test/integration  (07:13:16)
+ok  	tenacity/test/integration	16.024s
+rc=0
+== -v recount: 19 '--- PASS' lines naming postgres/PG, 0 '--- SKIP' in ./internal/store with TENACITY_TEST_POSTGRES set

@@ -1697,6 +1697,116 @@ pass (`checks.txt`). New tests:
 * `TestNonDeterminismBlocksRun` runs without the cache. A cached run keeps its code
   until the worker restarts (ADR-0023).
 
+## E29 — Postgres backend: as fast as SQLite next to it, and crash tests pass with Postgres itself killed · measured
+
+* Date: 2026-11-19 06:27–07:13 UTC · LAPTOP-A (8 logical CPUs) · Go 1.27.4 · branch
+  `m11/postgres` · ADR-0024.
+* Postgres: `postgres:17.12` in Docker Desktop 29.9.3 (Linux VM: 8 CPUs, 5 GB; container
+  `--memory 1g`), `fsync=on`, `synchronous_commit=on`, `wal_sync_method=fdatasync`, 4
+  shards = 4 schemas. Started by `scripts/pg-dev.sh`.
+* Commits:
+  * native A/B at `d0c862f`;
+  * in-VM costs and A/B, and the server-kill crash runs, at `eb8424b`;
+  * Postgres-kill crash runs: 500 workflows at `41751d6`, the fix they needed; 1,000
+    workflows at `a8219a9`, which only changes flag help text.
+* Raw output in `docs/evidence/e29/`:
+  * native A/B: `ab-console.txt`, `{chain,starts}-{sqlite,postgres}-{1,2,3}.json`;
+  * in-VM costs and A/B: `vm-ab-console.txt`, `vm/*.json`;
+  * native costs: `pg-costs.txt`;
+  * crash runs: `crash-console.txt` (server kills; its last run is the failure described
+    below), `pgkill-console.txt`, `pgkill-1000-console.txt`, `chaos-pg-*.json`,
+    `chaos-pgkill-w{500,1000}-s*.json`;
+  * checks: `checks.txt`.
+
+**What one database operation costs.** `go test -bench PG ./internal/store`, 3 runs each.
+These measure Postgres alone, not Tenacity code; the native file records no commit.
+
+| | round trip | synced commit | `synchronous_commit=off` commit |
+|---|---|---|---|
+| from Windows, through Docker Desktop's port forward | 0.81–0.87 ms | 2.4–2.9 ms | 0.61–0.70 ms |
+| from a container in the same VM | 0.14–0.17 ms | 1.43–1.51 ms | 0.15–0.16 ms |
+
+* From Windows, every round trip costs 0.8 ms of port forwarding, as much as a SQLite
+  commit without fsync. That is a property of this setup, not of Postgres.
+
+**A/B from Windows** (`d0c862f`, before round trips were cut). Command:
+`bench [-postgres DSN] -scenario chain -inflight 1,8,32 -duration 10s -warmup 2s` and
+`-scenario starts -clients 1,16,64 -duration 10s`; backends alternated, 3 reps, medians.
+SQLite on the laptop's NVMe disk, Postgres in the VM.
+
+| | chain wf/s at 1 / 8 / 32 in flight | starts/s at 1 / 16 / 64 clients |
+|---|---|---|
+| SQLite | 19.4 / 32.1 / 64.0 | 237 / 851 / 2,056 |
+| Postgres | 4.6 / 14.1 / 8.1 | 108 / 495 / 648 |
+
+* This compares a local file with a database behind a 0.8 ms network hop. It led to
+  `eb8424b`, which sends several statements per round trip: `BEGIN` with its settings,
+  each `RELEASE` with the next `SAVEPOINT`, and `COMMIT` with the "did it write" query.
+
+**A/B next to the database** (`eb8424b`). Server and bench both run in containers in the
+same VM, so both backends write to the VM's virtual disk and Postgres is one container
+network hop away. Same commands, alternated, 3 reps, medians; p50 from the median run.
+
+| | chain wf/s at 1 / 8 / 32 in flight | chain e2e p50 | starts/s at 1 / 16 / 64 clients | starts p50 |
+|---|---|---|---|---|
+| SQLite | 9.8 / 20.5 / 46.6 | 92 / 342 / 615 ms | 122 / 620 / 1,928 | 7.7 / 24.9 / 29.7 ms |
+| Postgres | 11.6 / 34.4 / 46.2 | 76 / 206 / 644 ms | 189 / 1,076 / 1,936 | 5.1 / 14.0 / 31.6 ms |
+
+* **Here Postgres is as fast as SQLite or faster.** At 32 in flight and 64 clients both
+  backends are equal, within run-to-run noise.
+* Postgres is faster at low concurrency because its synced commit (1.4–1.5 ms) is
+  cheaper than SQLite's fsync on the VM's disk, not because of anything in Tenacity.
+* SQLite's first rep in each column ran in the disk's fast warm phase (18.0 and 47.6
+  wf/s at 1 and 8 in flight). The median sets it aside. One Postgres rep at 32 in flight
+  was 28.7 wf/s.
+* Commits per workflow are the same on both backends (12 fsyncs and 25–28 transactions
+  for a 5-step chain at 1 in flight), as the shared group commit predicts.
+
+**Crash tests on Postgres** (every run PASS, 0 invariant violations, every run replayed;
+the E26 settings, plus `-postgres`):
+
+| run | workflows | faults | effects dup / missing / unexpected |
+|---|---|---|---|
+| `chaos -server-kill-every 5s`, seeds 1–3 | 3 × 500 | 17 server kills, 294 worker deaths | 0 / 0 / 0 of 3,000 |
+| `chaos -server-kill-every 1s -server-down 300ms`, seeds 1–3 | 3 × 1,000 | **396 server kills**, 796 worker deaths | 0 / 0 / 0 of 6,000 |
+| Postgres SIGKILLed every 6–10 s (`docker kill -s KILL`, then start), seeds 1–3 | 3 × 500 | **9 Postgres crashes** (down 2.6–3.0 s each), 265 worker deaths | 0 / 0 / 0 of 3,000 |
+| the same, seeds 1–3 | 3 × 1,000 | **20 Postgres crashes** (down 2.8–4.2 s each), 586 worker deaths | 0 / 0 / 0 of 6,000 |
+
+* **Killing Postgres found a bug.** The first such run (seed 1 at `eb8424b`) aborted:
+  `StartWorkflow` returned `internal: conn closed` while Postgres was down. Clients do
+  not retry "internal".
+* Commit `41751d6` maps lost connections (refused, closed, EOF, SQLSTATE 08xxx, 57P0x,
+  53300) to "unavailable" (HTTP 503), which clients retry. Every API operation is safe
+  to retry, even after a `COMMIT` whose outcome is unknown. Tested by `TestIsUnavailable`,
+  `TestStoreUnavailableIsRetryable`, and by `TestPGTokenFloorRisesOnReconnect`, which
+  terminates the writer's backend.
+* Each Postgres kill is a real crash: the postmaster dies and Postgres runs crash
+  recovery on start. Workers keep being killed as usual. Kills stop once every workflow
+  has closed, before the harness verifies.
+* `synchronous_commit=off` commits (lease grants) may be lost in such a crash. That is
+  the case the per-boot token floor exists for, and it is now exercised: the writer
+  reconnects after every kill and raises the floor.
+
+**Checks:** gofmt, go vet, staticcheck, go build, `go test -count=1 -p 2 ./...`, and the
+store and integration suites on Postgres all pass (`checks.txt`). New tests:
+* the 5 generic store tests and the fencing test run on both backends;
+* `TestPGTokenFloorRisesOnReconnect`, `TestPGRelaxedCommitMode`,
+  `TestPGGroupCommitIsolatesFailures`, `TestPGShardCountIsFixedAndDataPersists`;
+* `TestPathWithURIDelimiters`: a `#` in a SQLite path truncated the file URI. Found
+  when repeated subtests (`name#01`) shared a file.
+
+**Limitations**
+* One laptop, Docker Desktop. Postgres's fsyncs go to a virtual disk; a database host
+  would be slower per round trip and its disk different. The in-VM A/B puts both
+  backends on that same disk, so it compares them fairly but says nothing about a real
+  deployment.
+* The native A/B is from before `eb8424b`. The native runs after it were single runs and
+  are not used.
+* Postgres was killed, not its machine: the VM kept its page cache, so this exercised
+  Postgres's crash recovery but not power loss.
+* One writer connection per shard. Concurrency inside a shard and cluster mode on
+  Postgres are not implemented (ADR-0024).
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1829,6 +1939,14 @@ Only claims fully backed by an entry above:
   1.9× (50 steps) and 3.5× (200 steps); crash tests passed with the cache on (101 server
   kills, 0 duplicate or missing effects out of 11,000)." (E28; one laptop, medians of 3
   interleaved runs; no change at full durability, where fsync dominates.)
+* "Added a Postgres storage backend (one schema and one writer connection per shard, so
+  the transaction model and group commit carry over unchanged). Next to the database it
+  matched or beat SQLite (starts from 16 clients 1,076/s vs 620/s). The crash tests pass
+  on it, including 396 server kills and 29 SIGKILLs of Postgres itself mid-run, with 0
+  duplicate or missing effects out of 18,000; killing Postgres found and fixed a bug
+  where lost connections were reported as non-retryable." (E29; one laptop, Postgres in
+  Docker Desktop's VM; medians of 3 interleaved runs.)
 
-Not yet claimable: multi-machine deployment, timer *lag* figures,
+
+Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,
 throughput on a server-class machine or Linux, and anything about model quality.
