@@ -32,7 +32,10 @@ go build -o bin/tenacity ./cmd/tenacity
 
 The server batches concurrent commits on each shard into one fsync (group commit,
 [ADR-0020](docs/ADR/0020-group-commit.md)); `-group-commit=false` turns it off. On one disk,
-fewer shards give bigger batches: 2 shards beat 8 in E25.
+fewer shards give bigger batches: 2 shards beat 8 in E25. Leases and heartbeats commit
+without fsync ([ADR-0021](docs/ADR/0021-relaxed-lease-commits.md)): they survive process
+crashes but not power loss, which only means a task is leased again; `-relaxed-leases=false`
+turns that off.
 
 ## Writing a workflow
 

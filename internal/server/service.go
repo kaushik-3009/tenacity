@@ -162,6 +162,8 @@ type Service struct {
 	// nil = single-node mode, every shard served.
 	owned    []atomic.Bool
 	onFenced func(shard int)
+
+	ops [numOps]atomic.Int64 // transactions per operation (StoreStats)
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -282,7 +284,7 @@ func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowReques
 	}
 	shard, _ := s.shardFor(req.WorkflowID)
 	var ob outbox
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opStart, func(tx store.Tx) error {
 		if err := tx.InsertRun(run); err != nil {
 			return err
 		}
@@ -368,7 +370,7 @@ func (s *Service) PollWorkflowTask(ctx context.Context, req api.PollRequest) (*a
 func (s *Service) leaseWorkflowTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.WorkflowTask, error) {
 	var out *api.WorkflowTask
 	shard := ref.Shard
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opLeaseWorkflow, func(tx store.Tx) error {
 		t, ok, err := tx.LeaseTask(ref.TaskID, req.WorkerID, now, now.Add(s.cfg.WorkflowTaskTimeout))
 		if err != nil || !ok {
 			s.requeueIfPending(store.KindWorkflow, req.TaskQueue, shard, t)
@@ -406,7 +408,7 @@ func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*a
 func (s *Service) leaseActivityTask(ctx context.Context, ref matching.Ref, req api.PollRequest, now time.Time) (*api.ActivityTask, error) {
 	var out *api.ActivityTask
 	shard := ref.Shard
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opLeaseActivity, func(tx store.Tx) error {
 		// The lease must not outlive start-to-close, but we only know the
 		// timeout after reading the payload; lease with the default first
 		// and fix it up in the same transaction.
@@ -513,12 +515,12 @@ func leasedTask(tx store.Tx, kind store.TaskKind, id, token int64) (store.Task, 
 
 // onTaskShard runs fn in a transaction on the shard that owns the global
 // task ID, passing the shard-local ID.
-func (s *Service) onTaskShard(ctx context.Context, globalID int64, fn func(tx store.Tx, localID int64) error) error {
+func (s *Service) onTaskShard(ctx context.Context, globalID int64, op txOp, fn func(tx store.Tx, localID int64) error) error {
 	shard, local, err := s.splitTaskID(globalID)
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, shard, func(tx store.Tx) error { return fn(tx, local) })
+	return s.tx(ctx, shard, op, func(tx store.Tx) error { return fn(tx, local) })
 }
 
 // CompleteWorkflowTask records the commands produced by a workflow task.
@@ -527,7 +529,7 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	var ob outbox
 	var startedTimer, rejected bool
 	shard, _, _ := s.splitTaskID(req.TaskID)
-	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+	err := s.onTaskShard(ctx, req.TaskID, opCompleteWorkflow, func(tx store.Tx, localID int64) error {
 		ob, startedTimer, rejected = nil, false, false
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
@@ -695,7 +697,7 @@ func (s *Service) SignalWorkflow(ctx context.Context, workflowID string, req api
 	now := s.clk.Now()
 	shard, _ := s.shardFor(workflowID)
 	var ob outbox
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opSignal, func(tx store.Tx) error {
 		ob = nil
 		// Resolve inside the transaction so the run can't close between
 		// the lookup and the append. (Never use st.* here: the shard has a
@@ -728,7 +730,7 @@ func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTask
 	now := s.clk.Now()
 	var ob outbox
 	shard, _, _ := s.splitTaskID(req.TaskID)
-	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+	err := s.onTaskShard(ctx, req.TaskID, opFailWorkflow, func(tx store.Tx, localID int64) error {
 		ob = nil
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
@@ -756,7 +758,7 @@ func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActi
 	now := s.clk.Now()
 	var ob outbox
 	shard, _, _ := s.splitTaskID(req.TaskID)
-	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+	err := s.onTaskShard(ctx, req.TaskID, opCompleteActivity, func(tx store.Tx, localID int64) error {
 		ob = nil
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
@@ -798,7 +800,7 @@ func (s *Service) FailActivityTask(ctx context.Context, req api.FailActivityTask
 	now := s.clk.Now()
 	var ob outbox
 	shard, _, _ := s.splitTaskID(req.TaskID)
-	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+	err := s.onTaskShard(ctx, req.TaskID, opFailActivity, func(tx store.Tx, localID int64) error {
 		ob = nil
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
@@ -863,7 +865,7 @@ func (s *Service) applyActivityFailure(tx store.Tx, shard int, task store.Task, 
 // error tells the worker its attempt was given away and it should stop.
 func (s *Service) RecordActivityHeartbeat(ctx context.Context, req api.HeartbeatRequest) error {
 	now := s.clk.Now()
-	err := s.onTaskShard(ctx, req.TaskID, func(tx store.Tx, localID int64) error {
+	err := s.onTaskShard(ctx, req.TaskID, opHeartbeat, func(tx store.Tx, localID int64) error {
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -934,7 +936,7 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
 	var ob outbox
 	var n int
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opReap, func(tx store.Tx) error {
 		ob = nil
 		expired, err := tx.ExpiredLeases(now, 256)
 		if err != nil {

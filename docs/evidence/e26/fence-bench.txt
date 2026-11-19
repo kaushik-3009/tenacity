@@ -1,0 +1,31 @@
+== go test -run '^$' -bench BenchmarkTxFencing -benchtime 2s -count 6 ./internal/store  2026-11-19T04:54:56Z commit 924a887 (+ uncommitted fence_bench_test.go)
+goos: windows
+goarch: amd64
+pkg: tenacity/internal/store
+cpu: Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   19022	    115225 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   19838	    128858 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   19953	    115031 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   17982	    123018 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   21313	    113168 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=false-8         	   20977	    118304 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   19537	    130763 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   19318	    124590 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   18496	    138561 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   16675	    144617 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   16657	    145272 ns/op
+BenchmarkTxFencing/sync=OFF/fenced=true-8          	   15794	    156355 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1689	   1402932 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1820	   1440620 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1644	   1373572 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1815	   1415526 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1638	   1449955 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8        	    1670	   1441151 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1731	   1394829 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1758	   3039986 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	     747	   3314899 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	     751	   3087912 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	     769	   3326742 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	     698	   3114840 ns/op
+PASS
+ok  	tenacity/internal/store	83.485s

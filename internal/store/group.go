@@ -29,15 +29,16 @@ type committer struct {
 	once  sync.Once
 	stats struct {
 		sync.Mutex
-		batches, txs int64
-		hist         [8]int64 // batch sizes 1, 2-3, 4-7, ..., 128+
+		batches, empty, relaxed, txs int64
+		hist                         [8]int64 // batch sizes 1, 2-3, 4-7, ..., 128+
 	}
 }
 
 type txReq struct {
-	ctx context.Context
-	fn  func(Tx) error
-	out chan error
+	ctx     context.Context
+	fn      func(Tx) error
+	out     chan error
+	relaxed bool // TxRelaxed: may commit without fsync (ADR-0021)
 }
 
 // panicError carries a panic from fn back to the caller's goroutine.
@@ -55,8 +56,8 @@ func newCommitter(s *SQLite, max int) *committer {
 	return c
 }
 
-func (c *committer) do(ctx context.Context, fn func(Tx) error) error {
-	r := &txReq{ctx: ctx, fn: fn, out: make(chan error, 1)}
+func (c *committer) do(ctx context.Context, fn func(Tx) error, relaxed bool) error {
+	r := &txReq{ctx: ctx, fn: fn, out: make(chan error, 1), relaxed: relaxed}
 	select {
 	case c.reqs <- r:
 	case <-ctx.Done():
@@ -116,15 +117,21 @@ func (c *committer) loop() {
 				break fill
 			}
 		}
-		c.run(batch)
-		c.record(len(batch))
+		wrote, relaxed := c.run(batch)
+		c.record(len(batch), wrote, relaxed)
 	}
 }
 
-func (c *committer) record(n int) {
+func (c *committer) record(n int, wrote, relaxed bool) {
 	c.stats.Lock()
 	defer c.stats.Unlock()
 	c.stats.batches++
+	switch {
+	case !wrote:
+		c.stats.empty++
+	case relaxed:
+		c.stats.relaxed++
+	}
 	c.stats.txs += int64(n)
 	b := 0
 	for n > 1 && b < len(c.stats.hist)-1 {
@@ -137,6 +144,8 @@ func (c *committer) record(n int) {
 // GroupStats reports group-commit counters (zero with NoGroupCommit).
 type GroupStats struct {
 	Batches int64    `json:"batches"`
+	Empty   int64    `json:"empty"`   // batches that changed no rows: no WAL frames, so no fsync
+	Relaxed int64    `json:"relaxed"` // batches that wrote but committed without fsync (ADR-0021)
 	Txs     int64    `json:"txs"`
 	Hist    [8]int64 `json:"batch_size_hist"` // sizes 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+
 }
@@ -149,15 +158,28 @@ func (s *SQLite) GroupStats() GroupStats {
 	st := &s.group.stats
 	st.Lock()
 	defer st.Unlock()
-	return GroupStats{Batches: st.batches, Txs: st.txs, Hist: st.hist}
+	return GroupStats{Batches: st.batches, Empty: st.empty, Relaxed: st.relaxed, Txs: st.txs, Hist: st.hist}
 }
 
-// run executes one batch and delivers every outcome.
-func (c *committer) run(batch []*txReq) {
+// run executes one batch, delivers every outcome and reports whether the
+// batch changed any rows.
+func (c *committer) run(batch []*txReq) (wrote, relaxed bool) {
+	// A batch commits without fsync only if every call in it allows that.
+	relaxed = c.s.relax
+	for _, r := range batch {
+		relaxed = relaxed && r.relaxed
+	}
+	if err := c.s.setSync(relaxed); err != nil {
+		for _, r := range batch {
+			r.out <- err
+		}
+		return false, false
+	}
 	if len(batch) == 1 {
 		r := batch[0]
-		r.out <- c.callOnce(r)
-		return
+		err, w := c.callOnce(r)
+		r.out <- err
+		return w, relaxed
 	}
 	results := make([]error, len(batch))
 	fail := func(err error) {
@@ -168,8 +190,9 @@ func (c *committer) run(batch []*txReq) {
 	tx, err := c.s.begin(context.Background())
 	if err != nil {
 		fail(err)
-		return
+		return false, false
 	}
+	before := totalChanges(tx)
 	for i, r := range batch {
 		if err := r.ctx.Err(); err != nil {
 			results[i] = err // gave up while queued: never ran
@@ -178,9 +201,9 @@ func (c *committer) run(batch []*txReq) {
 		if _, err := tx.Exec(`SAVEPOINT g`); err != nil {
 			_ = tx.Rollback()
 			fail(err)
-			return
+			return false, false
 		}
-		if err := call(r.fn, &sqliteTx{tx: tx}); err != nil {
+		if err := call(r.fn, &sqliteTx{tx: tx, tokenBase: c.s.tokenBase}); err != nil {
 			results[i] = err
 			if _, rerr := tx.Exec(`ROLLBACK TO g`); rerr != nil {
 				_ = tx.Rollback()
@@ -191,9 +214,10 @@ func (c *committer) run(batch []*txReq) {
 		if _, err := tx.Exec(`RELEASE g`); err != nil {
 			_ = tx.Rollback()
 			fail(err)
-			return
+			return false, false
 		}
 	}
+	wrote = before < 0 || totalChanges(tx) != before
 	if err := tx.Commit(); err != nil {
 		// Nothing in the batch is durable; calls that failed on their own
 		// keep their own error.
@@ -206,14 +230,35 @@ func (c *committer) run(batch []*txReq) {
 	for i, r := range batch {
 		r.out <- results[i]
 	}
+	return wrote, relaxed
 }
 
 // callOnce runs a lone request as a plain transaction.
-func (c *committer) callOnce(r *txReq) error {
+func (c *committer) callOnce(r *txReq) (err error, wrote bool) {
 	if err := r.ctx.Err(); err != nil {
-		return err
+		return err, false
 	}
-	return c.s.txOnce(r.ctx, func(tx Tx) error { return call(r.fn, tx) })
+	tx, err := c.s.begin(r.ctx)
+	if err != nil {
+		return err, false
+	}
+	before := totalChanges(tx)
+	if err := call(r.fn, &sqliteTx{tx: tx, tokenBase: c.s.tokenBase}); err != nil {
+		_ = tx.Rollback()
+		return err, false
+	}
+	wrote = before < 0 || totalChanges(tx) != before
+	return tx.Commit(), wrote
+}
+
+// totalChanges is SQLite's count of rows changed on this connection; -1 if
+// it cannot be read (then the batch counts as having written).
+func totalChanges(q querier) int64 {
+	var n int64
+	if err := q.QueryRow(`SELECT total_changes()`).Scan(&n); err != nil {
+		return -1
+	}
+	return n
 }
 
 // call runs fn, turning a panic into a panicError for the caller.

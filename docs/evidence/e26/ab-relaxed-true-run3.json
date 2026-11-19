@@ -1,0 +1,181 @@
+{
+  "date": "2026-11-19T04:37:47Z",
+  "commit": "fa058784a5195bc5b8702fb1cdcb9625a00afeeb",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "relaxed_leases": true,
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 1,
+      "pollers_per_kind": 16,
+      "seconds": 15,
+      "completed": 262,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 17.466666666666665,
+      "activities_per_sec": 87.33333333333333,
+      "end_to_end_latency": {
+        "n": 262,
+        "p50_ms": 51.152,
+        "p90_ms": 60.861,
+        "p99_ms": 92.809,
+        "max_ms": 135.385
+      },
+      "activity_dispatch_latency": {
+        "n": 1313,
+        "p50_ms": 3.517,
+        "p90_ms": 4.685,
+        "p99_ms": 11.196,
+        "max_ms": 21.382
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 6685,
+        "writes": 6042,
+        "synced": 3152,
+        "txs": 6686,
+        "commits_per_sec": 445.6666666666667,
+        "mean_batch": 1.0001495886312641,
+        "writes_per_unit": 23.061068702290076,
+        "synced_per_unit": 12.030534351145038,
+        "txs_per_unit": 25.519083969465647,
+        "txs_by_op": {
+          "complete_activity_task": 1313,
+          "complete_workflow_task": 1577,
+          "fire_timers": 58,
+          "lease_activity_task": 1313,
+          "lease_workflow_task": 1578,
+          "reap": 584,
+          "start": 263
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 5.011450381679389,
+          "complete_workflow_task": 6.019083969465649,
+          "fire_timers": 0.22137404580152673,
+          "lease_activity_task": 5.011450381679389,
+          "lease_workflow_task": 6.022900763358779,
+          "reap": 2.2290076335877864,
+          "start": 1.0038167938931297
+        }
+      }
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 15,
+      "completed": 529,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 35.266666666666666,
+      "activities_per_sec": 176.33333333333334,
+      "end_to_end_latency": {
+        "n": 529,
+        "p50_ms": 208.701,
+        "p90_ms": 305.333,
+        "p99_ms": 404.827,
+        "max_ms": 453.346
+      },
+      "activity_dispatch_latency": {
+        "n": 2680,
+        "p50_ms": 10.807,
+        "p90_ms": 17.33,
+        "p99_ms": 34.136,
+        "max_ms": 89.985
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 8922,
+        "writes": 8671,
+        "synced": 5202,
+        "txs": 12853,
+        "commits_per_sec": 594.8,
+        "mean_batch": 1.4405962788612419,
+        "writes_per_unit": 16.391304347826086,
+        "synced_per_unit": 9.833648393194707,
+        "txs_per_unit": 24.296786389413988,
+        "txs_by_op": {
+          "complete_activity_task": 2680,
+          "complete_workflow_task": 3219,
+          "fire_timers": 58,
+          "lease_activity_task": 2687,
+          "lease_workflow_task": 3228,
+          "reap": 444,
+          "start": 537
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 5.066162570888469,
+          "complete_workflow_task": 6.085066162570889,
+          "fire_timers": 0.10964083175803403,
+          "lease_activity_task": 5.079395085066163,
+          "lease_workflow_task": 6.102079395085066,
+          "reap": 0.8393194706994329,
+          "start": 1.0151228733459357
+        }
+      }
+    },
+    {
+      "shards": 4,
+      "activities_per_workflow": 5,
+      "workflows_in_flight": 32,
+      "pollers_per_kind": 16,
+      "seconds": 15,
+      "completed": 982,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 65.46666666666667,
+      "activities_per_sec": 327.3333333333333,
+      "end_to_end_latency": {
+        "n": 982,
+        "p50_ms": 450.145,
+        "p90_ms": 540.184,
+        "p99_ms": 590.735,
+        "max_ms": 614.894
+      },
+      "activity_dispatch_latency": {
+        "n": 5063,
+        "p50_ms": 18.878,
+        "p90_ms": 25.902,
+        "p99_ms": 94.027,
+        "max_ms": 163.976
+      },
+      "warmup_seconds": 2,
+      "commits": {
+        "commits": 6622,
+        "writes": 6581,
+        "synced": 5465,
+        "txs": 23733,
+        "commits_per_sec": 441.46666666666664,
+        "mean_batch": 3.5839625490788283,
+        "writes_per_unit": 6.70162932790224,
+        "synced_per_unit": 5.565173116089613,
+        "txs_per_unit": 24.169042769857434,
+        "txs_by_op": {
+          "complete_activity_task": 5063,
+          "complete_workflow_task": 6077,
+          "fire_timers": 59,
+          "lease_activity_task": 5081,
+          "lease_workflow_task": 6092,
+          "reap": 348,
+          "start": 1014
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 5.155804480651732,
+          "complete_workflow_task": 6.188391038696538,
+          "fire_timers": 0.06008146639511202,
+          "lease_activity_task": 5.174134419551935,
+          "lease_workflow_task": 6.203665987780041,
+          "reap": 0.3543788187372709,
+          "start": 1.0325865580448066
+        }
+      }
+    }
+  ]
+}

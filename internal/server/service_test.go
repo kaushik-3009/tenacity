@@ -750,7 +750,7 @@ func TestStoreStatsCountCommits(t *testing.T) {
 	f.start("a")
 	f.start("b")
 	st := f.svc.StoreStats()
-	if len(st) != 1 || st[0].Txs < 2 || st[0].Batches < 1 || st[0].Batches > st[0].Txs {
+	if len(st.Shards) != 1 || st.Shards[0].Txs < 2 || st.Shards[0].Batches < 1 || st.Shards[0].Batches > st.Shards[0].Txs || st.Ops["start"] != 2 {
 		t.Fatalf("stats %+v", st)
 	}
 }

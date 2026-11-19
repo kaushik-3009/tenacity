@@ -1,0 +1,121 @@
+== chaos single-node, server killed ~1/s, 2000 workflows, seed 1 04:49:23 commit 924a887
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e26-hard2k-s1 workflows=2000 workers=4 shards=4 kill-every=1s server-kill-every=1s cluster-nodes=0 seed=1 dedup=true
+  t= 14.8s running=1964 worker_kills=10 self_crashes=57 server_kills=10
+  t= 25.0s running=1942 worker_kills=21 self_crashes=105 server_kills=20
+  t= 35.0s running=1939 worker_kills=31 self_crashes=151 server_kills=29
+  t= 45.2s running=1896 worker_kills=40 self_crashes=197 server_kills=38
+  t= 55.4s running=1479 worker_kills=50 self_crashes=241 server_kills=48
+  t= 65.6s running=1022 worker_kills=60 self_crashes=264 server_kills=58
+  t= 75.9s running=2 worker_kills=70 self_crashes=274 server_kills=68
+
+==== chaos report ====
+duration            77.3s
+workflows           started=2000 completed=2000 failed=0 lost=0 approved=2000 approval_timed_out=0
+worker deaths       external_kills=72 self_crashes=274 map[after_activity:144 before_activity:66 before_wf_complete:64] (worker processes started=350)
+server kills        69
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=4505 applied=4000 dedup_hits=505 expected=4000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=2719 activity=2416 workflow=303 unresolved=0 finished_by_holder=0
+recovery (all)      n=2719 p50=9868ms p90=22287ms p99=37147ms max=48652ms mean=11293ms
+recovery (activity) n=2416 p50=11128ms p90=22411ms p99=38448ms max=48652ms mean=12450ms
+recovery (wf task)  n=303 p50=2073ms p90=2574ms p99=4507ms max=6578ms mean=2071ms
+detect (activity)   n=2416 p50=1037ms p90=1386ms p99=1596ms max=2023ms mean=975ms
+server downtime     n=69 p50=397ms p90=420ms p99=526ms max=526ms mean=405ms
+server resume       n=69 p50=84ms p90=120ms p99=750ms max=750ms mean=94ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+backlog             activity p50=1213 p90=4130 max=4816 | workflow p50=392 p90=1713 max=1871  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=2000 events=43418 replayed=2000 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\e26-hard2k-s1\report.json
+== chaos single-node, server killed ~1/s, 2000 workflows, seed 2 04:50:42 commit 924a887
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e26-hard2k-s2 workflows=2000 workers=4 shards=4 kill-every=1s server-kill-every=1s cluster-nodes=0 seed=2 dedup=true
+  t= 14.3s running=1976 worker_kills=11 self_crashes=54 server_kills=9
+  t= 24.3s running=1966 worker_kills=20 self_crashes=91 server_kills=19
+  t= 34.5s running=1966 worker_kills=31 self_crashes=121 server_kills=29
+  t= 44.7s running=1952 worker_kills=41 self_crashes=169 server_kills=38
+  t= 54.9s running=1649 worker_kills=51 self_crashes=216 server_kills=48
+  t= 65.1s running=1318 worker_kills=61 self_crashes=245 server_kills=59
+  t= 75.1s running=924 worker_kills=70 self_crashes=273 server_kills=69
+  t= 85.2s running=201 worker_kills=79 self_crashes=286 server_kills=80
+
+==== chaos report ====
+duration            90.2s
+workflows           started=2000 completed=2000 failed=0 lost=0 approved=2000 approval_timed_out=0
+worker deaths       external_kills=86 self_crashes=290 map[after_activity:139 before_activity:84 before_wf_complete:67] (worker processes started=380)
+server kills        86
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=4586 applied=4000 dedup_hits=586 expected=4000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=2944 activity=2575 workflow=369 unresolved=0 finished_by_holder=0
+recovery (all)      n=2944 p50=10913ms p90=24139ms p99=41695ms max=55266ms mean=12351ms
+recovery (activity) n=2575 p50=12361ms p90=25672ms p99=42682ms max=55266ms mean=13820ms
+recovery (wf task)  n=369 p50=2168ms p90=2664ms p99=4154ms max=4511ms mean=2097ms
+detect (activity)   n=2575 p50=1036ms p90=1345ms p99=1567ms max=2069ms mean=967ms
+server downtime     n=86 p50=415ms p90=428ms p99=517ms max=517ms mean=413ms
+server resume       n=86 p50=81ms p90=117ms p99=628ms max=628ms mean=90ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+backlog             activity p50=1502 p90=4324 max=4890 | workflow p50=243 p90=1526 max=1927  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=2000 events=43557 replayed=2000 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\e26-hard2k-s2\report.json
+== chaos single-node, server killed ~1/s, 2000 workflows, seed 3 04:52:14 commit 924a887
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e26-hard2k-s3 workflows=2000 workers=4 shards=4 kill-every=1s server-kill-every=1s cluster-nodes=0 seed=3 dedup=true
+  t= 18.4s running=1993 worker_kills=10 self_crashes=24 server_kills=9
+  t= 28.6s running=1990 worker_kills=20 self_crashes=53 server_kills=17
+  t= 38.8s running=1990 worker_kills=31 self_crashes=85 server_kills=26
+  t= 49.2s running=1984 worker_kills=41 self_crashes=105 server_kills=37
+  t= 59.2s running=1982 worker_kills=50 self_crashes=127 server_kills=46
+  t= 69.4s running=1982 worker_kills=58 self_crashes=148 server_kills=57
+  t= 79.5s running=1970 worker_kills=69 self_crashes=169 server_kills=68
+  t= 89.9s running=1970 worker_kills=80 self_crashes=202 server_kills=78
+  t=100.2s running=1824 worker_kills=88 self_crashes=225 server_kills=89
+  t=110.2s running=1400 worker_kills=98 self_crashes=243 server_kills=100
+  t=120.4s running=7 worker_kills=109 self_crashes=262 server_kills=109
+
+==== chaos report ====
+duration            121.6s
+workflows           started=2000 completed=2000 failed=0 lost=0 approved=2000 approval_timed_out=0
+worker deaths       external_kills=110 self_crashes=262 map[after_activity:136 before_activity:79 before_wf_complete:47] (worker processes started=376)
+server kills        110
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=4569 applied=4000 dedup_hits=569 expected=4000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=2457 activity=2057 workflow=400 unresolved=0 finished_by_holder=2
+recovery (all)      n=2455 p50=11580ms p90=30205ms p99=55718ms max=76522ms mean=14330ms
+recovery (activity) n=2055 p50=13534ms p90=35905ms p99=57486ms max=76522ms mean=16736ms
+recovery (wf task)  n=400 p50=2103ms p90=2631ms p99=3586ms max=4994ms mean=1969ms
+detect (activity)   n=2055 p50=1042ms p90=1419ms p99=1662ms max=2207ms mean=990ms
+server downtime     n=110 p50=413ms p90=432ms p99=455ms max=458ms mean=409ms
+server resume       n=110 p50=83ms p90=93ms p99=345ms max=622ms mean=85ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+backlog             activity p50=1257 p90=3073 max=3404 | workflow p50=963 p90=1942 max=1962  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=2000 events=41600 replayed=2000 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\e26-hard2k-s3\report.json
+== chaos cluster 3 nodes, node kills, 2000 workflows, seed 1 04:54:17 commit 924a887
+chaos: dir=C:/Users/91914/AppData/Local/Temp/e26-cluster2k workflows=2000 workers=4 shards=4 kill-every=1s server-kill-every=3s cluster-nodes=3 seed=1 dedup=true
+  t= 14.4s running=1923 worker_kills=9 self_crashes=150 server_kills=2
+  t= 24.6s running=2 worker_kills=19 self_crashes=252 server_kills=6
+
+==== chaos report ====
+duration            25.4s
+workflows           started=2000 completed=2000 failed=0 lost=0 approved=2000 approval_timed_out=0
+worker deaths       external_kills=20 self_crashes=252 map[after_activity:119 before_activity:65 before_wf_complete:68] (worker processes started=276)
+server kills        6
+signals             sent=0 not_running=0 failed=0
+side effects        dedup=true requests=4400 applied=4000 dedup_hits=400 expected=4000 duplicates=0 missing=0 unexpected=0 receipt_mismatch=0
+orphaned tasks      total=3272 activity=2771 workflow=501 unresolved=0 finished_by_holder=12
+recovery (all)      n=3260 p50=3065ms p90=6744ms p99=10401ms max=15936ms mean=3480ms
+recovery (activity) n=2760 p50=3251ms p90=7088ms p99=10452ms max=15936ms mean=3722ms
+recovery (wf task)  n=500 p50=2081ms p90=2205ms p99=4160ms max=6067ms mean=2140ms
+detect (activity)   n=2760 p50=1038ms p90=1128ms p99=1692ms max=1824ms mean=1055ms
+server downtime     n=6 p50=477ms p90=648ms p99=648ms max=648ms mean=492ms
+server resume       n=6 p50=2ms p90=6ms p99=6ms max=6ms mean=2ms
+shards re-served    n=4 p50=549ms p90=687ms p99=687ms max=687ms mean=588ms
+timer lag           n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+timer lag (outage)  n=0 p50=0ms p90=0ms p99=0ms max=0ms mean=0ms
+backlog             activity p50=275 p90=2791 max=3016 | workflow p50=466 p90=1758 max=1877  (ready tasks, sampled every 200ms)
+invariants          shards=4 runs=2000 events=42094 replayed=2000 violations=0
+RESULT              PASS
+report              C:\Users\91914\AppData\Local\Temp\e26-cluster2k\report.json

@@ -58,11 +58,17 @@ func notOwner(shard int) error {
 }
 
 // tx runs fn in a transaction on shard if this node serves it.
-func (s *Service) tx(ctx context.Context, shard int, fn func(store.Tx) error) error {
+func (s *Service) tx(ctx context.Context, shard int, op txOp, fn func(store.Tx) error) error {
 	if !s.Serves(shard) {
 		return notOwner(shard)
 	}
-	err := s.shards[shard].Tx(ctx, fn)
+	s.ops[op].Add(1)
+	var err error
+	if op.relaxed() {
+		err = s.shards[shard].TxRelaxed(ctx, fn)
+	} else {
+		err = s.shards[shard].Tx(ctx, fn)
+	}
 	if errors.Is(err, store.ErrFenced) {
 		if s.owned != nil {
 			s.owned[shard].Store(false)
@@ -166,14 +172,49 @@ func (c *capture) WriteHeader(code int)        { c.status = code }
 func (c *capture) Write(b []byte) (int, error) { return c.body.Write(b) }
 
 // StoreStats returns the group-commit counters of every shard whose store
-// reports them (ADR-0020).
-func (s *Service) StoreStats() []api.CommitStats {
+// reports them (ADR-0020) and the transaction count of each operation.
+func (s *Service) StoreStats() api.StoreStats {
 	out := make([]api.CommitStats, 0, len(s.shards))
 	for i, st := range s.shards {
 		if g, ok := st.(interface{ GroupStats() store.GroupStats }); ok {
 			gs := g.GroupStats()
-			out = append(out, api.CommitStats{Shard: i, Batches: gs.Batches, Txs: gs.Txs, Hist: gs.Hist})
+			out = append(out, api.CommitStats{Shard: i, Batches: gs.Batches, Empty: gs.Empty, Relaxed: gs.Relaxed, Txs: gs.Txs, Hist: gs.Hist})
 		}
 	}
-	return out
+	ops := make(map[string]int64, numOps)
+	for i := range s.ops {
+		ops[txOp(i).String()] = s.ops[i].Load()
+	}
+	return api.StoreStats{Shards: out, Ops: ops}
+}
+
+// txOp names the server operation a transaction belongs to, for StoreStats.
+type txOp int
+
+const (
+	opStart txOp = iota
+	opLeaseWorkflow
+	opLeaseActivity
+	opCompleteWorkflow
+	opFailWorkflow
+	opCompleteActivity
+	opFailActivity
+	opHeartbeat
+	opSignal
+	opReap
+	opFireTimers
+	numOps
+)
+
+var opNames = [numOps]string{"start", "lease_workflow_task", "lease_activity_task", "complete_workflow_task",
+	"fail_workflow_task", "complete_activity_task", "fail_activity_task", "heartbeat", "signal", "reap", "fire_timers"}
+
+func (o txOp) String() string { return opNames[o] }
+
+// relaxed reports whether the operation only writes lease state, which the
+// system can lose on power failure (the task becomes leasable again) and so
+// may commit without fsync (ADR-0021). Lease tokens stay unique across such
+// a loss because the store raises their floor on every open.
+func (o txOp) relaxed() bool {
+	return o == opLeaseWorkflow || o == opLeaseActivity || o == opHeartbeat
 }

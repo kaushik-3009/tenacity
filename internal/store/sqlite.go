@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -88,6 +89,15 @@ CREATE TABLE IF NOT EXISTS shard_meta (
   epoch INTEGER NOT NULL,
   owner TEXT NOT NULL
 );
+
+-- Boot counter, raised (durably) every time the file is opened. Lease tokens
+-- issued during boot n are >= n<<32, so a lease that was committed without
+-- an fsync and lost to a power failure is never issued again with the same
+-- token (ADR-0021).
+CREATE TABLE IF NOT EXISTS boot (
+  id INTEGER PRIMARY KEY CHECK (id = 0),
+  n  INTEGER NOT NULL
+);
 `
 
 // SQLiteOptions configures OpenSQLite.
@@ -106,6 +116,9 @@ type SQLiteOptions struct {
 	NoGroupCommit bool
 	// MaxBatch caps the Tx calls per group commit (default 128).
 	MaxBatch int
+	// NoRelaxedTx makes TxRelaxed a plain Tx: every commit is synced at the
+	// Synchronous level (for A/B measurements of ADR-0021).
+	NoRelaxedTx bool
 }
 
 // SQLite implements Store on a single SQLite file.
@@ -116,6 +129,18 @@ type SQLite struct {
 	fence        atomic.Uint64
 	requireFence bool
 	group        *committer // nil with NoGroupCommit
+
+	// tokenBase is boot<<32: the floor for lease tokens issued by this handle.
+	tokenBase int64
+
+	// Relaxed commits (ADR-0021): sync is the configured synchronous level;
+	// relax is true when TxRelaxed may commit at NORMAL instead. normal is
+	// the connection's current level (true = NORMAL); syncMu serialises the
+	// pragma switch with the transaction on the path without group commit.
+	sync   string
+	relax  bool
+	normal bool
+	syncMu sync.Mutex
 }
 
 // OpenSQLite opens (creating if needed) the database at path.
@@ -143,11 +168,14 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
-	if err := setup(db); err != nil {
+	boot, err := setup(db)
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	s := &SQLite{db: db, requireFence: opts.RequireFence}
+	level := strings.ToUpper(opts.Synchronous)
+	s := &SQLite{db: db, requireFence: opts.RequireFence, tokenBase: boot << 32, sync: level,
+		relax: !opts.NoRelaxedTx && (level == "FULL" || level == "EXTRA" || level == "2" || level == "3")}
 	if !opts.NoGroupCommit {
 		s.group = newCommitter(s, opts.MaxBatch)
 	}
@@ -159,30 +187,36 @@ func OpenSQLite(path string, opts SQLiteOptions) (*SQLite, error) {
 // together). Auto-commit DDL that upgrades a read lock to a write lock, and
 // the first switch to WAL mode, can fail with SQLITE_BUSY without consulting
 // busy_timeout, so the whole setup is retried on "locked" errors.
-func setup(db *sql.DB) error {
+// It returns the new boot number.
+func setup(db *sql.DB) (int64, error) {
 	var err error
+	var boot int64
 	for attempt := 0; attempt < 100; attempt++ {
-		if err = setupOnce(db); err == nil || !isLocked(err) {
-			return err
+		if boot, err = setupOnce(db); err == nil || !isLocked(err) {
+			return boot, err
 		}
 		time.Sleep(time.Duration(10+attempt*5) * time.Millisecond)
 	}
-	return err
+	return 0, err
 }
 
-func setupOnce(db *sql.DB) error {
+func setupOnce(db *sql.DB) (int64, error) {
 	tx, err := db.Begin() // BEGIN IMMEDIATE (_txlock), which honours busy_timeout
 	if err != nil {
-		return fmt.Errorf("apply schema: %w", err)
+		return 0, fmt.Errorf("apply schema: %w", err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(schema); err != nil {
-		return fmt.Errorf("apply schema: %w", err)
+		return 0, fmt.Errorf("apply schema: %w", err)
 	}
 	if err := migrate(tx); err != nil {
-		return fmt.Errorf("migrate: %w", err)
+		return 0, fmt.Errorf("migrate: %w", err)
 	}
-	return tx.Commit()
+	var boot int64
+	if err := tx.QueryRow(`INSERT INTO boot(id, n) VALUES (0, 1) ON CONFLICT(id) DO UPDATE SET n = n + 1 RETURNING n`).Scan(&boot); err != nil {
+		return 0, fmt.Errorf("boot counter: %w", err)
+	}
+	return boot, tx.Commit() // at the configured synchronous level, so durable at FULL
 }
 
 func isLocked(err error) bool {
@@ -196,7 +230,8 @@ func isLocked(err error) bool {
 //	2: tasks.started_at (attempt start, caps heartbeat lease extension)
 //	3: timers table (created by the schema script; no data migration)
 //	4: shard_meta table (created by the schema script; no data migration)
-const schemaVersion = 4
+//	5: boot table (created by the schema script; no data migration)
+const schemaVersion = 5
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
@@ -286,18 +321,56 @@ func (s *SQLite) Ownership(ctx context.Context) (uint64, string, error) {
 
 func (s *SQLite) Tx(ctx context.Context, fn func(Tx) error) error {
 	if s.group != nil {
-		return s.group.do(ctx, fn)
+		return s.group.do(ctx, fn, false)
 	}
-	return s.txOnce(ctx, fn)
+	return s.txOnce(ctx, fn, false)
+}
+
+// TxRelaxed is Tx for writes the system can afford to lose on power failure
+// (leases, heartbeats; ADR-0021). At FULL it commits at NORMAL: no fsync, so
+// a power failure may roll it back, but a process crash cannot (the WAL
+// frames are already with the OS), and the next synced commit makes it
+// durable too. Reads and atomicity are the same as Tx.
+func (s *SQLite) TxRelaxed(ctx context.Context, fn func(Tx) error) error {
+	if s.group != nil {
+		return s.group.do(ctx, fn, true)
+	}
+	return s.txOnce(ctx, fn, true)
+}
+
+// setSync puts the connection at NORMAL (relaxed) or the configured level.
+// Only called between transactions by the single writer (the committer, or
+// txOnce under syncMu).
+func (s *SQLite) setSync(relaxed bool) error {
+	want := relaxed && s.relax
+	if want == s.normal {
+		return nil
+	}
+	level := s.sync
+	if want {
+		level = "NORMAL"
+	}
+	if _, err := s.db.Exec(`PRAGMA synchronous = ` + level); err != nil {
+		return fmt.Errorf("set synchronous %s: %w", level, err)
+	}
+	s.normal = want
+	return nil
 }
 
 // txOnce runs fn in its own transaction (one commit, one fsync).
-func (s *SQLite) txOnce(ctx context.Context, fn func(Tx) error) error {
+func (s *SQLite) txOnce(ctx context.Context, fn func(Tx) error, relaxed bool) error {
+	if s.relax {
+		s.syncMu.Lock()
+		defer s.syncMu.Unlock()
+		if err := s.setSync(relaxed); err != nil {
+			return err
+		}
+	}
 	tx, err := s.begin(ctx)
 	if err != nil {
 		return err
 	}
-	if err := fn(&sqliteTx{tx: tx}); err != nil {
+	if err := fn(&sqliteTx{tx: tx, tokenBase: s.tokenBase}); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
@@ -384,7 +457,13 @@ func (s *SQLite) NextVisibleAt(ctx context.Context, kind TaskKind, queue string)
 
 // ---- transaction ----
 
-type sqliteTx struct{ tx *sql.Tx }
+type sqliteTx struct {
+	tx        *sql.Tx
+	tokenBase int64 // floor for new lease tokens (boot<<32)
+}
+
+// nextToken is the lease token after cur: never below this boot's floor.
+func (t *sqliteTx) nextToken(cur int64) int64 { return max(cur+1, t.tokenBase) }
 
 const runCols = `run_id, workflow_id, tenant, type, task_queue, status, next_event_id, result, failure, last_task_failure, created_at, updated_at, closed_at`
 
@@ -651,7 +730,7 @@ func (t *sqliteTx) LeaseTask(id int64, owner string, now, leaseUntil time.Time) 
 		return &task, false, nil
 	}
 	task.LeaseOwner, task.LeaseExpiresAt, task.StartedAt = owner, leaseUntil, now
-	task.LeaseToken++
+	task.LeaseToken = t.nextToken(task.LeaseToken)
 	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ?, started_at = ? WHERE task_id = ? AND lease_owner IS NULL`,
 		owner, task.LeaseToken, leaseUntil.UnixNano(), now.UnixNano(), task.ID)
 	if err != nil {
@@ -673,7 +752,7 @@ func (t *sqliteTx) LeaseNextTask(kind TaskKind, queue, owner string, now, leaseU
 		return nil, err
 	}
 	task.LeaseOwner = owner
-	task.LeaseToken++
+	task.LeaseToken = t.nextToken(task.LeaseToken)
 	task.LeaseExpiresAt = leaseUntil
 	task.StartedAt = now
 	res, err := t.tx.Exec(`UPDATE tasks SET lease_owner = ?, lease_token = ?, lease_expires_at = ?, started_at = ? WHERE task_id = ? AND lease_owner IS NULL`,

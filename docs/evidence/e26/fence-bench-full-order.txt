@@ -1,0 +1,9 @@
+== FULL only, separate processes, order alternates; 2026-11-19T04:56:38Z
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1892	   1299511 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8         	    1564	   1285519 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8         	    1664	   1308535 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1732	   1319547 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1778	   1323723 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8         	    1770	   1358386 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=false-8         	    1701	   1333866 ns/op
+BenchmarkTxFencing/sync=FULL/fenced=true-8         	    1598	   1428749 ns/op

@@ -1409,6 +1409,122 @@ because it is the default. Group-commit unit tests cover:
   behind it, which was already true with one connection. The server's transactions are
   short, but this was not measured separately.
 
+## E26 — Fewer fsyncs per workflow (23 → 12); the fencing check's cost · measured
+
+* Date: 2026-11-19 04:20–05:05 UTC · LAPTOP-A · Go 1.27.4 · SQLite synchronous=FULL ·
+  branch `m8/fewer-commits`.
+  * Breakdown runs at `fa05878` (counters only).
+  * The A/B, crash and fencing runs at `924a887` (relaxed lease commits, ADR-0021).
+* Raw output in `docs/evidence/e26/`:
+  * breakdown: `breakdown-base.json`, `breakdown-relaxed.json`;
+  * A/B: `ab-console.txt`, `ab-relaxed-*.json`, `lowload-relaxed-*.json`;
+  * crash runs: `crash-console.txt`, `crash-hard-console.txt`, `crash-2k-console.txt` + JSON;
+  * fencing: `fence-bench*.txt`;
+  * checks: `checks.txt`.
+
+**Where a workflow's commits go.** `GET /v1/admin/store` now counts transactions per
+server operation, and per shard the commits that changed no rows. `bench -scenario
+chain -inflight 1,32 -duration 15s` at `fa05878`, 5-activity workflow:
+
+| operation | transactions per workflow |
+|---|---|
+| start | 1.0 |
+| lease workflow task | 6.0 |
+| complete workflow task | 6.0 |
+| lease activity task | 5.0 |
+| complete activity task | 5.0 |
+| reaper + timer loops | 0.2–2.3 (these write nothing) |
+
+* At 1 in flight that is **23.1 writing commits per workflow, each one an fsync**. The
+  reaper and timer transactions change no rows, so they cost no flush.
+* E22 estimated "about 11"; E25 corrected that to about 26 commits, which counted the
+  empty ones too.
+* 11 of the 23 only record a lease. ADR-0021 commits those, and heartbeats, at
+  `synchronous=NORMAL`:
+  * they survive a process crash;
+  * they become durable with the next synced commit;
+  * lease tokens get a per-boot floor, so a lease lost to power failure is never
+    reissued with the same token.
+
+**A/B** (`bench -scenario chain -inflight 1,8,32 -duration 15s -relaxed-leases={false,true}`,
+alternating false, true × 3; medians of 3; 4 shards):
+
+| in flight | fsyncs/wf off → on | wf/s off → on | e2e p50 off → on | e2e p99 off → on |
+|---|---|---|---|---|
+| 1 | 23.2 → **12.1** | 12.5 → **19.3** | 74.9 → **47.2 ms** | 90.9 → 63.0 ms |
+| 8 | 20.3 → 10.0 | 18.4 → **35.2** (1.9×) | 405 → 211 ms | 487 → 369 ms |
+| 32 | 6.0 → 5.6 | 60.5 → 66.3 (+10%) | 478 → 442 ms | 612 → 627 ms |
+
+* The first "off" run hit the disk's fast warm phase (24.2 wf/s at 1 in flight, 41.2 at
+  8); the median sets it aside.
+* At 32 in flight, group commit already shares each flush among about 4 transactions,
+  so removing lease fsyncs changes little.
+
+**Low load** (`-inflight 1 -duration 30s`, 5 alternating pairs):
+
+| | e2e p50 (5 runs) | e2e p99 (5 runs) | wf/s (5 runs) | median p50 / p99 / wf/s |
+|---|---|---|---|---|
+| off | 83.3, 84.2, 83.2, 81.2, 85.2 ms | 100, 97, 119, 106, 112 ms | 11.3, 11.2, 11.0, 11.5, 10.9 | 83.3 ms / 106 ms / 11.2 |
+| on | 50.1, 50.3, 48.6, 50.6, 52.3 ms | 67, 64, 67, 65, 113 ms | 17.8, 18.1, 18.5, 17.8, 16.8 | **50.3 ms / 67 ms / 17.8** |
+
+* At low load, end-to-end p50 drops 40% (83 → 50 ms) and throughput rises 59%, with no
+  overlap between the two sides in any run.
+* fsyncs per workflow: 23.0–23.1 off, 12.0 on, in every run.
+
+**Crash safety with relaxed leases** (all at `924a887`, every run PASS, 0 invariant
+violations, every run replayed):
+
+| run | workflows | faults | effects dup / missing / unexpected |
+|---|---|---|---|
+| `chaos`, E9 settings (server kill every 5 s), seeds 1–3 | 3 × 500 | 5 server kills, 213 worker deaths | 0 / 0 / 0 of 3,000 |
+| `chaos -server-kill-every 1s -server-down 300ms`, seeds 1–3 | 3 × 1,000 | 113 server kills | 0 / 0 / 0 of 6,000 |
+| same, seeds 1–3 | 3 × 2,000 | **265 server kills**, 1,094 worker deaths | 0 / 0 / 0 of 12,000 |
+| `chaos -cluster-nodes 3 -server-kill-every 3s`, seed 1 | 1,000 | 4 node kills, 133 worker deaths | 0 / 0 / 0 of 2,000 |
+| same, seed 1 | 2,000 | 6 node kills, 272 worker deaths | 0 / 0 / 0 of 4,000 |
+| `agentgate`, seed 1 (E23 settings) | 1,000 | 231 worker deaths | publish 0 / 0 / 0 of 800; LLM max billed per key 1; ledger under billed 0 |
+
+* Workflows now finish faster, so a run of the same size takes fewer kills. The 1,000
+  harsh runs took 113 server kills against 244 in E25. The 2,000-workflow runs bring
+  the count back above E25's.
+* The cluster runs still had few node kills (4 and 6), so they are weaker evidence than
+  E18's 64.
+* The 2,000-workflow runs report `signals sent=0` while every run was approved; I did
+  not look into how the harness approves at that size.
+* Every kill here is a process kill. **Power loss, the case ADR-0021 changes, is not
+  exercised.** Its token floor is covered by `TestLeaseTokensRiseAcrossReopen`, which
+  rolls a lease back by hand and reopens.
+
+**Cost of the fencing check** (ADR-0013: one `SELECT` of `shard_meta` inside every
+write transaction of a fenced shard). The benchmark is `BenchmarkTxFencing`: one lone
+`Tx` per iteration that inserts one run. Each configuration ran in its own process,
+in alternating order:
+
+| synchronous | unfenced | fenced | difference |
+|---|---|---|---|
+| OFF (CPU only; 6 runs each) | 115 µs (median; 112–133) | 135 µs (123–149) | **+20 µs** |
+| FULL (4 runs each) | 1.32 ms (1.29–1.36) | 1.32 ms (1.30–1.43) | none measurable |
+
+* At `FULL` the check is about 1.5% of a commit, below the run-to-run noise. Under
+  group commit it runs once per batch, not once per transaction.
+* A first run with `-count 6` in one process showed FULL fenced at 3.1 ms against
+  1.4 ms. That was the run order: the fenced case always ran right after the unfenced
+  one's 2 s of flushes. Alternating the order in separate processes removed the gap
+  (`fence-bench-full-order.txt`), so the first table is kept only as raw output.
+
+**Checks:** gofmt, go vet, staticcheck, go build and `go test -count=1 -p 2 ./...` all
+pass (`checks.txt`). New store tests cover:
+* the token floor across a reopen after a lost lease;
+* relaxed only when the whole batch is relaxed;
+* the pragma restored for synced commits;
+* the path without group commit;
+* the opt-out.
+
+**Limitations**
+* One laptop disk.
+* The power-loss behaviour is argued (ADR-0021) and unit-tested, not tested by cutting
+  power.
+* The fencing numbers are per lone transaction on a single shard.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1519,5 +1635,15 @@ Only claims fully backed by an entry above:
   across 3,000 workflows, 0 duplicate or missing effects out of 6,000." (E25; one laptop,
   medians of 3 interleaved runs.)
 
-Not yet claimable: multi-machine deployment, the cost of fencing, timer *lag* figures,
+* "Instrumented the engine's commits per operation, found that 11 of the 23 fsyncs in a
+  5-step workflow only recorded task leases, and committed those without fsync, safe
+  across process crashes and with lease tokens that never repeat after power loss. At
+  full durability on one laptop, idle end-to-end latency fell from 83 to 50 ms (p50)
+  and throughput at 8 in flight rose 1.9×. The single-node crash tests passed with 383 server
+  kills across 10,500 workflows and 0 duplicate or missing effects out of 21,000." (E26; one
+  laptop; power loss argued and unit-tested, not exercised.)
+* "Measured the cost of the shard-ownership fencing check: 20 µs of CPU per write
+  transaction, under 1.5% of a durable commit." (E26)
+
+Not yet claimable: multi-machine deployment, timer *lag* figures,
 throughput on a server-class machine or Linux, and anything about model quality.
