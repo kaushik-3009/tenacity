@@ -76,6 +76,10 @@ func TestPGTokenFloorRisesOnReconnect(t *testing.T) {
 		if err == nil {
 			break
 		}
+		// The server maps this to "unavailable", which clients retry.
+		if !IsUnavailable(err) {
+			t.Fatalf("error on a terminated connection is not classified unavailable: %v", err)
+		}
 	}
 	if err != nil {
 		t.Fatal(err)
