@@ -58,7 +58,9 @@ Heartbeats only extend a lease, so they can be lost the same way.
    below `FULL`.
 
 ## Consequences
-* Fsyncs per 5-activity workflow fall from 23 to 12 (measured in E26).
+* Fsyncs per 5-activity workflow fall from 23 to 12 (E26). At 1 in flight, end-to-end
+  p50 fell from 83 to 50 ms; at 8 in flight, throughput rose 1.9×; at 32 in flight,
+  where group commit already shares flushes, it rose 10%.
 * **After a power failure** (never after a process crash), some activities may run
   again. Activities are already at-least-once with idempotency keys (DESIGN invariant
   I6), so effects still apply once. Fencing (I5) holds because tokens never repeat.

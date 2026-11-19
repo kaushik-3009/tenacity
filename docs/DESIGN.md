@@ -406,6 +406,14 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] A/B on the M6 benchmarks, crash tests re-run with it on (E25)
   - Deferred: picking the shard count from measured batch sizes (fewer shards win on
     one disk, E25), an adaptive wait to grow batches at low load.
+- [x] **M8 Fewer fsyncs per workflow** (done 2026-11-19; ADR-0021, EVIDENCE E26):
+  - [x] transactions counted per server operation, and per shard the commits that
+    wrote nothing; `bench` reports transactions, writes and fsyncs per workflow
+  - [x] leases and heartbeats commit without fsync (`Store.TxRelaxed`), with a
+    per-boot lease-token floor; 23 → 12 fsyncs per 5-activity workflow
+  - [x] cost of the fencing check measured (20 µs CPU per transaction, E26)
+  - Deferred: merging "complete activity" with the next workflow task's lease (eager
+    dispatch); a power-cut test rig for ADR-0021.
 
 ## 11. Open questions
 

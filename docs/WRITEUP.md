@@ -125,6 +125,24 @@ same FULL setting, medians of 3 interleaved runs:
 More shards now mean smaller batches, so on one disk 2 shards beat 8. The crash tests
 passed again with it on, including 244 server kills across 3,000 workflows.
 
+**Fewer fsyncs (M8, E26, ADR-0021).** Counting commits per operation showed that 11 of
+the 23 fsyncs in a 5-activity workflow only recorded who holds a task. A lost lease is
+harmless: the task is leased again. Leases and heartbeats therefore commit without
+fsync:
+* they still survive a process crash;
+* the next durable commit makes them durable too;
+* lease tokens get a per-boot floor, so a lease lost to power failure is never reissued
+  with the same token.
+
+Results on the same laptop, alternating runs:
+* **One workflow at a time:** p50 fell from 83 to 50 ms, and throughput rose from 11.2 to
+  17.8 workflows/s.
+* **8 in flight:** throughput rose 1.9×.
+* **Crash tests:** they passed again, including 265 server kills across 6,000 workflows.
+
+The same work measured the cost of fencing: 20 µs of CPU per write transaction, less
+than 2% of a durable commit.
+
 ## Bugs the testing found
 
 These are the ones worth telling, each with its evidence entry:

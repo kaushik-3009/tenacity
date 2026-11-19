@@ -1,0 +1,46 @@
+== A/B relaxed leases, chain K=1,8,32, 15s, interleaved; commit 924a887
+-- relaxed=false run1 04:33:28
+chain    shards=4 inflight=1      24.2 wf/s ( 121.0 act/s)  e2e p50 36.9 ms p99 63.6 ms  dispatch p50 1.56 ms p99 4.84 ms  (n=363, failed=0, client_errors=0)  commits/s 603  batch 1.0  txs/wf 24.9  writes/wf 23.1  fsyncs/wf 23.1
+chain    shards=4 inflight=8      41.2 wf/s ( 206.0 act/s)  e2e p50 148.1 ms p99 485.7 ms  dispatch p50 6.48 ms p99 25.26 ms  (n=618, failed=0, client_errors=0)  commits/s 797  batch 1.3  txs/wf 24.2  writes/wf 19.1  fsyncs/wf 19.1
+chain    shards=4 inflight=32     59.3 wf/s ( 296.3 act/s)  e2e p50 483.8 ms p99 817.5 ms  dispatch p50 20.57 ms p99 97.85 ms  (n=889, failed=0, client_errors=0)  commits/s 358  batch 4.0  txs/wf 23.9  writes/wf 6.0  fsyncs/wf 6.0
+-- relaxed=true run1 04:34:20
+chain    shards=4 inflight=1      19.3 wf/s (  96.3 act/s)  e2e p50 47.2 ms p99 63.0 ms  dispatch p50 3.18 ms p99 7.44 ms  (n=289, failed=0, client_errors=0)  commits/s 489  batch 1.0  txs/wf 25.4  writes/wf 23.1  fsyncs/wf 12.1
+chain    shards=4 inflight=8      35.2 wf/s ( 176.0 act/s)  e2e p50 211.3 ms p99 369.0 ms  dispatch p50 10.57 ms p99 37.92 ms  (n=528, failed=0, client_errors=0)  commits/s 587  batch 1.5  txs/wf 24.4  writes/wf 16.2  fsyncs/wf 10.0
+chain    shards=4 inflight=32     66.5 wf/s ( 332.7 act/s)  e2e p50 441.9 ms p99 626.7 ms  dispatch p50 18.80 ms p99 99.29 ms  (n=998, failed=0, client_errors=0)  commits/s 433  batch 3.7  txs/wf 24.2  writes/wf 6.5  fsyncs/wf 5.4
+-- relaxed=false run2 04:35:12
+chain    shards=4 inflight=1      12.5 wf/s (  62.3 act/s)  e2e p50 74.9 ms p99 90.9 ms  dispatch p50 3.22 ms p99 7.41 ms  (n=187, failed=0, client_errors=0)  commits/s 332  batch 1.0  txs/wf 26.6  writes/wf 23.2  fsyncs/wf 23.2
+chain    shards=4 inflight=8      18.4 wf/s (  92.0 act/s)  e2e p50 405.4 ms p99 512.3 ms  dispatch p50 17.81 ms p99 50.69 ms  (n=276, failed=0, client_errors=0)  commits/s 380  batch 1.2  txs/wf 25.6  writes/wf 20.3  fsyncs/wf 20.3
+chain    shards=4 inflight=32     61.4 wf/s ( 307.0 act/s)  e2e p50 477.9 ms p99 612.4 ms  dispatch p50 19.79 ms p99 112.81 ms  (n=921, failed=0, client_errors=0)  commits/s 370  batch 4.0  txs/wf 24.0  writes/wf 6.0  fsyncs/wf 6.0
+-- relaxed=true run2 04:36:03
+chain    shards=4 inflight=1      19.6 wf/s (  98.0 act/s)  e2e p50 45.5 ms p99 61.7 ms  dispatch p50 3.12 ms p99 7.12 ms  (n=294, failed=0, client_errors=0)  commits/s 496  batch 1.0  txs/wf 25.3  writes/wf 23.1  fsyncs/wf 12.1
+chain    shards=4 inflight=8      34.0 wf/s ( 170.0 act/s)  e2e p50 223.0 ms p99 350.1 ms  dispatch p50 11.28 ms p99 47.29 ms  (n=510, failed=0, client_errors=0)  commits/s 629  batch 1.3  txs/wf 24.2  writes/wf 18.2  fsyncs/wf 10.6
+chain    shards=4 inflight=32     66.3 wf/s ( 331.3 act/s)  e2e p50 441.4 ms p99 649.3 ms  dispatch p50 19.15 ms p99 82.38 ms  (n=994, failed=0, client_errors=0)  commits/s 439  batch 3.6  txs/wf 24.1  writes/wf 6.6  fsyncs/wf 5.6
+-- relaxed=false run3 04:36:55
+chain    shards=4 inflight=1      11.7 wf/s (  58.7 act/s)  e2e p50 78.9 ms p99 118.3 ms  dispatch p50 3.15 ms p99 7.75 ms  (n=176, failed=0, client_errors=0)  commits/s 315  batch 1.0  txs/wf 26.8  writes/wf 23.2  fsyncs/wf 23.2
+chain    shards=4 inflight=8      18.4 wf/s (  92.0 act/s)  e2e p50 414.4 ms p99 486.6 ms  dispatch p50 18.25 ms p99 48.62 ms  (n=276, failed=0, client_errors=0)  commits/s 382  batch 1.2  txs/wf 25.4  writes/wf 20.4  fsyncs/wf 20.4
+chain    shards=4 inflight=32     60.5 wf/s ( 302.3 act/s)  e2e p50 477.2 ms p99 606.3 ms  dispatch p50 20.18 ms p99 99.15 ms  (n=907, failed=0, client_errors=0)  commits/s 372  batch 3.9  txs/wf 24.3  writes/wf 6.1  fsyncs/wf 6.1
+-- relaxed=true run3 04:37:47
+chain    shards=4 inflight=1      17.5 wf/s (  87.3 act/s)  e2e p50 51.2 ms p99 92.8 ms  dispatch p50 3.52 ms p99 11.20 ms  (n=262, failed=0, client_errors=0)  commits/s 446  batch 1.0  txs/wf 25.5  writes/wf 23.1  fsyncs/wf 12.0
+chain    shards=4 inflight=8      35.3 wf/s ( 176.3 act/s)  e2e p50 208.7 ms p99 404.8 ms  dispatch p50 10.81 ms p99 34.14 ms  (n=529, failed=0, client_errors=0)  commits/s 595  batch 1.4  txs/wf 24.3  writes/wf 16.4  fsyncs/wf 9.8
+chain    shards=4 inflight=32     65.5 wf/s ( 327.3 act/s)  e2e p50 450.1 ms p99 590.7 ms  dispatch p50 18.88 ms p99 94.03 ms  (n=982, failed=0, client_errors=0)  commits/s 441  batch 3.6  txs/wf 24.2  writes/wf 6.7  fsyncs/wf 5.6
+== low load K=1 30s x5 alternating
+-- relaxed=false run1 04:38:38
+chain    shards=4 inflight=1      11.3 wf/s (  56.3 act/s)  e2e p50 83.3 ms p99 100.3 ms  dispatch p50 3.21 ms p99 8.17 ms  (n=338, failed=0, client_errors=0)  commits/s 302  batch 1.0  txs/wf 26.8  writes/wf 23.0  fsyncs/wf 23.0
+-- relaxed=true run1 04:39:11
+chain    shards=4 inflight=1      17.8 wf/s (  89.0 act/s)  e2e p50 50.1 ms p99 67.4 ms  dispatch p50 3.54 ms p99 8.19 ms  (n=534, failed=0, client_errors=0)  commits/s 453  batch 1.0  txs/wf 25.4  writes/wf 23.0  fsyncs/wf 12.0
+-- relaxed=false run2 04:39:43
+chain    shards=4 inflight=1      11.2 wf/s (  56.0 act/s)  e2e p50 84.2 ms p99 97.4 ms  dispatch p50 3.26 ms p99 7.82 ms  (n=336, failed=0, client_errors=0)  commits/s 301  batch 1.0  txs/wf 26.9  writes/wf 23.0  fsyncs/wf 23.0
+-- relaxed=true run2 04:40:15
+chain    shards=4 inflight=1      18.1 wf/s (  90.7 act/s)  e2e p50 50.3 ms p99 64.0 ms  dispatch p50 3.23 ms p99 8.03 ms  (n=544, failed=0, client_errors=0)  commits/s 461  batch 1.0  txs/wf 25.4  writes/wf 23.0  fsyncs/wf 12.0
+-- relaxed=false run3 04:40:47
+chain    shards=4 inflight=1      11.0 wf/s (  54.8 act/s)  e2e p50 83.2 ms p99 119.1 ms  dispatch p50 3.27 ms p99 8.24 ms  (n=329, failed=0, client_errors=0)  commits/s 296  batch 1.0  txs/wf 27.0  writes/wf 23.1  fsyncs/wf 23.1
+-- relaxed=true run3 04:41:20
+chain    shards=4 inflight=1      18.5 wf/s (  92.5 act/s)  e2e p50 48.6 ms p99 67.1 ms  dispatch p50 3.19 ms p99 7.95 ms  (n=555, failed=0, client_errors=0)  commits/s 469  batch 1.0  txs/wf 25.4  writes/wf 23.1  fsyncs/wf 12.0
+-- relaxed=false run4 04:41:52
+chain    shards=4 inflight=1      11.5 wf/s (  57.7 act/s)  e2e p50 81.2 ms p99 106.3 ms  dispatch p50 3.23 ms p99 7.43 ms  (n=346, failed=0, client_errors=0)  commits/s 309  batch 1.0  txs/wf 26.8  writes/wf 23.1  fsyncs/wf 23.1
+-- relaxed=true run4 04:42:25
+chain    shards=4 inflight=1      17.8 wf/s (  88.8 act/s)  e2e p50 50.6 ms p99 65.3 ms  dispatch p50 3.40 ms p99 8.43 ms  (n=533, failed=0, client_errors=0)  commits/s 452  batch 1.0  txs/wf 25.5  writes/wf 23.1  fsyncs/wf 12.0
+-- relaxed=false run5 04:42:57
+chain    shards=4 inflight=1      10.9 wf/s (  54.5 act/s)  e2e p50 85.2 ms p99 112.1 ms  dispatch p50 3.31 ms p99 8.04 ms  (n=327, failed=0, client_errors=0)  commits/s 295  batch 1.0  txs/wf 27.0  writes/wf 23.1  fsyncs/wf 23.1
+-- relaxed=true run5 04:43:29
+chain    shards=4 inflight=1      16.8 wf/s (  83.8 act/s)  e2e p50 52.3 ms p99 113.2 ms  dispatch p50 3.59 ms p99 12.73 ms  (n=503, failed=0, client_errors=0)  commits/s 429  batch 1.0  txs/wf 25.6  writes/wf 23.0  fsyncs/wf 12.0
