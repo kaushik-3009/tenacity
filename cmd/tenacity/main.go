@@ -130,13 +130,16 @@ func runServer(args []string) error {
 	sync := fs.String("synchronous", "FULL", "SQLite synchronous pragma (FULL for durability)")
 	groupCommit := fs.Bool("group-commit", true, "commit concurrent transactions together, one fsync per batch (ADR-0020)")
 	relaxedLeases := fs.Bool("relaxed-leases", true, "commit leases and heartbeats without fsync; they survive process crashes, not power loss (ADR-0021)")
-	pg := fs.String("postgres", os.Getenv("TENACITY_POSTGRES"), "Postgres connection string; store shards in Postgres instead of -data-dir (ADR-0024). Default ")
+	pg := fs.String("postgres", "", "Postgres connection string; store shards in Postgres instead of -data-dir (ADR-0024). Default: $TENACITY_POSTGRES")
 	pgNS := fs.String("pg-namespace", "tenacity", "Postgres: schema prefix (<ns>_meta, <ns>_s0000, ...)")
 	verbose := fs.Bool("v", false, "debug logging")
 	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID in -peers (0 = single-node mode)")
 	peers := fs.String("peers", "", "cluster mode: all nodes as id=host:port,... (this node listens on its own entry; -addr is ignored)")
 	deadAfter := fs.Duration("dead-after", 3*time.Second, "cluster mode: a node whose heartbeat has not changed for this long is dead")
 	_ = fs.Parse(args)
+	if *pg == "" {
+		*pg = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	level := slog.LevelInfo
 	if *verbose {
@@ -374,10 +377,13 @@ func runVerify(args []string) error {
 	dataDir := fs.String("data-dir", "tenacity-data", "data directory")
 	replay := fs.Bool("replay", true, "replay histories of the example workflow types (I4)")
 	quiescent := fs.Bool("quiescent", false, "treat RUNNING runs without pending tasks as violations (I7)")
-	pg := fs.String("postgres", os.Getenv("TENACITY_POSTGRES"), "Postgres connection string (instead of -data-dir)")
+	pg := fs.String("postgres", "", "Postgres connection string (instead of -data-dir). Default: $TENACITY_POSTGRES")
 	pgNS := fs.String("pg-namespace", "tenacity", "Postgres: schema prefix")
 	asJSON := fs.Bool("json", false, "print the full report as JSON")
 	_ = fs.Parse(args)
+	if *pg == "" {
+		*pg = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	if *pg == "" {
 		if _, err := os.Stat(filepath.Join(*dataDir, "cluster.json")); err != nil {

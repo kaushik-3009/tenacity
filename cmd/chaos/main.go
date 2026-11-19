@@ -300,8 +300,11 @@ func runChaos(args []string) (bool, error) {
 	out := fs.String("out", "", "also write the report JSON here")
 	timeout := fs.Duration("timeout", 10*time.Minute, "give up after this long")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
-	pgDSN := fs.String("postgres", os.Getenv("TENACITY_POSTGRES"), "run the servers on Postgres (connection string; default ; passed to them in the environment)")
+	pgDSN := fs.String("postgres", "", "run the servers on Postgres (connection string; default $TENACITY_POSTGRES; passed to them in the environment)")
 	_ = fs.Parse(args)
+	if *pgDSN == "" {
+		*pgDSN = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	if *dir == "" {
 		d, err := os.MkdirTemp("", "tenacity-chaos-*")

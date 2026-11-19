@@ -543,13 +543,16 @@ func runBench(args []string) error {
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
-	fs.StringVar(&pgDSN, "postgres", os.Getenv("TENACITY_POSTGRES"), "run the server on Postgres (connection string; default )")
+	fs.StringVar(&pgDSN, "postgres", "", "run the server on Postgres (connection string; default $TENACITY_POSTGRES)")
 	fs.IntVar(&numWorkers, "workers", 1, "chain/shards: bench workers polling the queue (each with -pollers pollers per kind)")
 	fs.IntVar(&stickyCache, "sticky-cache", 0, "bench worker's sticky cache size: 0 = default, -1 = off (ADR-0023)")
 	fs.BoolVar(&relaxedLeases, "relaxed-leases", true, "server commits leases and heartbeats without fsync (ADR-0021)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
 	_ = fs.Parse(args)
+	if pgDSN == "" {
+		pgDSN = os.Getenv("TENACITY_POSTGRES")
+	}
 
 	if *dir == "" {
 		var err error
