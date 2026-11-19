@@ -1,22 +1,181 @@
+<div align="center">
+
 # Tenacity
 
+### Your agent will crash. Its work won't.
+
 A durable execution engine for long-running AI-agent workflows, written from scratch in Go.
-Workflow code is ordinary Go. Every decision it makes is recorded in an append-only event
-log, and a crashed workflow resumes on any worker by deterministically replaying that log.
 
-**Status: Milestones 1–6 complete:**
-* a single-node engine;
-* crash safety;
-* sharding, fair matching, durable timers and signals;
-* my own Raft with deterministic simulation, shard ownership with fencing, and a
-  multi-node cluster mode;
-* an agent layer (LLM calls with crash-safe budgets, human approval, a replay debugger,
-  OpenTelemetry traces);
-* benchmarks and a 1,000-agent acceptance gate.
+![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![Release v0.11.0](https://img.shields.io/badge/release-v0.11.0-2747D9)
+![Storage](https://img.shields.io/badge/storage-SQLite%20%7C%20Postgres-4B5563)
+![Crash tests](https://img.shields.io/badge/crash%20tests-0%20duplicate%20effects-11804C)
 
-Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story and the headline numbers.
-[docs/DESIGN.md](docs/DESIGN.md) has the full plan, [docs/ADR/](docs/ADR/) the design
-decisions, and [docs/EVIDENCE.md](docs/EVIDENCE.md) every measured number.
+<img src="docs/img/site-demo.png" alt="The Tenacity product page: a live console where the worker has just been killed while the agent writes its report; the event log shows the crash and the ledger compares Tenacity with a plain script" width="920">
+
+<sub>The product page's live demo: kill the worker, the server or the database and watch the run recover. Source in the private <code>tenacity-site</code> repo.</sub>
+
+</div>
+
+---
+
+An AI agent is a long program with expensive, slow and flaky steps: model calls that cost
+money, tools behind rate limits, a human who takes hours to approve. If the process dies
+halfway, you either pay for every model call again or resume blindly and send the email
+twice.
+
+Tenacity fixes that. **Workflow code is ordinary Go.** Every decision it makes is recorded
+in an append-only event log, and a crashed workflow resumes on any worker by
+deterministically replaying that log. Finished steps return their recorded results, side
+effects carry idempotency keys, and leases with fencing tokens stop a late worker from
+overwriting a newer one.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**🧾 Log first**<br>
+Each step is committed to the run's event log before anything acts on it.
+
+</td>
+<td width="33%" valign="top">
+
+**🔁 Replay, don't restart**<br>
+A new worker replays the log in under a millisecond. Code that no longer matches its history is stopped with a diff.
+
+</td>
+<td width="33%" valign="top">
+
+**🔑 Effects happen once**<br>
+Each activity gets a key that stays the same on every retry, for payment and email APIs to deduplicate on.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🎟️ Fenced leases**<br>
+Lease tokens only go up, even across database crashes. Stale workers are turned away.
+
+</td>
+<td valign="top">
+
+**⏳ Durable waits**<br>
+Timers and signals survive every restart, so a run can wait three days for a human.
+
+</td>
+<td valign="top">
+
+**💸 Crash-safe budgets**<br>
+Token and dollar limits reserve before each model call and settle after it.
+
+</td>
+</tr>
+</table>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph clients["Clients"]
+    CLI["tenacity CLI"]
+    SDK["sdk/client"]
+  end
+
+  subgraph workers["Workers · your Go code"]
+    WF["Workflow code<br/>deterministic replay<br/>sticky cache"]
+    ACT["Activities<br/>model calls · tools · payments<br/>heartbeats · retries"]
+  end
+
+  subgraph server["Tenacity server"]
+    API["HTTP/JSON API"]
+    HIST["History service<br/>event log · leases<br/>fencing tokens"]
+    MATCH["Matching<br/>fair dispatch across tenants"]
+    TIME["Durable timers<br/>and signals"]
+    GC["Group commit<br/>one flush per batch"]
+  end
+
+  subgraph store["Storage · one writer per shard"]
+    SQL[("SQLite<br/>one file per shard")]
+    PG[("Postgres<br/>one schema per shard")]
+  end
+
+  RAFT["Cluster mode<br/>own Raft · shard ownership<br/>epochs fence every write"]
+
+  CLI --> API
+  SDK --> API
+  WF <-->|poll · complete| API
+  ACT <-->|poll · heartbeat · complete| API
+  API --> HIST
+  HIST --> MATCH
+  HIST --> TIME
+  HIST --> GC
+  GC --> SQL
+  GC --> PG
+  RAFT -.->|who owns which shard| HIST
+```
+
+### What happens when a worker dies mid-step
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W1 as Worker w1
+  participant S as Server
+  participant DB as Store
+  participant W2 as Worker w2
+
+  W1->>S: poll
+  S->>DB: ActivityStarted · attempt 1 · lease b1·3
+  S-->>W1: task + lease token
+  Note over W1: SIGKILL while writing the report
+  S->>DB: ActivityTimedOut · no heartbeat
+  W2->>S: poll
+  S-->>W2: history (only new events if w2 has the run cached)
+  Note over W2: replays the log: finished steps return<br/>their recorded results, nothing is re-run
+  S->>DB: ActivityStarted · attempt 2 · lease b1·4
+  W2->>S: complete with lease b1·4
+  S->>DB: ActivityCompleted
+  Note over W1,S: had w1 only been paused, its late completion<br/>with lease b1·3 would be rejected as stale
+```
+
+## Proof
+
+Every number is recorded in [docs/EVIDENCE.md](docs/EVIDENCE.md) with its date, commit,
+hardware, command and raw output. All of them come from one Windows laptop.
+
+| | Result | Evidence |
+|---|---|---|
+| **Crash tests on Postgres** | 396 server kills and 29 SIGKILLs of Postgres itself mid-run: **0 duplicate or missing effects out of 18,000** | E29 |
+| **1,000-agent acceptance gate** | Workers killed every second: 34,308 model calls, **each billed exactly once**; every run completed | E23 |
+| **Recovery of a killed model call** | ~60 s → **8–9 s** with streamed calls and heartbeats | E24, E27 |
+| **History sent per workflow task** | up to 298 events → **3** with sticky caches (200-step run) | E28 |
+| **Starts per second, 64 clients, full durability** | 389 → **2,299** with group commit | E25 |
+| **Postgres next to SQLite** (same VM, same disk) | starts from 16 clients: **1,076/s** vs 620/s | E29 |
+| **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
+
+Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M11),
+[docs/ADR/](docs/ADR/) the 24 design decisions.
+
+<details>
+<summary><b>Milestones</b></summary>
+
+| | Milestone | Highlights |
+|---|---|---|
+| M1 | Single-node engine | event log, deterministic replay, leases, retries |
+| M2 | Crash safety | crash harness, idempotency keys, effect ledger |
+| M3 | Sharding and timers | shards, fair dispatch, durable timers and signals |
+| M4 | Raft and cluster mode | own Raft, deterministic simulator, ownership with fencing |
+| M5 | Agent layer | model calls, budgets, approval, replay debugger, traces |
+| M6 | Benchmarks and gate | 1,000-agent acceptance gate, real-model drills |
+| M7 | Group commit | one fsync for many transactions |
+| M8 | Fewer fsyncs | leases commit without fsync; tokens never repeat |
+| M9 | Streaming and heartbeats | killed model calls recover in 8–9 s |
+| M10 | Sticky caches | 3 events per task instead of up to 300 |
+| M11 | Postgres backend | crash-tested with the database killed 29 times |
+
+</details>
 
 ## Quick start
 
@@ -199,7 +358,7 @@ is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-
 | Path | What |
 |---|---|
 | `api/` | wire types: events, commands, requests |
-| `internal/store/` | `Store` interface + SQLite (pure Go) implementation, one file per shard |
+| `internal/store/` | `Store` interface; SQLite (pure Go, one file per shard) and Postgres (one schema per shard) |
 | `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP |
 | `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |
