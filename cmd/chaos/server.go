@@ -31,6 +31,7 @@ func runServer(args []string) error {
 	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID (0 = single server)")
 	peers := fs.String("peers", "", "cluster mode: id=host:port,...")
 	deadAfter := fs.Duration("dead-after", time.Second, "cluster mode: node failure detection timeout")
+	pgNS := fs.String("pg-namespace", "", "Postgres namespace (with )")
 	_ = fs.Parse(args)
 
 	cfg := server.DefaultConfig()
@@ -43,12 +44,13 @@ func runServer(args []string) error {
 		return runClusterNode(raft.NodeID(*nodeID), *peers, *dataDir, *shards, *sync, *deadAfter, cfg)
 	}
 
-	st, _, err := store.OpenCluster(*dataDir, *shards, store.SQLiteOptions{Synchronous: *sync})
+	st, _, closeSt, err := store.Open(context.Background(), store.OpenOptions{Postgres: os.Getenv("TENACITY_POSTGRES"), PGNamespace: *pgNS,
+		DataDir: *dataDir, NumShards: *shards, Synchronous: *sync})
 	if err != nil {
 		return err
 	}
-	defer store.CloseAll(st)
-	svc := server.New(store.AsStores(st), clock.Real{}, cfg)
+	defer closeSt()
+	svc := server.New(st, clock.Real{}, cfg)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	// Rebuild the dispatch index before serving polls.
