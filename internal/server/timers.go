@@ -53,7 +53,7 @@ func (s *Service) fireShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
 	var ob outbox
 	n := 0
-	err := s.tx(ctx, shard, func(tx store.Tx) error {
+	err := s.tx(ctx, shard, opFireTimers, func(tx store.Tx) error {
 		ob, n = nil, 0
 		due, err := tx.DueTimers(now, timerBatch)
 		if err != nil {

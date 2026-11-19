@@ -372,6 +372,14 @@ type OwnershipStatus struct {
 type CommitStats struct {
 	Shard   int      `json:"shard"`
 	Batches int64    `json:"batches"`
+	Empty   int64    `json:"empty"` // batches that changed no rows (no WAL frames, no fsync)
 	Txs     int64    `json:"txs"`
 	Hist    [8]int64 `json:"batch_size_hist"` // sizes 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64-127, 128+
+}
+
+// StoreStats is the body of GET /v1/admin/store: per-shard commit counters
+// and how many transactions each server operation ran (all shards).
+type StoreStats struct {
+	Shards []CommitStats    `json:"shards"`
+	Ops    map[string]int64 `json:"txs_by_op"`
 }
