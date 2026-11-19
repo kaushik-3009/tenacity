@@ -96,6 +96,8 @@ func runWorker(args []string) error {
 	fallbacks := fs.String("fallbacks", defaultFallbacks, "OpenRouter fallback models, comma-separated ('' = none)")
 	baseURL := fs.String("base-url", openrouter.DefaultBaseURL, "OpenAI-compatible API base URL")
 	out := fs.String("out", "reports", "directory for approved reports")
+	stream := fs.Bool("stream", true, "stream model responses, so a stalled call is noticed (ADR-0022)")
+	stall := fs.Duration("stall-timeout", openrouter.DefaultStallTimeout, "with -stream: abort a call after this long without data")
 	_ = fs.Parse(args)
 
 	var provider agent.Provider
@@ -113,7 +115,8 @@ func runWorker(args []string) error {
 				fb = append(fb, m)
 			}
 		}
-		provider = &openrouter.Provider{BaseURL: *baseURL, APIKey: key, Fallbacks: fb, Title: "Tenacity research agent"}
+		provider = &openrouter.Provider{BaseURL: *baseURL, APIKey: key, Fallbacks: fb, Title: "Tenacity research agent",
+			Stream: *stream, StallTimeout: *stall}
 	}
 	opts := worker.Options{TaskQueue: *queue}
 	// Fault drill (research-agent drill -phase tool): die right after the
@@ -151,6 +154,7 @@ func runStart(args []string) error {
 	approvalTimeout := fs.Duration("approval-timeout", 24*time.Hour, "how long to wait for a human")
 	wait := fs.Bool("wait", false, "print pending approvals and wait for the result")
 	timeout := fs.Duration("timeout", 30*time.Minute, "max wait with -wait")
+	llmHeartbeat := fs.Duration("llm-heartbeat", 10*time.Second, "heartbeat timeout of model calls: a killed worker's call is retried after this (0 = only the 2 min call timeout)")
 	_ = fs.Parse(args)
 	if *q == "" {
 		return errors.New("-q is required")
@@ -159,7 +163,8 @@ func runStart(args []string) error {
 		*id = fmt.Sprintf("research-%d", time.Now().Unix())
 	}
 	in := research.Input{Question: *q, Model: *model, MaxSubQuestions: *subs, MaxToolSteps: *steps,
-		Limits: agent.Limits{Tokens: *tokens, MicroUSD: *microUSD}, ApprovalTimeout: *approvalTimeout, ReasoningTokens: *reasoning}
+		Limits: agent.Limits{Tokens: *tokens, MicroUSD: *microUSD}, ApprovalTimeout: *approvalTimeout, ReasoningTokens: *reasoning,
+		Call: agent.CallOptions{HeartbeatTimeout: *llmHeartbeat}}
 	ctx := context.Background()
 	if *microUSD > 0 {
 		prices, err := openrouter.Prices(ctx, "", *model)

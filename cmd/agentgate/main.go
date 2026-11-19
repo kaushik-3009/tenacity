@@ -37,6 +37,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,10 +125,11 @@ func runServer(args []string) error {
 
 // register wires the research agent to the fake LLM server (through the real
 // OpenRouter provider) and its publish step to the effector.
-func register(llmURL, effURL string) func(*worker.Worker) {
+func register(llmURL, effURL string, stream bool, stall time.Duration) func(*worker.Worker) {
 	hc := &http.Client{Timeout: 5 * time.Second}
 	return func(w *worker.Worker) {
-		agent.RegisterLLM(w, &openrouter.Provider{BaseURL: llmURL, APIKey: "fake", Client: &http.Client{Timeout: 10 * time.Second}})
+		agent.RegisterLLM(w, &openrouter.Provider{BaseURL: llmURL, APIKey: "fake", Client: &http.Client{Timeout: 10 * time.Second},
+			Stream: stream, StallTimeout: stall})
 		agent.RegisterApproval(w, agent.NotifierFunc(func(context.Context, activity.Info, agent.ApprovalRequest) error { return nil }))
 		t := research.FakeTools("")
 		t.Publish = func(ctx context.Context, in research.PublishInput) (string, error) {
@@ -165,6 +167,8 @@ func runWorker(args []string) error {
 	pBefore := fs.Float64("p-before", 0, "crash probability before running an activity")
 	pAfter := fs.Float64("p-after", 0, "crash probability after an activity ran, before reporting it")
 	pWF := fs.Float64("p-wf", 0, "crash probability before completing a workflow task")
+	stream := fs.Bool("stream", false, "stream model responses")
+	stall := fs.Duration("stall-timeout", time.Second, "with -stream: abort a call after this long without data")
 	_ = fs.Parse(args)
 	var mu sync.Mutex
 	rng := rand.New(rand.NewPCG(*seed, 0x6a7e))
@@ -190,7 +194,7 @@ func runWorker(args []string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	g := worker.NewGroup(*srv, worker.Options{
 		TaskQueue: taskQueue, WorkerID: *id, WorkflowPollers: 2, ActivityPollers: 8, Logger: log, Hooks: hooks,
-	}, register(*llm, *eff))
+	}, register(*llm, *eff, *stream, *stall))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	return g.Run(ctx)
@@ -207,6 +211,9 @@ type fakeLLM struct {
 	rng      *rand.Rand
 	p429     float64
 	latency  time.Duration
+	pStall   float64 // streamed responses that hang after the first event
+	streamed int
+	stalled  int
 	billed   map[string]int   // idempotency key -> billed responses
 	tokensWF map[string]int64 // workflow ID -> billed tokens
 	requests int
@@ -246,6 +253,24 @@ func (f *fakeLLM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wf, _, _ := strings.Cut(key, "/")
 	f.tokensWF[wf] += resp.Usage.InputTokens + resp.Usage.OutputTokens
 	f.mu.Unlock()
+	if openrouter.IsStreamRequest(body) {
+		events := openrouter.StreamEvents(resp, 4)
+		f.mu.Lock()
+		f.streamed++
+		stall := f.rng.Float64() < f.pStall
+		if stall {
+			f.stalled++
+		}
+		f.mu.Unlock()
+		if stall {
+			// Billed, one event sent, then silence until the client gives up.
+			openrouter.WriteStream(w, r, events[:1], 0)
+			<-r.Context().Done()
+			return
+		}
+		openrouter.WriteStream(w, r, events, lat/time.Duration(len(events)))
+		return
+	}
 	time.Sleep(lat)
 	b, _ := openrouter.EncodeResponse(resp)
 	w.Header().Set("Content-Type", "application/json")
@@ -277,6 +302,8 @@ type Report struct {
 	LLM struct {
 		Requests          int   `json:"http_requests"`
 		RateLimited       int   `json:"rate_limited_429"`
+		Streamed          int   `json:"streamed_responses"`
+		Stalled           int   `json:"stalled_responses"` // billed, then hung after one event
 		Billed            int   `json:"billed_calls"`
 		BilledKeys        int   `json:"billed_keys"`
 		MaxBilledPerKey   int   `json:"max_billed_per_key"`
@@ -325,6 +352,10 @@ func runGate(args []string) (bool, error) {
 	p429 := fs.Float64("p429", 0.03, "fake provider 429 rate")
 	latency := fs.Duration("llm-latency", 50*time.Millisecond, "fake provider max latency (uniform)")
 	callTO := fs.Duration("llm-timeout", 3*time.Second, "LLM activity start-to-close timeout")
+	stream := fs.Bool("stream", true, "workers stream model responses (ADR-0022)")
+	pStall := fs.Float64("p-stall", 0.01, "with -stream: fake provider hangs after the first event of this share of responses")
+	stall := fs.Duration("stall-timeout", 500*time.Millisecond, "with -stream: worker aborts a call after this long without data")
+	llmHB := fs.Duration("llm-heartbeat", 0, "heartbeat timeout of model calls (0 = none)")
 	tightEvery := fs.Int("tight-every", 5, "every Nth workflow gets a tight budget that needs a human top-up")
 	rejectEvery := fs.Int("reject-every", 5, "every Nth workflow (offset 3) has publication rejected")
 	dir := fs.String("dir", "", "working directory (default: temp)")
@@ -348,6 +379,7 @@ func runGate(args []string) (bool, error) {
 		"workflows": *nWF, "workers": *nWorkers, "shards": *shards, "kill_every": killEvery.String(), "seed": *seed,
 		"p_before": *pBefore, "p_after": *pAfter, "p_wf": *pWF, "p429": *p429, "llm_latency_max": latency.String(),
 		"llm_timeout": callTO.String(), "tight_every": *tightEvery, "reject_every": *rejectEvery, "synchronous": *syncMode,
+		"stream": *stream, "p_stall": *pStall, "stall_timeout": stall.String(), "llm_heartbeat": llmHB.String(),
 		"model": "fake (research.FakeModel behind an OpenAI-compatible HTTP server)",
 	}
 	rep.Environment = environment()
@@ -366,7 +398,7 @@ func runGate(args []string) (bool, error) {
 		return false, err
 	}
 	defer stopEff()
-	llm := &fakeLLM{rng: rand.New(rand.NewPCG(*seed, 429)), p429: *p429, latency: *latency, billed: map[string]int{}, tokensWF: map[string]int64{}}
+	llm := &fakeLLM{rng: rand.New(rand.NewPCG(*seed, 429)), p429: *p429, pStall: *pStall, latency: *latency, billed: map[string]int{}, tokensWF: map[string]int64{}}
 	llmURL, stopLLM, err := serve(llm)
 	if err != nil {
 		return false, err
@@ -417,7 +449,8 @@ func runGate(args []string) (bool, error) {
 		p := &proc{id: fmt.Sprintf("worker-%d-g%d", slot, gen), slot: slot}
 		if err := launch(p, "worker", "-server", srvURL, "-llm", llmURL, "-effector", effURL, "-id", p.id,
 			"-seed", fmt.Sprint(*seed*1_000_003+uint64(gen)), "-p-before", fmt.Sprint(*pBefore),
-			"-p-after", fmt.Sprint(*pAfter), "-p-wf", fmt.Sprint(*pWF)); err != nil {
+			"-p-after", fmt.Sprint(*pAfter), "-p-wf", fmt.Sprint(*pWF),
+			"-stream="+strconv.FormatBool(*stream), "-stall-timeout", stall.String()); err != nil {
 			return err
 		}
 		workers[slot] = p
@@ -440,7 +473,7 @@ func runGate(args []string) (bool, error) {
 		ids[i] = fmt.Sprintf("rg-%05d", i)
 		in := research.Input{
 			Question: fmt.Sprintf("topic %d", i), Model: "fake", ApprovalTimeout: time.Hour,
-			Call: agent.CallOptions{InitialBackoff: 100 * time.Millisecond, Timeout: *callTO},
+			Call: agent.CallOptions{InitialBackoff: 100 * time.Millisecond, Timeout: *callTO, HeartbeatTimeout: *llmHB},
 		}
 		tight := *tightEvery > 0 && i%*tightEvery == 0
 		if tight {
@@ -559,7 +592,7 @@ loop:
 		return false, err
 	}
 	w := worker.New(nil, worker.Options{TaskQueue: "verify", WorkerID: "verify"})
-	register("", "")(w)
+	register("", "", false, 0)(w)
 	rep.Verify, err = verify.Check(context.Background(), store.AsStores(shardStores), verify.Options{Workflows: w.WorkflowFuncs(), Quiescent: !timedOut})
 	store.CloseAll(shardStores)
 	if err != nil {
@@ -597,6 +630,7 @@ func analyse(rep *Report, c *client.Client, ids []string, approve map[string]boo
 	llm.mu.Lock()
 	defer llm.mu.Unlock()
 	rep.LLM.Requests, rep.LLM.RateLimited, rep.LLM.NoKey, rep.LLM.BilledKeys = llm.requests, llm.limited, llm.noKey, len(llm.billed)
+	rep.LLM.Streamed, rep.LLM.Stalled = llm.streamed, llm.stalled
 	for k, n := range llm.billed {
 		rep.LLM.Billed += n
 		rep.LLM.MaxBilledPerKey = max(rep.LLM.MaxBilledPerKey, n)
@@ -779,6 +813,7 @@ func printSummary(r Report) {
 	fmt.Printf("  workflows: completed=%d lost=%d approved=%d rejected=%d topped_up=%d with_finding_errors=%d\n",
 		r.Workflows.Completed, r.Workflows.Lost, r.Workflows.Approved, r.Workflows.Rejected, r.Workflows.ToppedUp, r.Workflows.WithErrs)
 	l := r.LLM
+	fmt.Printf("  stream: responses=%d stalled=%d\n", r.LLM.Streamed, r.LLM.Stalled)
 	fmt.Printf("  llm: requests=%d 429s=%d billed=%d (keys=%d, max per key=%d) activities sched=%d done=%d failed=%d billed-but-lost=%d\n",
 		l.Requests, l.RateLimited, l.Billed, l.BilledKeys, l.MaxBilledPerKey, l.ActivitiesSched, l.ActivitiesDone, l.ActivitiesFailed, l.BilledNotRecorded)
 	fmt.Printf("  ledger: billed=%d tokens, ledger spent=%d; per workflow exact=%d over=%d under=%d\n",

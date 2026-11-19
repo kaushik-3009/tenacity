@@ -37,7 +37,14 @@ type Provider struct {
 	Fallbacks []string
 	// Title is sent as X-Title (OpenRouter's app attribution).
 	Title  string
-	Client *http.Client // default: 2 minute timeout
+	Client *http.Client // default: 2 minute timeout (none when streaming)
+	// Stream asks for a server-sent-event stream. The response is the same;
+	// what changes is that a call making no progress is noticed: if no byte
+	// arrives for StallTimeout (default 30s), the call is aborted with an
+	// outcome-unknown error, so the budget keeps its reservation and the
+	// activity is retried (ADR-0022).
+	Stream       bool
+	StallTimeout time.Duration
 }
 
 type fn struct {
@@ -71,6 +78,18 @@ type request struct {
 	Messages  []message `json:"messages"`
 	MaxTokens int       `json:"max_tokens"`
 	Tools     []tool    `json:"tools,omitempty"`
+
+	Stream        bool           `json:"stream,omitempty"`
+	StreamOptions *streamOptions `json:"stream_options,omitempty"`
+}
+
+type streamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
+}
+
+type usage struct {
+	PromptTokens     int64 `json:"prompt_tokens"`
+	CompletionTokens int64 `json:"completion_tokens"`
 }
 
 type apiError struct {
@@ -85,10 +104,7 @@ type response struct {
 		FinishReason string    `json:"finish_reason"`
 		Error        *apiError `json:"error"`
 	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int64 `json:"prompt_tokens"`
-		CompletionTokens int64 `json:"completion_tokens"`
-	} `json:"usage"`
+	Usage usage     `json:"usage"`
 	Error *apiError `json:"error"`
 }
 
@@ -145,10 +161,16 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 	if p.APIKey == "" {
 		return agent.LLMResponse{}, agent.NotBilledPermanent(errors.New("openrouter: no API key (set OPENROUTER_API_KEY)"))
 	}
-	body, err := json.Marshal(Encode(req, p.Fallbacks))
+	wire := Encode(req, p.Fallbacks)
+	if p.Stream {
+		wire.Stream, wire.StreamOptions = true, &streamOptions{IncludeUsage: true}
+	}
+	body, err := json.Marshal(wire)
 	if err != nil {
 		return agent.LLMResponse{}, activity.NewNonRetryableError("openrouter: encode request: "+err.Error(), err)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return agent.LLMResponse{}, activity.NewNonRetryableError("openrouter: "+err.Error(), err)
@@ -164,17 +186,39 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 		hreq.Header.Set(IdempotencyHeader, key)
 	}
 	hc := p.Client
-	if hc == nil {
+	switch {
+	case hc != nil:
+	case p.Stream:
+		hc = &http.Client{} // bounded by the stall timeout and the activity deadline
+	default:
 		hc = &http.Client{Timeout: 2 * time.Minute}
+	}
+	var watch *stallWatch
+	if p.Stream {
+		watch = newStallWatch(p.stallTimeout(), cancel)
+		defer watch.stop()
 	}
 	resp, err := hc.Do(hreq)
 	if err != nil {
 		// The request may have reached the provider: outcome unknown.
+		if watch.fired() {
+			return agent.LLMResponse{}, watch.err()
+		}
 		return agent.LLMResponse{}, fmt.Errorf("openrouter: %w", err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if p.Stream && resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		return decodeStream(&watchedReader{r: resp.Body, w: watch}, watch)
+	}
+	var src io.Reader = resp.Body
+	if watch != nil {
+		src = &watchedReader{r: resp.Body, w: watch}
+	}
+	raw, err := io.ReadAll(io.LimitReader(src, 8<<20))
 	if err != nil {
+		if watch.fired() {
+			return agent.LLMResponse{}, watch.err()
+		}
 		return agent.LLMResponse{}, fmt.Errorf("openrouter: read response: %w", err)
 	}
 	var r response
@@ -200,15 +244,20 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 	if ch.Error != nil {
 		return agent.LLMResponse{}, classify(codeOf(ch.Error.Code), ch.Error.Message)
 	}
+	return build(r.Model, ch.Message, ch.FinishReason, r.Usage), nil
+}
+
+// build converts a decoded assistant message to the provider-neutral form.
+func build(model string, msg message, finish string, u usage) agent.LLMResponse {
 	out := agent.LLMResponse{
-		StopReason: ch.FinishReason,
-		Usage:      agent.Usage{InputTokens: r.Usage.PromptTokens, OutputTokens: r.Usage.CompletionTokens},
-		Model:      r.Model,
+		StopReason: finish,
+		Usage:      agent.Usage{InputTokens: u.PromptTokens, OutputTokens: u.CompletionTokens},
+		Model:      model,
 	}
-	if ch.Message.Content != nil {
-		out.Text = *ch.Message.Content
+	if msg.Content != nil {
+		out.Text = *msg.Content
 	}
-	for _, c := range ch.Message.ToolCalls {
+	for _, c := range msg.ToolCalls {
 		args := c.Function.Arguments
 		if !json.Valid([]byte(args)) {
 			// Models sometimes emit broken JSON; pass it as a string so the
@@ -218,7 +267,7 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 		}
 		out.ToolCalls = append(out.ToolCalls, agent.ToolCall{ID: c.ID, Name: c.Function.Name, Input: json.RawMessage(args)})
 	}
-	return out, nil
+	return out
 }
 
 func codeOf(v any) int {
