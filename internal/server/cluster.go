@@ -185,7 +185,7 @@ func (s *Service) StoreStats() api.StoreStats {
 	for i := range s.ops {
 		ops[txOp(i).String()] = s.ops[i].Load()
 	}
-	return api.StoreStats{Shards: out, Ops: ops}
+	return api.StoreStats{Shards: out, Ops: ops, Sticky: s.StickyStats()}
 }
 
 // txOp names the server operation a transaction belongs to, for StoreStats.

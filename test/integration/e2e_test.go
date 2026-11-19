@@ -30,11 +30,13 @@ type env struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	url    string
+	svc    *server.Service
+	w      *worker.Worker
 }
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-func setup(t *testing.T, register func(*worker.Worker)) *env {
+func setup(t *testing.T, register func(*worker.Worker), opts ...func(*worker.Options)) *env {
 	t.Helper()
 	// 3 shards so routing by workflow ID and task ID is exercised end to end.
 	shards, _, err := store.OpenCluster(filepath.Join(t.TempDir(), "data"), 3, store.SQLiteOptions{Synchronous: "FULL"})
@@ -53,7 +55,11 @@ func setup(t *testing.T, register func(*worker.Worker)) *env {
 	go svc.RunTimers(ctx)
 
 	c := client.New(ts.URL)
-	w := worker.New(c, worker.Options{TaskQueue: "default", WorkerID: "it-worker", Logger: quiet})
+	wo := worker.Options{TaskQueue: "default", WorkerID: "it-worker", Logger: quiet}
+	for _, o := range opts {
+		o(&wo)
+	}
+	w := worker.New(c, wo)
 	register(w)
 	done := make(chan struct{})
 	go func() { _ = w.Run(ctx); close(done) }()
@@ -63,7 +69,7 @@ func setup(t *testing.T, register func(*worker.Worker)) *env {
 		ts.Close()
 		store.CloseAll(shards)
 	})
-	return &env{c: c, ctx: ctx, cancel: cancel, url: ts.URL}
+	return &env{c: c, ctx: ctx, cancel: cancel, url: ts.URL, svc: svc, w: w}
 }
 
 func (e *env) run(t *testing.T, id, typ string, input any) api.RunInfo {
@@ -174,6 +180,11 @@ func TestNonDeterminismBlocksRun(t *testing.T) {
 			<-gate // hold the activity until we have "deployed" v2
 			return nil, nil
 		})
+	}, func(o *worker.Options) {
+		// A real deploy restarts the worker, which empties its sticky cache;
+		// flipping code inside one process only models that without the cache
+		// (a cached execution keeps the code it started with, ADR-0023).
+		o.StickyCacheSize = -1
 	})
 	if _, err := e.c.StartWorkflow(e.ctx, "evolve-1", "Evolving", "default", nil); err != nil {
 		t.Fatal(err)

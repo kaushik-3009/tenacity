@@ -164,6 +164,8 @@ type Service struct {
 	onFenced func(shard int)
 
 	ops [numOps]atomic.Int64 // transactions per operation (StoreStats)
+
+	sticky stickyRuns // which worker caches which run (ADR-0023)
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -380,13 +382,16 @@ func (s *Service) leaseWorkflowTask(ctx context.Context, ref matching.Ref, req a
 		if err != nil {
 			return err
 		}
-		h, err := tx.ReadHistory(t.RunID)
+		h, start, err := s.historyFor(tx, req, t.RunID)
 		if err != nil {
 			return err
 		}
 		out = &api.WorkflowTask{
 			TaskID: TaskID(shard, t.ID), LeaseToken: t.LeaseToken, RunID: t.RunID, WorkflowID: t.WorkflowID,
 			WorkflowType: run.WorkflowType, TaskQueue: run.TaskQueue, Attempt: t.Attempt, History: h,
+		}
+		if start > 1 {
+			out.HistoryStart = start
 		}
 		return nil
 	})
@@ -527,10 +532,11 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, op txOp, fn f
 func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
-	var startedTimer, rejected bool
+	var startedTimer, rejected, recorded, closed bool
+	var runID string
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, opCompleteWorkflow, func(tx store.Tx, localID int64) error {
-		ob, startedTimer, rejected = nil, false, false
+		ob, startedTimer, rejected, recorded, closed, runID = nil, false, false, false, false, ""
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -539,7 +545,9 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		if err != nil {
 			return err
 		}
+		runID = run.RunID
 		if run.Status != api.StatusRunning {
+			closed = true
 			return tx.DeleteTask(task.ID)
 		}
 		if req.SeenEventID < 1 || req.SeenEventID >= run.NextEventID {
@@ -618,6 +626,7 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		if err != nil {
 			return err
 		}
+		recorded, closed = true, terminal != nil
 		if err := tx.SetLastTaskFailure(run.RunID, nil, now); err != nil {
 			return err
 		}
@@ -677,6 +686,12 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	})
 	if err != nil {
 		return mapErr(err)
+	}
+	switch {
+	case closed || rejected:
+		s.sticky.drop(runID)
+	case recorded:
+		s.sticky.set(runID, stickyEntry{worker: req.WorkerID, seen: req.SeenEventID})
 	}
 	s.publish(ob)
 	if rejected {

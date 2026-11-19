@@ -201,6 +201,9 @@ type StartWorkflowResponse struct {
 type PollRequest struct {
 	TaskQueue string `json:"task_queue"`
 	WorkerID  string `json:"worker_id"`
+	// Sticky: the worker keeps executions cached between workflow tasks and
+	// accepts a history tail (ADR-0023).
+	Sticky bool `json:"sticky,omitempty"`
 }
 
 type WorkflowTask struct {
@@ -212,6 +215,26 @@ type WorkflowTask struct {
 	TaskQueue    string  `json:"task_queue"`
 	Attempt      int     `json:"attempt"`
 	History      []Event `json:"history"`
+	// HistoryStart is the ID of History[0]. Above 1, History is only the
+	// tail after the event the worker's cached execution has seen; a worker
+	// without that execution fetches the rest (ADR-0023).
+	HistoryStart int64 `json:"history_start,omitempty"`
+}
+
+// TaskHistoryRequest asks for the full history of a leased workflow task.
+type TaskHistoryRequest struct {
+	TaskID     int64 `json:"task_id"`
+	LeaseToken int64 `json:"lease_token"`
+}
+
+// StickyStats counts how workflow-task histories were served (ADR-0023).
+type StickyStats struct {
+	TailTasks  int64 `json:"tail_tasks"`
+	FullTasks  int64 `json:"full_tasks"`
+	TailEvents int64 `json:"tail_events"`
+	FullEvents int64 `json:"full_events"`
+	Fetches    int64 `json:"full_history_fetches"` // tails a worker could not use
+	Runs       int64 `json:"runs_tracked"`
 }
 
 type CompleteWorkflowTaskRequest struct {
@@ -383,4 +406,5 @@ type CommitStats struct {
 type StoreStats struct {
 	Shards []CommitStats    `json:"shards"`
 	Ops    map[string]int64 `json:"txs_by_op"`
+	Sticky StickyStats      `json:"sticky"`
 }

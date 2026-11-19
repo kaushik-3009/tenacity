@@ -443,7 +443,7 @@ func (s *SQLite) ListRuns(ctx context.Context, f ListFilter) ([]Run, error) {
 }
 
 func (s *SQLite) ReadHistory(ctx context.Context, runID string) ([]api.Event, error) {
-	return readHistory(s.db, runID)
+	return readHistory(s.db, runID, 1)
 }
 
 func (s *SQLite) NextVisibleAt(ctx context.Context, kind TaskKind, queue string) (time.Time, bool, error) {
@@ -615,10 +615,14 @@ func (t *sqliteTx) HasEventsAfter(runID string, afterID int64, types []api.Event
 	return exists, err
 }
 
-func (t *sqliteTx) ReadHistory(runID string) ([]api.Event, error) { return readHistory(t.tx, runID) }
+func (t *sqliteTx) ReadHistory(runID string) ([]api.Event, error) { return readHistory(t.tx, runID, 1) }
 
-func readHistory(q querier, runID string) ([]api.Event, error) {
-	rows, err := q.Query(`SELECT payload FROM events WHERE run_id = ? ORDER BY event_id`, runID)
+func (t *sqliteTx) ReadHistoryFrom(runID string, from int64) ([]api.Event, error) {
+	return readHistory(t.tx, runID, from)
+}
+
+func readHistory(q querier, runID string, from int64) ([]api.Event, error) {
+	rows, err := q.Query(`SELECT payload FROM events WHERE run_id = ? AND event_id >= ? ORDER BY event_id`, runID, from)
 	if err != nil {
 		return nil, err
 	}
