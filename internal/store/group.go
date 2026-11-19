@@ -54,12 +54,15 @@ type batchBackend interface {
 
 // batchTx is one open transaction of a batchBackend.
 type batchTx interface {
-	exec(stmt string) error // SAVEPOINT g / ROLLBACK TO g / RELEASE g
-	// changes counts rows changed so far (-1 if unknown): the batch wrote
-	// iff it differs before and after.
-	changes() int64
+	// savepoint, rollbackTo and release bracket each call of a batch. A
+	// backend may defer a release and send it with the next statement.
+	savepoint() error
+	rollbackTo() error
+	release() error
 	storeTx() Tx
-	commit() error
+	// commit commits and reports whether the transaction changed anything
+	// (true if unknown): a transaction that wrote nothing needs no flush.
+	commit() (wrote bool, err error)
 	rollback() error
 }
 
@@ -208,33 +211,32 @@ func (c *committer) run(batch []*txReq) (wrote, relaxed bool) {
 		fail(err)
 		return false, false
 	}
-	before := tx.changes()
 	for i, r := range batch {
 		if err := r.ctx.Err(); err != nil {
 			results[i] = err // gave up while queued: never ran
 			continue
 		}
-		if err := tx.exec(`SAVEPOINT g`); err != nil {
+		if err := tx.savepoint(); err != nil {
 			_ = tx.rollback()
 			fail(err)
 			return false, false
 		}
 		if err := call(r.fn, tx.storeTx()); err != nil {
 			results[i] = err
-			if rerr := tx.exec(`ROLLBACK TO g`); rerr != nil {
+			if rerr := tx.rollbackTo(); rerr != nil {
 				_ = tx.rollback()
 				fail(fmt.Errorf("group commit: rollback to savepoint: %w", rerr))
 				return
 			}
 		}
-		if err := tx.exec(`RELEASE g`); err != nil {
+		if err := tx.release(); err != nil {
 			_ = tx.rollback()
 			fail(err)
 			return false, false
 		}
 	}
-	wrote = before < 0 || tx.changes() != before
-	if err := tx.commit(); err != nil {
+	wrote, err = tx.commit()
+	if err != nil {
 		// Nothing in the batch is durable; calls that failed on their own
 		// keep their own error.
 		for i := range results {
@@ -258,13 +260,12 @@ func (c *committer) callOnce(r *txReq, relaxed bool) (err error, wrote bool) {
 	if err != nil {
 		return err, false
 	}
-	before := tx.changes()
 	if err := call(r.fn, tx.storeTx()); err != nil {
 		_ = tx.rollback()
 		return err, false
 	}
-	wrote = before < 0 || tx.changes() != before
-	return tx.commit(), wrote
+	wrote, err = tx.commit()
+	return err, wrote
 }
 
 // ---- SQLite as a batchBackend ----
@@ -279,19 +280,26 @@ func (s *SQLite) beginBatch(ctx context.Context, relaxed bool) (batchTx, error) 
 	if err != nil {
 		return nil, err
 	}
-	return sqliteBatch{tx: tx, tokenBase: s.tokenBase}, nil
+	return sqliteBatch{tx: tx, tokenBase: s.tokenBase, before: totalChanges(tx)}, nil
 }
 
 type sqliteBatch struct {
 	tx        *sql.Tx
 	tokenBase int64
+	before    int64 // total_changes() at begin
 }
 
 func (b sqliteBatch) exec(stmt string) error { _, err := b.tx.Exec(stmt); return err }
-func (b sqliteBatch) changes() int64         { return totalChanges(b.tx) }
+func (b sqliteBatch) savepoint() error       { return b.exec(`SAVEPOINT g`) }
+func (b sqliteBatch) rollbackTo() error      { return b.exec(`ROLLBACK TO g`) }
+func (b sqliteBatch) release() error         { return b.exec(`RELEASE g`) }
 func (b sqliteBatch) storeTx() Tx            { return &sqliteTx{tx: b.tx, tokenBase: b.tokenBase} }
-func (b sqliteBatch) commit() error          { return b.tx.Commit() }
-func (b sqliteBatch) rollback() error        { return b.tx.Rollback() }
+
+func (b sqliteBatch) commit() (bool, error) {
+	wrote := b.before < 0 || totalChanges(b.tx) != b.before
+	return wrote, b.tx.Commit()
+}
+func (b sqliteBatch) rollback() error { return b.tx.Rollback() }
 
 // totalChanges is SQLite's count of rows changed on this connection; -1 if
 // it cannot be read (then the batch counts as having written).

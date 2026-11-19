@@ -13,6 +13,7 @@ import (
 	"tenacity/api"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -395,36 +396,37 @@ func (p *Postgres) beginBatch(ctx context.Context, relaxed bool) (batchTx, error
 	if err != nil {
 		return nil, err
 	}
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		conn.Release()
-		return nil, err
-	}
-	b := &pgBatch{conn: conn, tx: tx, tokenBase: p.tokenBase.Load()}
+	b := &pgBatch{conn: conn, c: conn.Conn(), tokenBase: p.tokenBase.Load()}
 	fail := func(err error) (batchTx, error) {
 		_ = b.rollback()
 		return nil, err
 	}
+	// Statements without arguments go out in one round trip (the simple
+	// query protocol takes several statements at once).
 	f := p.fence.Load()
 	switch {
 	case f != 0:
-		// The shared advisory lock (held to commit) and the commit mode,
-		// then the stored epoch. The epoch must be read by a later
-		// statement: a statement's snapshot is taken before it waits for
-		// the lock, so reading it in the same statement could miss an
-		// Acquire that committed while we waited.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1), set_config('synchronous_commit', $2, true)`, p.lockKey, syncMode(relaxed)); err != nil {
+		// The shared advisory lock is held to commit. The epoch must be
+		// read by a later statement: a statement's snapshot is taken before
+		// it waits for the lock, so reading it in the same statement could
+		// miss an Acquire that committed while we waited.
+		if _, err := b.c.Exec(ctx, fmt.Sprintf(`BEGIN; SELECT pg_advisory_xact_lock_shared(%d), set_config('synchronous_commit', '%s', true)`,
+			p.lockKey, syncMode(relaxed))); err != nil {
 			return fail(fmt.Errorf("fencing lock: %w", err))
 		}
 		var cur uint64
-		if err := tx.QueryRow(ctx, `SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
+		if err := b.c.QueryRow(ctx, `SELECT epoch FROM shard_meta WHERE id = 0`).Scan(&cur); err != nil {
 			return fail(fmt.Errorf("fencing check: %w", err))
 		}
 		if cur != f {
 			return fail(fmt.Errorf("%w: handle epoch %d, shard epoch %d", ErrFenced, f, cur))
 		}
 	case relaxed:
-		if _, err := tx.Exec(ctx, `SET LOCAL synchronous_commit TO off`); err != nil {
+		if _, err := b.c.Exec(ctx, `BEGIN; SET LOCAL synchronous_commit TO off`); err != nil {
+			return fail(err)
+		}
+	default:
+		if _, err := b.c.Exec(ctx, `BEGIN`); err != nil {
 			return fail(err)
 		}
 	}
@@ -438,46 +440,72 @@ func syncMode(relaxed bool) string {
 	return "on"
 }
 
+// pgBatch is an open transaction on the shard's writer connection, driven
+// with explicit statements so that several go out per round trip.
 type pgBatch struct {
 	conn      *pgxpool.Conn
-	tx        pgx.Tx
+	c         *pgx.Conn
 	tokenBase int64
-	asked     bool
+	released  bool // a RELEASE g is pending; it goes out with the next statement
+	done      bool
 }
 
-func (b *pgBatch) exec(stmt string) error {
-	_, err := b.tx.Exec(context.Background(), stmt)
+func (b *pgBatch) savepoint() error {
+	stmt := `SAVEPOINT g`
+	if b.released {
+		stmt, b.released = `RELEASE g; SAVEPOINT g`, false
+	}
+	_, err := b.c.Exec(bg, stmt)
 	return err
 }
 
-// changes is 1 once the transaction has an ID, i.e. has written; then its
-// commit flushes WAL. The first call (right after BEGIN, before any
-// statement of fn could write) is 0 without a round trip.
-func (b *pgBatch) changes() int64 {
-	if !b.asked {
-		b.asked = true
-		return 0
-	}
-	var wrote bool
-	if err := b.tx.QueryRow(context.Background(), `SELECT pg_current_xact_id_if_assigned() IS NOT NULL`).Scan(&wrote); err != nil {
-		return -1
-	}
-	if wrote {
-		return 1
-	}
-	return 0
+func (b *pgBatch) rollbackTo() error {
+	_, err := b.c.Exec(bg, `ROLLBACK TO g`)
+	return err
 }
 
-func (b *pgBatch) storeTx() Tx { return &pgTx{tx: b.tx, tokenBase: b.tokenBase} }
+// release is deferred: COMMIT releases every savepoint anyway.
+func (b *pgBatch) release() error { b.released = true; return nil }
 
-func (b *pgBatch) commit() error {
-	defer b.conn.Release()
-	return b.tx.Commit(context.Background())
+func (b *pgBatch) storeTx() Tx { return &pgTx{tx: b.c, tokenBase: b.tokenBase} }
+
+// commit asks whether the transaction has an ID (it wrote, so its commit
+// flushes WAL) and commits, in one round trip.
+func (b *pgBatch) commit() (bool, error) {
+	results, err := b.c.PgConn().Exec(bg, `SELECT pg_current_xact_id_if_assigned() IS NOT NULL; COMMIT`).ReadAll()
+	if err != nil {
+		_ = b.rollback()
+		return false, err
+	}
+	b.finish()
+	if len(results) != 2 || len(results[0].Rows) != 1 || len(results[0].Rows[0]) != 1 {
+		return true, fmt.Errorf("commit: unexpected reply (%d results)", len(results))
+	}
+	if tag := results[1].CommandTag.String(); tag != "COMMIT" {
+		// COMMIT of a failed transaction answers ROLLBACK.
+		return false, fmt.Errorf("commit: transaction was rolled back (%s)", tag)
+	}
+	return string(results[0].Rows[0][0]) == "t", nil
 }
 
 func (b *pgBatch) rollback() error {
-	defer b.conn.Release()
-	return b.tx.Rollback(context.Background())
+	if b.done {
+		return nil
+	}
+	_, err := b.c.Exec(bg, `ROLLBACK`)
+	if err != nil {
+		// The connection is in an unknown state: do not reuse it.
+		_ = b.c.Close(bg)
+	}
+	b.finish()
+	return err
+}
+
+func (b *pgBatch) finish() {
+	if !b.done {
+		b.done = true
+		b.conn.Release()
+	}
 }
 
 // ---- reads outside transactions ----
@@ -603,8 +631,15 @@ func scanTimer(r rowScanner) (Timer, error) {
 
 // ---- transaction ----
 
+// pgConnQ is what a transaction needs from the connection.
+type pgConnQ interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 type pgTx struct {
-	tx        pgx.Tx
+	tx        pgConnQ
 	tokenBase int64
 }
 
