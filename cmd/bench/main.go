@@ -67,6 +67,12 @@ var groupCommit = true
 // relaxedLeases is passed to every server child.
 var relaxedLeases = true
 
+// stickyCache is the bench worker's StickyCacheSize (ADR-0023).
+var stickyCache = 0
+
+// numWorkers is how many bench workers poll the task queue (chain).
+var numWorkers = 1
+
 // ---- server child ----
 
 func runServer(args []string) error {
@@ -244,6 +250,7 @@ type ChainResult struct {
 	Activities    int         `json:"activities_per_workflow"`
 	InFlight      int         `json:"workflows_in_flight"`
 	Pollers       int         `json:"pollers_per_kind"`
+	Workers       int         `json:"workers"`
 	Seconds       float64     `json:"seconds"`
 	Completed     int64       `json:"completed"`
 	Failed        int64       `json:"failed"`
@@ -254,6 +261,43 @@ type ChainResult struct {
 	Dispatch      Dist        `json:"activity_dispatch_latency"`
 	Warmup        float64     `json:"warmup_seconds"`
 	Commits       CommitDelta `json:"commits"`
+	Sticky        StickyDelta `json:"sticky"`
+}
+
+// StickyDelta is how workflow tasks were served and executed in the
+// measurement window (ADR-0023).
+type StickyDelta struct {
+	WorkflowTasks int64   `json:"workflow_tasks"` // leased by the server
+	TailTasks     int64   `json:"tail_tasks"`
+	EventsPerTask float64 `json:"history_events_per_task"`
+	Fetches       int64   `json:"full_history_fetches"`
+	Hits          int64   `json:"worker_hits"`
+	Replays       int64   `json:"worker_replays"`
+	Stale         int64   `json:"worker_stale"`
+	ExecMsPerTask float64 `json:"worker_exec_ms_per_task"`
+	ExecMsPerWf   float64 `json:"worker_exec_ms_per_workflow"`
+	CachedAtEnd   int     `json:"cached_at_end"`
+}
+
+func stickyDelta(s0, s1 api.StoreStats, w0, w1 worker.StickyStats, wfs int64) StickyDelta {
+	var d StickyDelta
+	a, b := s0.Sticky, s1.Sticky
+	d.TailTasks = b.TailTasks - a.TailTasks
+	d.WorkflowTasks = d.TailTasks + b.FullTasks - a.FullTasks
+	if d.WorkflowTasks > 0 {
+		d.EventsPerTask = float64(b.TailEvents-a.TailEvents+b.FullEvents-a.FullEvents) / float64(d.WorkflowTasks)
+	}
+	d.Fetches = b.Fetches - a.Fetches
+	d.Hits, d.Replays, d.Stale = w1.Hits-w0.Hits, w1.Replays-w0.Replays, w1.Stale-w0.Stale
+	exec := float64(w1.Exec-w0.Exec) / float64(time.Millisecond)
+	if n := d.Hits + d.Replays; n > 0 {
+		d.ExecMsPerTask = exec / float64(n)
+	}
+	if wfs > 0 {
+		d.ExecMsPerWf = exec / float64(wfs)
+	}
+	d.CachedAtEnd = w1.Cached
+	return d
 }
 
 func chainWF(ctx workflow.Context, n int) (int, error) {
@@ -278,22 +322,40 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 		dispatch []time.Duration
 		measure  atomic.Bool
 	)
-	w := worker.New(cl, worker.Options{TaskQueue: "bench", WorkerID: "bench-worker",
-		WorkflowPollers: pollers, ActivityPollers: pollers,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Hooks: &worker.Hooks{BeforeActivity: func(t *api.ActivityTask) {
-			if measure.Load() && t.Attempt == 1 && !t.VisibleAt.IsZero() {
-				mu.Lock()
-				dispatch = append(dispatch, t.DispatchedAt.Sub(t.VisibleAt))
-				mu.Unlock()
-			}
-		}}})
-	worker.RegisterWorkflow(w, "Chain", chainWF)
-	worker.RegisterActivity(w, "Noop", func(context.Context, int) (int, error) { return 0, nil })
+	var ws []*worker.Worker
 	wctx, wcancel := context.WithCancel(context.Background())
-	wdone := make(chan struct{})
-	go func() { _ = w.Run(wctx); close(wdone) }()
-	defer func() { wcancel(); <-wdone }()
+	var wwg sync.WaitGroup
+	defer func() { wcancel(); wwg.Wait() }()
+	for i := 0; i < numWorkers; i++ {
+		w := worker.New(cl, worker.Options{TaskQueue: "bench", WorkerID: fmt.Sprintf("bench-worker-%d", i),
+			WorkflowPollers: pollers, ActivityPollers: pollers, StickyCacheSize: stickyCache,
+			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Hooks: &worker.Hooks{BeforeActivity: func(t *api.ActivityTask) {
+				if measure.Load() && t.Attempt == 1 && !t.VisibleAt.IsZero() {
+					mu.Lock()
+					dispatch = append(dispatch, t.DispatchedAt.Sub(t.VisibleAt))
+					mu.Unlock()
+				}
+			}}})
+		worker.RegisterWorkflow(w, "Chain", chainWF)
+		worker.RegisterActivity(w, "Noop", func(context.Context, int) (int, error) { return 0, nil })
+		ws = append(ws, w)
+		wwg.Add(1)
+		go func() { defer wwg.Done(); _ = w.Run(wctx) }()
+	}
+	wstats := func() worker.StickyStats {
+		var t worker.StickyStats
+		for _, w := range ws {
+			st := w.StickyStats()
+			t.Hits += st.Hits
+			t.Replays += st.Replays
+			t.Stale += st.Stale
+			t.Fetches += st.Fetches
+			t.Cached += st.Cached
+			t.Exec += st.Exec
+		}
+		return t
+	}
 
 	var completed, failed, clientErrs atomic.Int64
 	var e2e []time.Duration
@@ -338,16 +400,17 @@ func benchChain(dir string, shards, n, inFlight, pollers int, warm, d time.Durat
 	}
 	time.Sleep(warm)
 	measure.Store(true)
-	s0 := commitSnap(cl)
+	s0, w0 := commitSnap(cl), wstats()
 	wg.Wait()
 	el := d.Seconds()
-	s1 := commitSnap(cl)
+	s1, w1 := commitSnap(cl), wstats()
 	mu.Lock()
 	defer mu.Unlock()
-	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Seconds: el,
+	return ChainResult{Shards: shards, Activities: n, InFlight: inFlight, Pollers: pollers, Workers: numWorkers, Seconds: el,
 		Completed: completed.Load(), Failed: failed.Load(), ClientErrors: clientErrs.Load(), PerSecond: float64(completed.Load()) / el,
 		ActivitiesSec: float64(completed.Load()*int64(n)) / el, EndToEnd: dist(e2e), Dispatch: dist(dispatch),
-		Warmup: warm.Seconds(), Commits: commitDelta(s0, s1, el, completed.Load())}, nil
+		Warmup: warm.Seconds(), Commits: commitDelta(s0, s1, el, completed.Load()),
+		Sticky: stickyDelta(s0, s1, w0, w1, completed.Load())}, nil
 }
 
 // CommitDelta is what the server's group committer did during a
@@ -427,6 +490,7 @@ type Report struct {
 	Sync          string         `json:"synchronous"`
 	GroupCommit   bool           `json:"group_commit"`
 	RelaxedLeases bool           `json:"relaxed_leases"`
+	StickyCache   int            `json:"sticky_cache_size"`
 	Starts        []StartsResult `json:"starts,omitempty"`
 	Chain         []ChainResult  `json:"chain,omitempty"`
 	Shards        []ChainResult  `json:"shards,omitempty"`
@@ -458,6 +522,8 @@ func runBench(args []string) error {
 	warm := fs.Duration("warmup", 2*time.Second, "chain: warm-up before measuring")
 	syncMode := fs.String("synchronous", "FULL", "SQLite synchronous pragma")
 	fs.BoolVar(&groupCommit, "group-commit", true, "server uses group commit (ADR-0020)")
+	fs.IntVar(&numWorkers, "workers", 1, "chain/shards: bench workers polling the queue (each with -pollers pollers per kind)")
+	fs.IntVar(&stickyCache, "sticky-cache", 0, "bench worker's sticky cache size: 0 = default, -1 = off (ADR-0023)")
 	fs.BoolVar(&relaxedLeases, "relaxed-leases", true, "server commits leases and heartbeats without fsync (ADR-0021)")
 	dir := fs.String("dir", "", "working dir (default: temp)")
 	out := fs.String("out", "", "write the JSON report here")
@@ -470,7 +536,7 @@ func runBench(args []string) error {
 		}
 	}
 	rep := Report{Date: time.Now().UTC().Format(time.RFC3339), GoVer: runtime.Version(),
-		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit, RelaxedLeases: relaxedLeases}
+		OS: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU(), Sync: *syncMode, GroupCommit: groupCommit, RelaxedLeases: relaxedLeases, StickyCache: stickyCache}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			switch s.Key {
@@ -508,6 +574,9 @@ func runBench(args []string) error {
 	printChain := func(tag string, r ChainResult) {
 		fmt.Printf("%-8s shards=%d inflight=%-3d  %6.1f wf/s (%6.1f act/s)  e2e p50 %.1f ms p99 %.1f ms  dispatch p50 %.2f ms p99 %.2f ms  (n=%d, failed=%d, client_errors=%d)  commits/s %.0f  batch %.1f  txs/wf %.1f  writes/wf %.1f  fsyncs/wf %.1f\n",
 			tag, r.Shards, r.InFlight, r.PerSecond, r.ActivitiesSec, r.EndToEnd.P50, r.EndToEnd.P99, r.Dispatch.P50, r.Dispatch.P99, r.Completed, r.Failed, r.ClientErrors, r.Commits.PerSec, r.Commits.MeanBatch, r.Commits.TxsPerUnit, r.Commits.WritesPerUnit, r.Commits.SyncedPerUnit)
+		sd := r.Sticky
+		fmt.Printf("         sticky: tasks %d (tail %d)  events/task %.1f  hits %d replays %d stale %d fetches %d  worker exec %.3f ms/task %.2f ms/wf\n",
+			sd.WorkflowTasks, sd.TailTasks, sd.EventsPerTask, sd.Hits, sd.Replays, sd.Stale, sd.Fetches, sd.ExecMsPerTask, sd.ExecMsPerWf)
 	}
 	if want("chain") {
 		ks, err := ints(*inflight)

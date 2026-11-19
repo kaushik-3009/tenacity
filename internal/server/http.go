@@ -37,6 +37,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tasks/workflow/poll", rpc(s.PollWorkflowTask))
 	mux.HandleFunc("POST /v1/tasks/workflow/complete", rpc(noResp(s.CompleteWorkflowTask)))
 	mux.HandleFunc("POST /v1/tasks/workflow/fail", rpc(noResp(s.FailWorkflowTask)))
+	mux.HandleFunc("POST /v1/tasks/workflow/history", rpc(s.WorkflowTaskHistory))
 	mux.HandleFunc("POST /v1/tasks/activity/poll", rpc(s.PollActivityTask))
 	mux.HandleFunc("POST /v1/tasks/activity/complete", rpc(noResp(s.CompleteActivityTask)))
 	mux.HandleFunc("POST /v1/tasks/activity/fail", rpc(noResp(s.FailActivityTask)))

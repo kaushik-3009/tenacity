@@ -145,6 +145,8 @@ type Tx interface {
 	AppendEvents(runID string, now time.Time, events []api.Event) ([]api.Event, error)
 	HasEventsAfter(runID string, afterID int64, types []api.EventType) (bool, error)
 	ReadHistory(runID string) ([]api.Event, error)
+	// ReadHistoryFrom reads the events with ID >= from.
+	ReadHistoryFrom(runID string, from int64) ([]api.Event, error)
 
 	InsertTask(t Task) (int64, error)
 	// EnsureWorkflowTask creates the run's workflow task unless one exists

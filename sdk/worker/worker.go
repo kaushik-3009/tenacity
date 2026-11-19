@@ -24,6 +24,9 @@ type TaskService interface {
 	PollWorkflowTask(context.Context, api.PollRequest) (*api.WorkflowTask, error)
 	CompleteWorkflowTask(context.Context, api.CompleteWorkflowTaskRequest) error
 	FailWorkflowTask(context.Context, api.FailWorkflowTaskRequest) error
+	// WorkflowTaskHistory returns the full history of a leased workflow
+	// task's run, for a worker that was sent only a tail (ADR-0023).
+	WorkflowTaskHistory(context.Context, api.TaskHistoryRequest) (api.HistoryResponse, error)
 	PollActivityTask(context.Context, api.PollRequest) (*api.ActivityTask, error)
 	CompleteActivityTask(context.Context, api.CompleteActivityTaskRequest) error
 	FailActivityTask(context.Context, api.FailActivityTaskRequest) error
@@ -53,6 +56,10 @@ type Options struct {
 	ActivityPollers int    // default 4 (= max concurrent activities)
 	Logger          *slog.Logger
 	Hooks           *Hooks // test-only fault injection
+	// StickyCacheSize is how many workflow executions stay in memory between
+	// workflow tasks (ADR-0023). 0 = DefaultStickyCacheSize; negative = no
+	// cache (every task replays the full history, as before M10).
+	StickyCacheSize int
 }
 
 // Worker polls one task queue.
@@ -62,6 +69,10 @@ type Worker struct {
 	log        *slog.Logger
 	workflows  map[string]workflow.Func
 	activities map[string]ActivityFunc
+
+	cache  *stickyCache // nil when disabled
+	shared bool         // cache belongs to a Group, which closes it
+	sticky stickyCounters
 }
 
 // New creates a worker.
@@ -79,10 +90,27 @@ func New(svc TaskService, opts Options) *Worker {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	return &Worker{
+	w := &Worker{
 		svc: svc, opts: opts, log: opts.Logger.With("worker", opts.WorkerID),
 		workflows: map[string]workflow.Func{}, activities: map[string]ActivityFunc{},
 	}
+	switch {
+	case opts.StickyCacheSize == 0:
+		w.cache = newStickyCache(DefaultStickyCacheSize)
+	case opts.StickyCacheSize > 0:
+		w.cache = newStickyCache(opts.StickyCacheSize)
+	}
+	return w
+}
+
+// StickyStats reports how this worker's workflow tasks were executed.
+func (w *Worker) StickyStats() StickyStats {
+	st := StickyStats{Hits: w.sticky.hits.Load(), Replays: w.sticky.replays.Load(),
+		Stale: w.sticky.stale.Load(), Fetches: w.sticky.fetches.Load(), Exec: time.Duration(w.sticky.execNanos.Load())}
+	if w.cache != nil {
+		st.Cached = w.cache.len()
+	}
+	return st
 }
 
 // WorkflowFuncs returns a copy of the registered workflow functions (used by
@@ -138,8 +166,17 @@ func (w *Worker) Run(ctx context.Context) error {
 		go func() { defer wg.Done(); w.loop(ctx, w.pollActivity) }()
 	}
 	wg.Wait()
+	if w.cache != nil && !w.shared {
+		w.cache.closeAll()
+	}
 	return nil
 }
+
+// fetchError: the full history of a task could not be fetched.
+type fetchError struct{ err error }
+
+func (e *fetchError) Error() string { return "fetch full history: " + e.err.Error() }
+func (e *fetchError) Unwrap() error { return e.err }
 
 func (w *Worker) loop(ctx context.Context, once func(context.Context) error) {
 	backoff := 100 * time.Millisecond
@@ -158,7 +195,7 @@ func (w *Worker) loop(ctx context.Context, once func(context.Context) error) {
 }
 
 func (w *Worker) pollWorkflow(ctx context.Context) error {
-	t, err := w.svc.PollWorkflowTask(ctx, api.PollRequest{TaskQueue: w.opts.TaskQueue, WorkerID: w.opts.WorkerID})
+	t, err := w.svc.PollWorkflowTask(ctx, api.PollRequest{TaskQueue: w.opts.TaskQueue, WorkerID: w.opts.WorkerID, Sticky: w.cache != nil})
 	if err != nil || t == nil {
 		return err
 	}
@@ -180,15 +217,32 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 	if !ok {
 		return w.failWF(ctx, t, api.Failure{Type: api.FailureUnknownType, Message: "workflow type not registered: " + t.WorkflowType})
 	}
-	res, err := workflow.ReplayWith(fn, workflow.Info{
-		WorkflowID: t.WorkflowID, RunID: t.RunID, WorkflowType: t.WorkflowType, TaskQueue: t.TaskQueue,
-	}, t.History, workflow.ReplayOptions{OnTask: func(tt workflow.TaskTrace) {
+	info := workflow.Info{WorkflowID: t.WorkflowID, RunID: t.RunID, WorkflowType: t.WorkflowType, TaskQueue: t.TaskQueue}
+	opts := workflow.ReplayOptions{OnTask: func(tt workflow.TaskTrace) {
 		for _, l := range tt.Logs {
 			if !l.Replaying {
 				w.log.Info(l.Msg, append([]any{"workflow_id", t.WorkflowID, "run_id", t.RunID}, l.Attrs...)...)
 			}
 		}
-	}})
+	}}
+	t0 := time.Now()
+	x, res, err := w.execute(ctx, fn, info, t, opts)
+	w.sticky.execNanos.Add(int64(time.Since(t0)))
+	if x != nil {
+		// Cached only once the completion is recorded (below); until then
+		// nobody else can reach it.
+		defer func() {
+			if x != nil {
+				x.Close()
+			}
+		}()
+	}
+	var fe *fetchError
+	if errors.As(err, &fe) {
+		// Not the workflow's fault: drop the task; its lease times out and
+		// it is dispatched again.
+		return ignoreStale(fe.err)
+	}
 	if err != nil {
 		f := api.Failure{Type: api.FailureInternal, Message: err.Error()}
 		var nd *workflow.NonDeterminismError
@@ -209,7 +263,64 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 		TaskID: t.TaskID, LeaseToken: t.LeaseToken, WorkerID: w.opts.WorkerID,
 		SeenEventID: res.SeenEventID, Commands: res.Commands,
 	})
+	if err == nil && x != nil && w.cache != nil && !res.Closed && !terminal(res.Commands) {
+		w.cache.put(t.RunID, x)
+		x = nil // owned by the cache now
+	}
 	return ignoreStale(err)
+}
+
+func terminal(cmds []api.Command) bool {
+	for _, c := range cmds {
+		if c.Type == api.CommandCompleteWorkflow || c.Type == api.CommandFailWorkflow {
+			return true
+		}
+	}
+	return false
+}
+
+// execute runs the workflow task: on the cached execution when the server
+// sent a history tail that continues it, otherwise by replaying the full
+// history (fetched if only a tail was sent). The returned execution is
+// alive on success and must be cached or closed.
+func (w *Worker) execute(ctx context.Context, fn workflow.Func, info workflow.Info, t *api.WorkflowTask, opts workflow.ReplayOptions) (*workflow.Execution, *workflow.Result, error) {
+	var cached *workflow.Execution
+	if w.cache != nil {
+		cached = w.cache.take(t.RunID)
+	}
+	history := t.History
+	if t.HistoryStart > 1 {
+		if cached != nil && cached.LastEventID()+1 == t.HistoryStart {
+			res, err := cached.Continue(history, opts)
+			if err == nil {
+				w.sticky.hits.Add(1)
+				return cached, res, nil
+			}
+			// Continue closed it. Replaying the full history gives the
+			// authoritative outcome, including real non-determinism.
+			w.sticky.stale.Add(1)
+			cached = nil
+		}
+		w.sticky.fetches.Add(1)
+		full, err := w.svc.WorkflowTaskHistory(ctx, api.TaskHistoryRequest{TaskID: t.TaskID, LeaseToken: t.LeaseToken})
+		if err != nil {
+			if cached != nil {
+				cached.Close()
+			}
+			return nil, nil, &fetchError{err}
+		}
+		history = full.Events
+	}
+	if cached != nil {
+		w.sticky.stale.Add(1) // a full history was sent although we had the run
+		cached.Close()
+	}
+	w.sticky.replays.Add(1)
+	if w.cache == nil {
+		res, err := workflow.ReplayWith(fn, info, history, opts)
+		return nil, res, err
+	}
+	return workflow.Start(fn, info, history, opts)
 }
 
 func (w *Worker) failWF(ctx context.Context, t *api.WorkflowTask, f api.Failure) error {

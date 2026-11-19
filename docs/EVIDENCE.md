@@ -1599,6 +1599,104 @@ is billed, sends one event, then hangs. Workers abort after 500 ms without data.
   against the fake provider.
 * Drill recoveries are single runs.
 
+## E28 — Sticky workflow caches: 3 events per task instead of up to 300; 1.9–3.5× throughput when fsync is not the limit · measured
+
+* Date: 2026-11-19 05:26–05:46 UTC · LAPTOP-A (8 logical CPUs) · Go 1.27.4 · branch
+  `m10/sticky-cache` · ADR-0023.
+  * Durable A/B at `a15792d` (clean tree).
+  * `synchronous=OFF` A/B and the 4-worker run at `934abf9`. The binary reports
+    `vcs_modified=true`; the only uncommitted files were docs (DESIGN.md, ADR-0023, this
+    evidence folder).
+  * Crash runs at `10cb3aa`.
+* Raw output in `docs/evidence/e28/`:
+  * durable A/B: `ab-full-console.txt`, `r-{10,50,200}-{on,off}-{1,2,3}.json`;
+  * `synchronous=OFF` A/B and 4 workers: `ab-off-workers-console.txt`,
+    `off-{50,200}-{on,off}-{1,2,3}.json`, `w4-50-{on,off}.json`;
+  * crash runs: `crash-console.txt`, `chaos-*.json`, `agentgate-seed1.json`;
+  * checks: `checks.txt`.
+* What each counter means:
+  * **events/task** is history events sent per leased workflow task (server counters);
+  * **worker exec** is time inside the worker turning a task into commands: continuing
+    a cached run or replaying, plus any full-history fetch. It does not include HTTP or
+    JSON decoding.
+
+**Durable A/B.** Command: `bench -scenario chain -inflight 8 -activities N -duration 20s
+-warmup 3s -sticky-cache {0,-1}`, at `synchronous=FULL`, 4 shards, one worker. Cache on and
+off alternated, 3 reps; medians of 3.
+
+| activities | events/task off → on | worker exec per workflow off → on | wf/s off → on | e2e p50 off → on |
+|---|---|---|---|---|
+| 10 | 16.0 → 2.8 | 0.75 → 0.22 ms | 18.5 → 18.4 | 420 → 415 ms |
+| 50 | 76.0 → 3.0 | 13.7 → 0.88 ms (16×) | 3.2 → 3.2 | 2,201 → 2,198 ms |
+| 200 | 298 → 3.0 | 338 → 8.1 ms (42×) | 0.4 → 0.4 | 9,015 → 8,895 ms |
+
+* **At full durability, throughput and latency do not change.** A 200-step workflow
+  needs about 920 fsyncs, so the disk sets the pace; replay was never the bottleneck.
+* Worker execute time per task stays flat with the cache (0.015–0.020 ms). Without it,
+  execute time grows with history length (0.06 → 0.25 → 0.76–0.87 ms).
+* The first "on" run at 10 activities hit the disk's fast warm phase (47.7 wf/s,
+  158 ms). The median sets it aside.
+
+**When fsync is not the bottleneck** (`-synchronous OFF`, the same commands, alternating,
+3 reps; medians):
+
+| activities | wf/s off → on | e2e p50 off → on | worker exec per workflow off → on |
+|---|---|---|---|
+| 50 | 15.1 → **28.0** (1.9×) | 512 → 265 ms | 17.7 → 1.2 ms |
+| 200 | 2.1 → **7.4** (3.5×) | 3,342 → 1,025 ms | 253 → 5.7 ms |
+
+* Every run on each side was within 7% of its median. There is no overlap between the
+  sides.
+* The gain is larger than the worker execute time alone explains (253 ms per workflow
+  against 3.3 s end to end). Without the cache, the server also reads and encodes up to
+  300 events per task and the client decodes them, all on the same 8 CPUs as the
+  bench's worker and clients.
+* 1–4 tails per run reached the worker before it had put the run back into its cache.
+  The worker puts it back only after the server answers the completion. Those tails were
+  fetched in full, as designed.
+
+**Several workers on one queue** (`-workers 4 -pollers 4`, 50 activities, FULL, one run
+per side):
+* With the cache on, 2,354 of 9,429 workflow tasks were tails (**25%**), about 1/workers.
+  Tasks are not routed to the worker that holds the run (ADR-0023).
+* 6,338 times, a worker held a cached run that another worker had since moved on. The
+  full history was replayed, as designed.
+* The pair's throughput (8.8 vs 3.4 wf/s) is not used. The "on" run came first, right
+  after the `synchronous=OFF` runs, which is the disk's fast warm phase.
+
+**Crash tests with the cache on** (the default; every run PASS, 0 invariant violations,
+every run replayed; same settings as E26):
+
+| run | workflows | faults | tails served (lower bound) | effects dup / missing / unexpected |
+|---|---|---|---|---|
+| `chaos -server-kill-every 5s`, seeds 1–3 | 3 × 500 | 5 server kills, 206 worker deaths | 671 | 0 / 0 / 0 of 3,000 |
+| `chaos -server-kill-every 1s -server-down 300ms`, seeds 1–3 | 3 × 1,000 | **101 server kills**, 505 worker deaths | 1,117 | 0 / 0 / 0 of 6,000 |
+| `chaos -cluster-nodes 3 -server-kill-every 3s`, seed 1 | 1,000 | 5 node kills, 142 worker deaths | 136 | 0 / 0 / 0 of 2,000 |
+| `agentgate -workflows 1000 -workers 4 -kill-every 1s`, seed 1 | 1,000 | 235 worker deaths (93 kills, 142 self-crashes) | (not counted) | publish 0 / 0 / 0 of 800; LLM max billed per key 1; ledger under billed 0 |
+
+* About 8% of chaos workflow tasks were tails. Chaos runs 4 worker processes on one
+  queue, kills one about every second, and the workflows are short, so this is the
+  low-hit-rate case.
+* The cache path was still exercised under every fault: workers killed while holding
+  runs, self-crashes before completing a task, server restarts that lose the sticky map.
+* The tail counts are a lower bound: the harness samples each server's counters every
+  200 ms, and counts after a node's last sample before a kill are lost.
+
+**Checks:** gofmt, go vet, staticcheck, go build and `go test -count=1 -p 2 ./...` all
+pass (`checks.txt`). New tests:
+* `TestContinueMatchesFullReplay` (6 workflow shapes × 60 seeds) and the stale cases;
+* `TestStickyHistoryTails` (server tail, fetch, stale token, another worker);
+* worker fetch-then-continue, a failed fetch drops the task, a Group shares one cache;
+* `TestStickyCacheServesTails` and `TestNoStickyCacheReplaysFullHistories` end to end.
+
+**Limitations**
+* One laptop. The bench workflows are no-op activities with tiny payloads. Real agent
+  histories carry model responses, which makes full replays costlier than here.
+* Memory per cached run is not measured.
+* The hit rate with several workers is one run.
+* `TestNonDeterminismBlocksRun` runs without the cache. A cached run keeps its code
+  until the worker restarts (ADR-0023).
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1724,6 +1822,13 @@ Only claims fully backed by an entry above:
   with a stall timeout. Under the acceptance gate (3,000 workflows, 654 worker deaths,
   337 injected provider stalls) no model call was billed twice and the budget ledger
   never under-counted the provider." (E27; drill recoveries are single runs.)
+
+* "Added sticky workflow caches: workers keep running workflows in memory and the server
+  sends only new events (3 per task instead of up to 300 for a 200-step run), with a
+  lease-checked full-history fallback. With fsync removed from the path, throughput rose
+  1.9× (50 steps) and 3.5× (200 steps); crash tests passed with the cache on (101 server
+  kills, 0 duplicate or missing effects out of 11,000)." (E28; one laptop, medians of 3
+  interleaved runs; no change at full durability, where fsync dominates.)
 
 Not yet claimable: multi-machine deployment, timer *lag* figures,
 throughput on a server-class machine or Linux, and anything about model quality.

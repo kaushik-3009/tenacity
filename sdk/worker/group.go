@@ -23,6 +23,11 @@ func NewGroup(servers string, opts Options, register func(*Worker)) Group {
 	for i := range bases {
 		rotated := append(append([]string{}, bases[i:]...), bases[:i]...)
 		w := New(client.New(strings.Join(rotated, ",")), opts)
+		if i > 0 && g[0].cache != nil {
+			// One sticky cache for the group: members share a WorkerID, so the
+			// server cannot tell which member holds a run (ADR-0023).
+			w.cache, w.shared, g[0].shared = g[0].cache, true, true
+		}
 		register(w)
 		g = append(g, w)
 	}
@@ -41,6 +46,9 @@ func (g Group) Run(ctx context.Context) error {
 		}(i, w)
 	}
 	wg.Wait()
+	if len(g) > 1 && g[0].cache != nil {
+		g[0].cache.closeAll()
+	}
 	for _, err := range errs {
 		if err != nil {
 			return err

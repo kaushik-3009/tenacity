@@ -248,8 +248,12 @@ type Report struct {
 	BacklogActivity  CountDist     `json:"backlog_activity_ready_tasks"`
 	BacklogWorkflow  CountDist     `json:"backlog_workflow_ready_tasks"`
 	Verify           verify.Report `json:"verify"`
-	ServerKills      []ServerKill  `json:"server_kill_details"`
-	OrphanDetails    []Orphan      `json:"orphan_details"`
+	// Sticky sums the servers' sticky-cache counters (ADR-0023), sampled
+	// with the backlog. Counters restart with each server process, so counts
+	// after a node's last sample before a kill are missed: a lower bound.
+	Sticky        api.StickyStats `json:"sticky_lower_bound"`
+	ServerKills   []ServerKill    `json:"server_kill_details"`
+	OrphanDetails []Orphan        `json:"orphan_details"`
 }
 
 // retry calls fn until it succeeds, returns an API-level error (which is
@@ -584,6 +588,8 @@ func runChaos(args []string) (bool, error) {
 	lastProgress := time.Now()
 	timedOut := false
 	var backlogAct, backlogWF []float64
+	stickyLast := make([]api.StickyStats, len(nodeClients))
+	var stickySum api.StickyStats
 
 loop:
 	for {
@@ -687,6 +693,11 @@ loop:
 					rw, okW = rw+float64(qw.Ready), true
 				}
 			}
+			for i, nc := range nodeClients {
+				if st, err := nc.StoreStats(ctx); err == nil {
+					addSticky(&stickySum, &stickyLast[i], st.Sticky)
+				}
+			}
 			if okA {
 				backlogAct = append(backlogAct, ra)
 			}
@@ -738,6 +749,7 @@ loop:
 		}
 	}
 
+	rep.Sticky = stickySum
 	pass, err := analyse(&rep, cfg, ledger, orphans, timedOut, *timeout, backlogAct, backlogWF, *dir)
 	if err != nil {
 		return false, err
@@ -754,6 +766,23 @@ loop:
 	}
 	printSummary(rep, reportPath)
 	return pass, nil
+}
+
+// addSticky adds what a node's counters gained since its last sample; a
+// counter below its last value means the node restarted and counts from 0.
+func addSticky(sum, last *api.StickyStats, cur api.StickyStats) {
+	d := func(c, l int64) int64 {
+		if c < l {
+			return c
+		}
+		return c - l
+	}
+	sum.TailTasks += d(cur.TailTasks, last.TailTasks)
+	sum.FullTasks += d(cur.FullTasks, last.FullTasks)
+	sum.TailEvents += d(cur.TailEvents, last.TailEvents)
+	sum.FullEvents += d(cur.FullEvents, last.FullEvents)
+	sum.Fetches += d(cur.Fetches, last.Fetches)
+	*last = cur
 }
 
 func analyse(rep *Report, cfg Config, ledger *effector.Ledger, orphans []Orphan, timedOut bool, timeout time.Duration, backlogAct, backlogWF []float64, dir string) (bool, error) {
@@ -1082,6 +1111,7 @@ func printSummary(r Report, path string) {
 	}
 	pd("timer lag", r.TimerLag)
 	pd("timer lag (outage)", r.TimerLagOutage)
+	pf("%-19s tail tasks=%d full tasks=%d (events %d / %d) full-history fetches=%d  (lower bound, ADR-0023)", "sticky", r.Sticky.TailTasks, r.Sticky.FullTasks, r.Sticky.TailEvents, r.Sticky.FullEvents, r.Sticky.Fetches)
 	pf("%-19s activity p50=%.0f p90=%.0f max=%.0f | workflow p50=%.0f p90=%.0f max=%.0f  (ready tasks, sampled every 200ms)", "backlog", r.BacklogActivity.P50, r.BacklogActivity.P90, r.BacklogActivity.Max, r.BacklogWorkflow.P50, r.BacklogWorkflow.P90, r.BacklogWorkflow.Max)
 	pf("invariants          shards=%d runs=%d events=%d replayed=%d violations=%d", r.Verify.Shards, r.Verify.Runs, r.Verify.Events, r.Verify.Replayed, len(r.Verify.Violations))
 	for i, v := range r.Verify.Violations {

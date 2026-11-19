@@ -196,6 +196,13 @@ func (c *Client) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkf
 	return err
 }
 
+// WorkflowTaskHistory returns the full history of a leased workflow task's run.
+func (c *Client) WorkflowTaskHistory(ctx context.Context, req api.TaskHistoryRequest) (api.HistoryResponse, error) {
+	var out api.HistoryResponse
+	_, err := c.do(ctx, http.MethodPost, "/v1/tasks/workflow/history", req, &out)
+	return out, err
+}
+
 func (c *Client) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTaskRequest) error {
 	_, err := c.do(ctx, http.MethodPost, "/v1/tasks/workflow/fail", req, nil)
 	return err

@@ -108,8 +108,9 @@ a step that crashed mid-flight can be safely retried.
 A workflow run is driven by **workflow tasks**. A workflow task means "new events arrived; run
 the workflow code forward until it blocks again."
 
-1. Worker leases a workflow task, fetches the full history (M1; sticky caches are a later
-   optimisation).
+1. Worker leases a workflow task with the run's full history, or, if this worker completed
+   the run's previous task and still holds its execution, only the events since (M10,
+   ADR-0023).
 2. Worker instantiates workflow code inside a **deterministic coroutine scheduler**: the
    workflow function runs on a goroutine but only one coroutine runs at a time and control is
    handed off explicitly, so scheduling order is a pure function of history.
@@ -420,9 +421,19 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
     timeout aborts a call that makes no progress (outcome unknown, reservation kept)
   - [x] `agentgate` streams and injects provider stalls; 3 × 1,000 workflows pass
   - Deferred: streaming tokens to a user, keeping partial output of a stalled call.
+- [x] **M10 Sticky workflow caches** (done 2026-11-19; ADR-0023, EVIDENCE E28):
+  - [x] `workflow.Execution` (Start / Continue): a run's coroutines stay alive between
+    workflow tasks; Continue gives the same commands as a full replay (property test)
+  - [x] the server sends a worker only the history tail of runs it holds; a worker
+    without the run fetches the full history (lease-checked)
+  - [x] worker LRU cache (default 1,000 runs; a Group shares one); counters on
+    `/v1/admin/store`, `Worker.StickyStats`, `bench -sticky-cache`, chaos report
+  - [x] events per workflow task 3 instead of up to ~300; 1.9–3.5× throughput when
+    fsync is not the bottleneck; crash tests pass with the cache on (E28)
+  - Deferred: routing a run's tasks to the worker that holds it (hit rate falls to about
+    1/workers on a shared queue, E28); memory per cached run is not measured.
 
 ## 11. Open questions
 
-* Sticky workflow caches (avoid full-history replay per task): measure first in M6.
 * Postgres backend: needed for honest multi-node benchmarks (SQLite is single-writer).
 * Continue-as-new for unbounded histories (long-lived agents): likely M5.

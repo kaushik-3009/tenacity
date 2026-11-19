@@ -1,0 +1,83 @@
+{
+  "date": "2026-11-19T05:36:44Z",
+  "commit": "934abf931de170c93845f7eb7007a0876f5abe4b",
+  "vcs_modified": "true",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "OFF",
+  "group_commit": true,
+  "relaxed_leases": true,
+  "sticky_cache_size": 0,
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 200,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "workers": 1,
+      "seconds": 20,
+      "completed": 148,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 7.4,
+      "activities_per_sec": 1480,
+      "end_to_end_latency": {
+        "n": 148,
+        "p50_ms": 1030.132,
+        "p90_ms": 1164.264,
+        "p99_ms": 1277.013,
+        "max_ms": 1292.094
+      },
+      "activity_dispatch_latency": {
+        "n": 30818,
+        "p50_ms": 1.051,
+        "p90_ms": 2.179,
+        "p99_ms": 3.435,
+        "max_ms": 14.276
+      },
+      "warmup_seconds": 3,
+      "commits": {
+        "commits": 115715,
+        "writes": 115467,
+        "synced": 115467,
+        "txs": 124597,
+        "commits_per_sec": 5785.75,
+        "mean_batch": 1.0767575508793155,
+        "writes_per_unit": 780.1824324324324,
+        "synced_per_unit": 780.1824324324324,
+        "txs_per_unit": 841.8918918918919,
+        "txs_by_op": {
+          "complete_activity_task": 30817,
+          "complete_workflow_task": 30976,
+          "fire_timers": 76,
+          "lease_activity_task": 30823,
+          "lease_workflow_task": 30980,
+          "reap": 772,
+          "start": 156
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 208.22297297297297,
+          "complete_workflow_task": 209.2972972972973,
+          "fire_timers": 0.5135135135135135,
+          "lease_activity_task": 208.26351351351352,
+          "lease_workflow_task": 209.32432432432432,
+          "reap": 5.216216216216216,
+          "start": 1.054054054054054
+        }
+      },
+      "sticky": {
+        "workflow_tasks": 30972,
+        "tail_tasks": 30816,
+        "history_events_per_task": 2.989926385122046,
+        "full_history_fetches": 2,
+        "worker_hits": 30815,
+        "worker_replays": 158,
+        "worker_stale": 0,
+        "worker_exec_ms_per_task": 0.027076179252897684,
+        "worker_exec_ms_per_workflow": 5.666422297297297,
+        "cached_at_end": 7
+      }
+    }
+  ]
+}

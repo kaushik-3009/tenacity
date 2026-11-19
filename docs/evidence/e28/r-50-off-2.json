@@ -1,0 +1,82 @@
+{
+  "date": "2026-11-19T05:30:26Z",
+  "commit": "a15792d1974bd96ab724693723e0ff40c7b6c33b",
+  "vcs_modified": "false",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "relaxed_leases": true,
+  "sticky_cache_size": -1,
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 50,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 20,
+      "completed": 64,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 3.2,
+      "activities_per_sec": 160,
+      "end_to_end_latency": {
+        "n": 64,
+        "p50_ms": 2193.99,
+        "p90_ms": 2279.819,
+        "p99_ms": 2329.347,
+        "max_ms": 2329.347
+      },
+      "activity_dispatch_latency": {
+        "n": 3597,
+        "p50_ms": 14.875,
+        "p90_ms": 20.692,
+        "p99_ms": 45.13,
+        "max_ms": 89.529
+      },
+      "warmup_seconds": 3,
+      "commits": {
+        "commits": 14300,
+        "writes": 14274,
+        "synced": 7479,
+        "txs": 15195,
+        "commits_per_sec": 715,
+        "mean_batch": 1.0625874125874126,
+        "writes_per_unit": 223.03125,
+        "synced_per_unit": 116.859375,
+        "txs_per_unit": 237.390625,
+        "txs_by_op": {
+          "complete_activity_task": 3597,
+          "complete_workflow_task": 3668,
+          "fire_timers": 78,
+          "lease_activity_task": 3608,
+          "lease_workflow_task": 3678,
+          "reap": 492,
+          "start": 72
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 56.203125,
+          "complete_workflow_task": 57.3125,
+          "fire_timers": 1.21875,
+          "lease_activity_task": 56.375,
+          "lease_workflow_task": 57.46875,
+          "reap": 7.6875,
+          "start": 1.125
+        }
+      },
+      "sticky": {
+        "workflow_tasks": 3668,
+        "tail_tasks": 0,
+        "history_events_per_task": 76.04171210468921,
+        "full_history_fetches": 0,
+        "worker_hits": 0,
+        "worker_replays": 3668,
+        "worker_stale": 0,
+        "worker_exec_ms_per_task": 0.23945408942202834,
+        "worker_exec_ms_per_workflow": 13.7237125,
+        "cached_at_end": 0
+      }
+    }
+  ]
+}

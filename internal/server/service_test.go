@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -751,6 +752,70 @@ func TestStoreStatsCountCommits(t *testing.T) {
 	f.start("b")
 	st := f.svc.StoreStats()
 	if len(st.Shards) != 1 || st.Shards[0].Txs < 2 || st.Shards[0].Batches < 1 || st.Shards[0].Batches > st.Shards[0].Txs || st.Ops["start"] != 2 {
+		t.Fatalf("stats %+v", st)
+	}
+}
+
+// ADR-0023: the worker that completed a run's last workflow task gets only
+// the history after the event it saw; anyone else gets everything, and a
+// leased task's full history can be fetched with its lease token.
+func TestStickyHistoryTails(t *testing.T) {
+	f := newFixture(t)
+	f.start("s1")
+	poll := func(worker string, sticky bool) *api.WorkflowTask {
+		wt, err := f.svc.PollWorkflowTask(f.ctx, api.PollRequest{TaskQueue: "q", WorkerID: worker, Sticky: sticky})
+		if err != nil || wt == nil {
+			t.Fatal(wt, err)
+		}
+		return wt
+	}
+	complete := func(wt *api.WorkflowTask, worker string, cmd api.Command) {
+		err := f.svc.CompleteWorkflowTask(f.ctx, api.CompleteWorkflowTaskRequest{TaskID: wt.TaskID, LeaseToken: wt.LeaseToken,
+			WorkerID: worker, SeenEventID: wt.History[len(wt.History)-1].ID, Commands: []api.Command{cmd}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	runAct := func() {
+		at := f.pollAct()
+		if err := f.svc.CompleteActivityTask(f.ctx, api.CompleteActivityTaskRequest{TaskID: at.TaskID, LeaseToken: at.LeaseToken, Result: json.RawMessage(`1`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sched := func(seq int64) api.Command {
+		return api.Command{Type: api.CommandScheduleActivity, Seq: seq, ActivityName: "A", Input: json.RawMessage(`"x"`)}
+	}
+
+	wt := poll("w1", true)
+	if wt.HistoryStart != 0 || len(wt.History) != 1 {
+		t.Fatalf("first task: start %d, %d events", wt.HistoryStart, len(wt.History))
+	}
+	complete(wt, "w1", sched(1))
+	runAct()
+
+	// Same worker, sticky: the tail after event 1 (its completion onwards).
+	wt = poll("w1", true)
+	full := f.history("s1")
+	if wt.HistoryStart != 2 || !reflect.DeepEqual(wt.History, full[1:]) || wt.History[0].Type != api.EventWorkflowTaskCompleted {
+		t.Fatalf("tail: start %d, %+v", wt.HistoryStart, types(wt.History))
+	}
+	got, err := f.svc.WorkflowTaskHistory(f.ctx, api.TaskHistoryRequest{TaskID: wt.TaskID, LeaseToken: wt.LeaseToken})
+	if err != nil || !reflect.DeepEqual(got.Events, full) {
+		t.Fatalf("fetch: %v %+v", err, types(got.Events))
+	}
+	if _, err := f.svc.WorkflowTaskHistory(f.ctx, api.TaskHistoryRequest{TaskID: wt.TaskID, LeaseToken: wt.LeaseToken + 1}); !api.IsCode(err, api.CodeStaleLease) {
+		t.Fatalf("fetch with a stale token: %v", err)
+	}
+	complete(wt, "w1", sched(2))
+	runAct()
+
+	// Another worker, or a worker without a cache, gets the full history.
+	wt = poll("w2", true)
+	if wt.HistoryStart != 0 || len(wt.History) != len(f.history("s1")) {
+		t.Fatalf("other worker: start %d, %d events", wt.HistoryStart, len(wt.History))
+	}
+	complete(wt, "w2", api.Command{Type: api.CommandCompleteWorkflow, Result: json.RawMessage(`"ok"`)})
+	if st := f.svc.StickyStats(); st.Runs != 0 || st.TailTasks != 1 || st.FullTasks != 2 || st.Fetches != 2 {
 		t.Fatalf("stats %+v", st)
 	}
 }
