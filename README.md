@@ -37,6 +37,12 @@ without fsync ([ADR-0021](docs/ADR/0021-relaxed-lease-commits.md)): they survive
 crashes but not power loss, which only means a task is leased again; `-relaxed-leases=false`
 turns that off.
 
+Workers keep running workflows in memory between tasks (sticky caches,
+[ADR-0023](docs/ADR/0023-sticky-workflow-caches.md)). The server then sends a worker only the
+new events of runs it holds, not the whole history. `worker.Options.StickyCacheSize` sets
+the size (default 1,000 runs; negative turns it off). A cached run keeps the code it
+started with until the worker restarts, so deploy by restarting workers.
+
 ## Writing a workflow
 
 ```go

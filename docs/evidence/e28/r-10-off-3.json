@@ -1,0 +1,82 @@
+{
+  "date": "2026-11-19T05:31:59Z",
+  "commit": "a15792d1974bd96ab724693723e0ff40c7b6c33b",
+  "vcs_modified": "false",
+  "go": "go1.27.4",
+  "os": "windows/amd64",
+  "cpus": 8,
+  "synchronous": "FULL",
+  "group_commit": true,
+  "relaxed_leases": true,
+  "sticky_cache_size": -1,
+  "chain": [
+    {
+      "shards": 4,
+      "activities_per_workflow": 10,
+      "workflows_in_flight": 8,
+      "pollers_per_kind": 16,
+      "seconds": 20,
+      "completed": 371,
+      "failed": 0,
+      "client_errors": 0,
+      "completed_workflows_per_sec": 18.55,
+      "activities_per_sec": 185.5,
+      "end_to_end_latency": {
+        "n": 371,
+        "p50_ms": 413.584,
+        "p90_ms": 533.489,
+        "p99_ms": 678.253,
+        "max_ms": 696.117
+      },
+      "activity_dispatch_latency": {
+        "n": 3812,
+        "p50_ms": 10.757,
+        "p90_ms": 18.364,
+        "p99_ms": 49.388,
+        "max_ms": 117.296
+      },
+      "warmup_seconds": 3,
+      "commits": {
+        "commits": 12519,
+        "writes": 12271,
+        "synced": 7226,
+        "txs": 17067,
+        "commits_per_sec": 625.95,
+        "mean_batch": 1.363287802540139,
+        "writes_per_unit": 33.075471698113205,
+        "synced_per_unit": 19.477088948787063,
+        "txs_per_unit": 46.00269541778976,
+        "txs_by_op": {
+          "complete_activity_task": 3812,
+          "complete_workflow_task": 4197,
+          "fire_timers": 80,
+          "lease_activity_task": 3828,
+          "lease_workflow_task": 4203,
+          "reap": 568,
+          "start": 379
+        },
+        "txs_by_op_per_unit": {
+          "complete_activity_task": 10.274932614555256,
+          "complete_workflow_task": 11.31266846361186,
+          "fire_timers": 0.215633423180593,
+          "lease_activity_task": 10.318059299191376,
+          "lease_workflow_task": 11.328840970350404,
+          "reap": 1.5309973045822103,
+          "start": 1.0215633423180592
+        }
+      },
+      "sticky": {
+        "workflow_tasks": 4196,
+        "tail_tasks": 0,
+        "history_events_per_task": 16.012154432793135,
+        "full_history_fetches": 0,
+        "worker_hits": 0,
+        "worker_replays": 4197,
+        "worker_stale": 0,
+        "worker_exec_ms_per_task": 0.06619921372408863,
+        "worker_exec_ms_per_workflow": 0.7488897574123989,
+        "cached_at_end": 0
+      }
+    }
+  ]
+}

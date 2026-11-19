@@ -171,8 +171,11 @@ These are the ones worth telling, each with its evidence entry:
   but the data is not replicated across machines.
 * **No workflow versioning.** The replay gate catches incompatible changes (E21 shows it
   catching one), but there is no API to keep old runs replaying alongside new code.
-* **No sticky caches.** Each workflow task replays the full history, which is O(n²) for
-  an n-step workflow (E5).
+* **Sticky caches are per worker, not routed.** A worker that holds a run gets only the
+  new events (E28: 3 per task instead of up to 300), but the next task goes to whichever
+  worker polls first. With 4 workers on one queue, 25% of tasks were hits (E28). A
+  cached run never replays, so code that is non-deterministic within one process shows
+  up only after an eviction or restart; the replay gate still checks recorded histories.
 * **A stalled provider is detected only by the stall timeout** (30 s by default, E27).
   A killed worker is caught by its heartbeats (8–9 s after the kill in E27). Before M9
   model calls had no heartbeat timeout, and recovery took about 60 s (E24).
