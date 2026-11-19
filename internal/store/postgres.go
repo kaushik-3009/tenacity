@@ -125,6 +125,9 @@ CREATE TABLE IF NOT EXISTS boot (
 // open a new database at once; CREATE ... IF NOT EXISTS races otherwise).
 const pgSetupLock = 0x74656e6163697479 // "tenacity"
 
+// errNeedShards: a new database needs a shard count.
+var errNeedShards = errors.New("new database needs a shard count")
+
 // PostgresSchema is the schema of shard i.
 func PostgresSchema(ns string, i int) string { return fmt.Sprintf("%s_s%04d", ns, i) }
 
@@ -181,7 +184,7 @@ CREATE TABLE IF NOT EXISTS `+metaSchema+`.cluster (
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if numShards < 1 || numShards > MaxShards {
-			return meta, fmt.Errorf("new database needs 1..%d shards, got %d", MaxShards, numShards)
+			return meta, fmt.Errorf("%w: 1..%d, got %d", errNeedShards, MaxShards, numShards)
 		}
 		meta = ClusterMeta{FormatVersion: 1, NumShards: numShards, CreatedAt: time.Now().UTC()}
 		if _, err := tx.Exec(ctx, `INSERT INTO `+metaSchema+`.cluster (id, format_version, num_shards, created_at) VALUES (0, $1, $2, $3)`,
