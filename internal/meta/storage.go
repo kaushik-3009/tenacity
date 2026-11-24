@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/raft"
 )
 
 // Storage is a durable raft.Storage: log appends and term/vote changes are

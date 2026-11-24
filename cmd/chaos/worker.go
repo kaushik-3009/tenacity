@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/chaosapp"
-	"tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/chaosapp"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
 )
 
 // crashExitCode marks a self-inflicted crash from a hook.

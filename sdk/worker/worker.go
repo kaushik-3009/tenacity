@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/api"
-	"tenacity/sdk/activity"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // TaskService is what a worker needs from the server. Both *client.Client

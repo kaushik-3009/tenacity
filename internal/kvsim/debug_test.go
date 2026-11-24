@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 // TestDebugSeed prints the end state of one swarm seed:

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"tenacity/api"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // stickyRuns remembers, per open run, which worker completed its last

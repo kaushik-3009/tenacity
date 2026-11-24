@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"tenacity/api"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // Handler exposes the service over HTTP/JSON (ADR-0005).

@@ -19,13 +19,13 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/clock"
-	"tenacity/internal/meta"
-	"tenacity/internal/ownership"
-	"tenacity/internal/raft"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/meta"
+	"github.com/kaushik-3009/tenacity/internal/ownership"
+	"github.com/kaushik-3009/tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // Config of one node.

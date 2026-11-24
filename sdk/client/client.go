@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // Client talks to a Tenacity server or cluster.

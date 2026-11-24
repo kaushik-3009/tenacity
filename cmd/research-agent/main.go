@@ -23,13 +23,13 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
-	"tenacity/examples/research"
-	"tenacity/sdk/agent"
-	"tenacity/sdk/agent/openrouter"
-	"tenacity/sdk/client"
-	"tenacity/sdk/debugger"
-	"tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/examples/research"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/agent/openrouter"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/debugger"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
 )
 
 // Free OpenRouter models with tool calling (checked 2026-11-18 against

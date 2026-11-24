@@ -20,10 +20,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/clock"
-	"tenacity/internal/matching"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/matching"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // Config holds server tunables. Zero values take defaults (see withDefaults).

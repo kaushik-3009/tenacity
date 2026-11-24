@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // timerBatch is how many due timers one firing transaction handles. Firing

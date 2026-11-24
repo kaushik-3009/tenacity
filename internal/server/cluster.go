@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"tenacity/api"
-	"tenacity/internal/matching"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/matching"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // Cluster mode (ADR-0014). Every node opens every shard file (shared

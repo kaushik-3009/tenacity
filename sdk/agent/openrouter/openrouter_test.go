@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"tenacity/sdk/activity"
-	"tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
 )
 
 func TestEncodeToolConversation(t *testing.T) {

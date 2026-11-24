@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/internal/kv"
-	"tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/raft"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver
 )

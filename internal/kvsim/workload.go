@@ -3,8 +3,8 @@ package kvsim
 import (
 	"fmt"
 
-	"tenacity/internal/kv"
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 // Workload decides what the simulated clients do. Each client has at most

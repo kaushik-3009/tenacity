@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"tenacity/api"
-	"tenacity/sdk/tracing"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/tracing"
 )
 
 // TraceEnricher adds agent detail to a run's trace:

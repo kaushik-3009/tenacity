@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 func TestFromHistoryAndOTLP(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 func TestPendingApprovals(t *testing.T) {

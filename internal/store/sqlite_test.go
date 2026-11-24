@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 func openTest(t *testing.T) *SQLite {

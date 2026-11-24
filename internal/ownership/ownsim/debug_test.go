@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 // TestDebugSeed writes a Raft-level trace of one swarm seed to a file:

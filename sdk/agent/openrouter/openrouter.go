@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/sdk/activity"
-	"tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
 )
 
 // IdempotencyHeader carries the activity's idempotency key.

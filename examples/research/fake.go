@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
 )
 
 // FakeModel is a deterministic offline stand-in for an LLM that drives the

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
 )
 
 func streamServer(t *testing.T, h func(w http.ResponseWriter, r *http.Request, body []byte)) *Provider {

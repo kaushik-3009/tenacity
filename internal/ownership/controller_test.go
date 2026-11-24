@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/kv"
 )
 
 // memMeta is a linearizable in-memory KV (one lock around a state machine).

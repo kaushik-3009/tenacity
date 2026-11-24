@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
-	"tenacity/examples"
-	"tenacity/internal/cluster"
-	"tenacity/internal/raft"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
-	"tenacity/internal/verify"
-	"tenacity/sdk/client"
-	"tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/examples"
+	"github.com/kaushik-3009/tenacity/internal/cluster"
+	"github.com/kaushik-3009/tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/internal/verify"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
 )
 
 type clusterNode struct {

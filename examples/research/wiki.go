@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
 )
 
 // Wikipedia is the real tool backend (no API key needed).

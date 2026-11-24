@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/internal/kvsim"
-	"tenacity/internal/ownership/ownsim"
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/kvsim"
+	"github.com/kaushik-3009/tenacity/internal/ownership/ownsim"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 type summary struct {

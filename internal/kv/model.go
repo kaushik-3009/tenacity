@@ -3,7 +3,7 @@ package kv
 import (
 	"fmt"
 
-	"tenacity/internal/linz"
+	"github.com/kaushik-3009/tenacity/internal/linz"
 )
 
 // Model is the sequential specification of the KV for linearizability

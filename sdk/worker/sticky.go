@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // DefaultStickyCacheSize is the number of workflow executions a worker

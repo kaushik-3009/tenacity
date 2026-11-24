@@ -18,7 +18,7 @@ import (
 	"math/rand/v2"
 	"sort"
 
-	"tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/raft"
 )
 
 // Config describes one simulated run.

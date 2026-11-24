@@ -36,7 +36,7 @@ func build(t *testing.T) string {
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	cmd := exec.Command("go", "build", "-o", bin, "tenacity/cmd/chaos")
+	cmd := exec.Command("go", "build", "-o", bin, "github.com/kaushik-3009/tenacity/cmd/chaos")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}

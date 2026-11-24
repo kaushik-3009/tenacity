@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/sdk/agent"
-	"tenacity/sdk/debugger"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/debugger"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // agentWF: one LLM call, a log line, an approval, done.
