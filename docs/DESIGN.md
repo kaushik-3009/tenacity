@@ -53,7 +53,8 @@ a step that crashed mid-flight can be safely retried.
   a custom LSM/WAL is an optional later experiment behind the storage interface.
 * **No real LLM provider dependency in tests or benchmarks.** LLM calls go through an interface;
   tests use a deterministic fake. Real providers are an adapter.
-* **No UI.** CLI only.
+* **A small UI only.** The web console (ADR-0026) is a client of the public API; there is
+  no separate front-end build.
 
 ## 4. Architecture
 
@@ -447,7 +448,7 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
 Product roadmap (2026-11-24). M1–M11 built the engine; M12 onward make it something
 another team can install, operate and build on, in order of what blocks adoption first.
 
-- [ ] **M12 Ship it** (ADR-0025): someone else can install it and run it on a network.
+- [x] **M12 Ship it** (done 2026-11-24; ADR-0025, EVIDENCE E30): someone else can install it and run it on a network.
   - [x] module path `github.com/kaushik-3009/tenacity`
   - [x] API keys with client, worker and admin roles (`tenacity keygen`, `-auth-keys`);
     clients read `$TENACITY_API_KEY`; non-loopback listening needs keys or `-insecure`
@@ -458,8 +459,16 @@ another team can install, operate and build on, in order of what blocks adoption
     CI (fmt, vet, staticcheck, tests, image smoke test), release workflow (binaries for
     five platforms, multi-arch image on ghcr.io)
   - Deferred: auth and TLS in cluster mode, key expiry and live reload, per-queue scopes.
-- [ ] **M13 Web console**: runs, event log, replay timeline, approvals, budgets, served
-  by the server itself; read-only views plus signal/approve/cancel behind the same keys.
+- [x] **M13 Web console** (done 2026-11-24; ADR-0026, EVIDENCE E31): served by the
+  server at `/ui/`, built only on the public `/v1` API, behind the same keys.
+  - [x] runs list: status filters with counts, search, live refresh
+  - [x] run page: activity timeline (attempts, failures, timers, signals), event log
+    with raw JSON, result or failure, model usage from history
+  - [x] pending approvals with Approve / Reject and a note; a generic signal form
+  - [x] start form; System page (shards, sticky caches, leased tasks) for admin keys
+  - [x] key prompt on 401 (key kept per tab), strict CSP, text-only rendering (tested)
+  - Deferred: cancel and terminate (no API yet, M16), a compressed time axis for runs
+    with long waits, streaming instead of polling, dollar budgets on the run page.
 - [ ] **M14 Workflow versioning**: `workflow.GetVersion` markers so old runs keep
   replaying on old branches while new runs take new code; the replay gate reports
   which versions are still in use.

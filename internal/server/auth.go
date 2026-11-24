@@ -141,10 +141,11 @@ func allowed(role Role, method, path string) bool {
 }
 
 // RequireKeys wraps h so every request needs "Authorization: Bearer KEY" with a
-// key from keys whose role allows the call. /healthz stays open.
+// key from keys whose role allows the call. /healthz and the console's static
+// files stay open; the console sends the viewer's key on its API calls.
 func RequireKeys(h http.Handler, keys Keys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || isConsolePath(r.Method, r.URL.Path) {
 			h.ServeHTTP(w, r)
 			return
 		}
