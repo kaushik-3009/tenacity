@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tenacity diagrams</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Diagrams for the README, in the product page's style. Open #arch or #crash;
+   the viewer's colour scheme picks light or dark. Rendered to PNG by render.sh. */
+:root{
+  --bg:#ECEFF3; --surface:#FFFFFF; --sunk:#E2E7EE; --ink:#0F141B; --muted:#596577; --line:#C9D1DC;
+  --accent:#2747D9; --accent-soft:#DCE3FB; --ok:#11804C; --ok-soft:#D9F0E4; --crash:#C9311F; --crash-soft:#F8DEDA; --warn:#9A620E; --warn-soft:#F5E8CF;
+  --display:"Archivo","Arial Narrow",sans-serif; --sans:"IBM Plex Sans",sans-serif; --mono:"IBM Plex Mono",monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0D1117; --surface:#161B24; --sunk:#11161E; --ink:#E6EAF0; --muted:#8E99A8; --line:#2A3340;
+  --accent:#8199FF; --accent-soft:#1C2547; --ok:#3DCB8C; --ok-soft:#10291E; --crash:#FF6A58; --crash-soft:#33150F; --warn:#E5AA4C; --warn-soft:#2E220D;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans)}
+.fig{position:relative;margin:0;display:none;overflow:hidden}
+.fig.on{display:block}
+.fig svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.title{position:absolute;left:40px;top:28px;display:flex;gap:14px;align-items:baseline}
+.title h1{margin:0;font:800 28px/1 var(--display);font-stretch:116%;letter-spacing:-.01em}
+.title span{font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.grp{position:absolute;border:1.5px dashed var(--line);border-radius:16px}
+.grp > .gl{position:absolute;top:-9px;left:16px;padding:0 8px;background:var(--bg);font:600 11px/18px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.grp.core{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,var(--bg))}
+.grp.core > .gl{color:var(--accent);background:var(--bg);border-radius:4px}
+.box{position:absolute;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.box b{font:700 17px/1.15 var(--display);font-stretch:108%}
+.box span{font:12.5px/1.45 var(--mono);color:var(--muted)}
+.box.acc{border-color:var(--accent)}
+.box.db{border-radius:14px 14px 14px 14px}
+.box.db::before{content:"";position:absolute;left:-1.5px;right:-1.5px;top:-1.5px;height:22px;border:1.5px solid var(--line);border-radius:50%/100%;background:var(--sunk)}
+.box.db{padding-top:30px}
+.shards{position:absolute;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.shards div{background:var(--surface);border:1.5px solid var(--line);border-radius:8px;font:600 11.5px/30px var(--mono);text-align:center;color:var(--muted)}
+.lbl{position:absolute;font:500 12px/1.2 var(--mono);color:var(--muted);background:var(--bg);padding:2px 6px;border-radius:4px;white-space:nowrap}
+.lbl.in{background:color-mix(in srgb,var(--accent-soft) 45%,var(--bg))}
+.wire{fill:none;stroke:var(--muted);stroke-width:1.8}
+.wire.acc{stroke:var(--accent)}
+.wire.dash{stroke-dasharray:6 6}
+.wire.crash{stroke:var(--crash)}
+.wire.ok{stroke:var(--ok)}
+.foot{position:absolute;left:40px;right:40px;font:13px/1.5 var(--sans);color:var(--muted)}
+
+/* crash timeline */
+.lane{position:absolute;left:40px;right:40px;height:1px;background:var(--line)}
+.lname{position:absolute;left:40px;font:700 15px/1.2 var(--display);font-stretch:108%}
+.lname small{display:block;font:12px/1.4 var(--mono);color:var(--muted);font-weight:400}
+.bar{position:absolute;height:34px;border-radius:8px;background:var(--accent);color:var(--surface);font:600 12.5px/34px var(--mono);padding:0 12px;white-space:nowrap;overflow:hidden}
+.bar.dead{background:repeating-linear-gradient(135deg,var(--crash-soft) 0 8px,transparent 8px 16px);border:1.5px dashed var(--crash);color:var(--crash);line-height:31px}
+.chip{position:absolute;background:var(--surface);border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;font:12px/1.35 var(--mono);white-space:nowrap}
+.chip b{font-weight:600}
+.chip .n{color:var(--muted);margin-right:6px}
+.chip.crash{border-color:var(--crash);background:var(--crash-soft)}
+.chip.crash b{color:var(--crash)}
+.chip.ok{border-color:var(--ok);background:var(--ok-soft)}
+.chip.ok b{color:var(--ok)}
+.chip.acc{border-color:var(--accent)}
+.x{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--crash);color:var(--surface);font:800 17px/30px var(--sans);text-align:center}
+.tick{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--surface)}
+.axis{position:absolute;font:11.5px/1 var(--mono);color:var(--muted)}
+.flash{position:absolute;border-radius:8px;background:var(--ok-soft);border:1.5px solid var(--ok);color:var(--ok);font:600 12px/1.35 var(--mono);padding:6px 10px;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- ================= ARCHITECTURE (1280 x 760) ================= -->
+<figure class="fig" id="arch" style="width:1280px;height:760px">
+  <div class="title"><h1>Tenacity</h1><span>architecture</span></div>
+
+  <div class="grp" style="left:40px;top:110px;width:230px;height:200px"><span class="gl">Clients</span></div>
+  <div class="box" style="left:60px;top:135px;width:190px;height:70px"><b>tenacity CLI</b><span>start · signal<br>history</span></div>
+  <div class="box" style="left:60px;top:220px;width:190px;height:70px"><b>sdk/client</b><span>your services</span></div>
+
+  <div class="grp" style="left:40px;top:345px;width:230px;height:300px"><span class="gl">Workers · your Go code</span></div>
+  <div class="box" style="left:60px;top:372px;width:190px;height:122px"><b>Workflow code</b><span>replayed from<br>the log · sticky<br>cache of runs</span></div>
+  <div class="box" style="left:60px;top:508px;width:190px;height:122px"><b>Activities</b><span>model calls · tools<br>payments<br>heartbeats · retries</span></div>
+
+  <div class="grp core" style="left:350px;top:110px;width:560px;height:535px"><span class="gl">Tenacity server</span></div>
+  <div class="box" style="left:375px;top:140px;width:140px;height:480px;align-items:flex-start"><b>HTTP / JSON API</b><span>start<br>poll<br>complete<br>heartbeat<br>signal<br>history</span><span style="margin-top:12px;color:var(--warn)">503 “unavailable”<br>while the store<br>is down: clients<br>retry</span></div>
+  <div class="box acc" style="left:545px;top:140px;width:340px;height:130px"><b>History service</b><span>append-only event log per run<br>leases with fencing tokens · retries<br>idempotency key per activity</span></div>
+  <div class="box" style="left:545px;top:290px;width:162px;height:110px"><b>Matching</b><span>fair dispatch<br>across tenants</span></div>
+  <div class="box" style="left:723px;top:290px;width:162px;height:110px"><b>Timers &amp; signals</b><span>durable waits<br>up to days</span></div>
+  <div class="box" style="left:545px;top:420px;width:340px;height:110px"><b>Group commit</b><span>many concurrent transactions<br>one flush to disk per batch</span></div>
+  <div class="shards" style="left:545px;top:552px;width:340px"><div>shard 0</div><div>shard 1</div><div>shard 2</div><div>shard 3</div></div>
+  <div class="lbl in" style="left:545px;top:592px">one writer per shard · serial transactions</div>
+
+  <div class="grp" style="left:990px;top:110px;width:250px;height:535px"><span class="gl">Storage · pick one</span></div>
+  <div class="box db" style="left:1010px;top:170px;width:210px;height:160px"><b>SQLite</b><span>one file per shard<br>pure Go, no cgo<br>fsync on commit</span></div>
+  <div class="box db" style="left:1010px;top:400px;width:210px;height:180px"><b>Postgres</b><span>one schema per shard<br>one writer connection<br>each · tokens rise on<br>every reconnect</span></div>
+
+  <div class="box" style="left:350px;top:672px;width:560px;height:64px;border-style:dashed;flex-direction:row;align-items:center;gap:16px"><b style="white-space:nowrap">Cluster mode</b><span>several servers · own Raft decides who owns each shard · an epoch fences every write</span></div>
+
+  <svg class="wires" viewBox="0 0 1280 760" aria-hidden="true">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+      <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+    </defs>
+    <path class="wire" d="M250 170 C 310 170, 320 200, 373 200" marker-end="url(#ah)"/>
+    <path class="wire" d="M250 255 C 310 255, 320 240, 373 240" marker-end="url(#ah)"/>
+    <path class="wire acc" d="M252 433 L 373 433" marker-start="url(#aha)" marker-end="url(#aha)"/>
+    <path class="wire acc" d="M252 569 L 373 569" marker-start="url(#aha)" marker-end="url(#aha)"/>
+    <path class="wire" d="M515 205 L 543 205" marker-end="url(#ah)"/>
+    <path class="wire" d="M626 272 L 626 288" marker-end="url(#ah)"/>
+    <path class="wire" d="M804 272 L 804 288" marker-end="url(#ah)"/>
+    <path class="wire" d="M715 400 L 715 418" marker-end="url(#ah)"/>
+    <path class="wire acc" d="M887 475 C 950 475, 940 250, 1008 250" marker-end="url(#aha)"/>
+    <path class="wire acc" d="M887 475 C 950 475, 950 490, 1008 490" marker-end="url(#aha)"/>
+    <path class="wire dash" d="M630 670 L 630 648" marker-end="url(#ah)"/>
+  </svg>
+  <div class="lbl" style="left:268px;top:410px">poll · complete</div>
+  <div class="lbl" style="left:262px;top:546px">poll · heartbeat</div>
+  <div class="lbl" style="left:640px;top:651px">who owns which shard</div>
+</figure>
+
+<!-- ================= CRASH RECOVERY (1280 x 600) ================= -->
+<figure class="fig" id="crash" style="width:1280px;height:600px">
+  <div class="title"><h1>A worker dies mid-step</h1><span>what the engine does</span></div>
+  <div id="tl"></div>
+  <svg class="wires" viewBox="0 0 1280 600" aria-hidden="true" id="tlsvg">
+    <defs>
+      <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+    </defs>
+  </svg>
+  <div class="foot" style="top:546px">Finished steps are never re-run: the new worker replays the log and gets their recorded results. Had w1 only been paused, its late completion with lease b1·3 would be rejected, because b1·4 is newer.</div>
+</figure>
+
+<script>
+const id = (location.hash || "#arch").slice(1);
+document.getElementById(id).classList.add("on");
+
+// timeline: x = 230 + (t - 3.6) * 132
+const X = t => 230 + (t - 3.6) * 132;
+const tl = document.getElementById("tl"), svg = document.getElementById("tlsvg");
+const add = (html) => tl.insertAdjacentHTML("beforeend", html);
+const line = (x1,y1,x2,y2,cls,arrow) => svg.insertAdjacentHTML("beforeend",
+  `<path class="wire ${cls||""}" d="M${x1} ${y1} L${x2} ${y2}" ${arrow ? 'marker-end="url(#ah2)"' : ""}/>`);
+const LANES = { w1:150, log:300, w2:450 };
+
+add(`<div class="lname" style="top:${LANES.w1-48}px">Worker w1</div>`);
+add(`<div class="lname" style="top:${LANES.log-48}px">Event log <small>committed before anything acts</small></div>`);
+add(`<div class="lname" style="top:${LANES.w2-48}px">Worker w2</div>`);
+for (const k in LANES) add(`<div class="lane" style="top:${LANES[k]}px;left:${X(3.6)}px;right:40px"></div>`);
+for (let t = 4; t <= 11; t++) add(`<div class="axis" style="left:${X(t)-10}px;top:512px">${t}.0 s</div>`);
+
+// w1 runs attempt 1, then dies
+add(`<div class="bar" style="left:${X(3.9)}px;top:${LANES.w1-17}px;width:${X(5.3)-X(3.9)}px">attempt 1 · b1·3</div>`);
+for (let t = 4.4; t < 5.3; t += .5) add(`<div class="tick" style="left:${X(t)-3}px;top:${LANES.w1+10}px"></div>`);
+add(`<div class="x" style="left:${X(5.3)-15}px;top:${LANES.w1-15}px">✕</div>`);
+add(`<div class="chip crash" style="left:${X(5.3)+24}px;top:${LANES.w1-16}px"><b>SIGKILL</b> while writing the report</div>`);
+add(`<div class="bar dead" style="left:${X(5.3)+20}px;top:${LANES.w1+24}px;width:${X(6.7)-X(5.3)-20}px;height:30px">no heartbeats</div>`);
+
+// event log
+add(`<div class="chip acc" style="left:${X(3.9)-12}px;top:${LANES.log-17}px"><span class="n">#09</span><b>ActivityStarted</b> lease b1·3</div>`);
+add(`<div class="chip crash" style="left:${X(6.7)-70}px;top:${LANES.log-46}px"><span class="n">#10</span><b>ActivityTimedOut</b> lease expired</div>`);
+add(`<div class="chip acc" style="left:${X(7.35)-12}px;top:${LANES.log+26}px"><span class="n">#11</span><b>ActivityStarted</b> attempt 2 · b1·4</div>`);
+add(`<div class="chip ok" style="left:${X(10.6)-232}px;top:${LANES.log-17}px"><span class="n">#12</span><b>ActivityCompleted</b> 1,284 tokens</div>`);
+
+// w2 replays, runs attempt 2
+add(`<div class="flash" style="left:${X(7.35)-238}px;top:${LANES.w2-16}px">replay 10 events · &lt;1 ms</div>`);
+add(`<div class="bar" style="left:${X(7.35)}px;top:${LANES.w2-17}px;width:${X(10.6)-X(7.35)}px">attempt 2 · b1·4 · same idempotency key</div>`);
+
+// arrows between lanes
+line(X(3.9)+4, LANES.w1+17, X(3.9)+4, LANES.log-19, "", true);
+line(X(6.7)-20, LANES.w1+56, X(6.7)-20, LANES.log-48, "crash", true);
+line(X(7.35)+6, LANES.log+60, X(7.35)+6, LANES.w2-19, "", true);
+line(X(10.6)-6, LANES.w2-19, X(10.6)-6, LANES.log+19, "ok", true);
+</script>
+</body>
+</html>

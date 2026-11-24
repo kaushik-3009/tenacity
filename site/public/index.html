@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tenacity</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Tenacity is a durable execution engine for AI agents, written in Go. Crash the worker, the server or the database: the run resumes where it stopped.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>html{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<style>
+/* Layout: a product page whose hero is a live crash console. Below it: mechanisms, code,
+   proof (every number tagged with its evidence entry), milestones, and how to start. */
+:root{
+  --bg:#ECEFF3; --surface:#FFFFFF; --sunk:#E2E7EE; --ink:#0F141B; --muted:#596577; --line:#D2D9E2;
+  --accent:#2747D9; --accent-soft:#DCE3FB; --on-accent:#FFFFFF;
+  --ok:#11804C; --ok-soft:#D9F0E4; --crash:#C9311F; --crash-soft:#F8DEDA; --warn:#9A620E; --warn-soft:#F5E8CF;
+  --display:"Archivo","Arial Narrow",system-ui,sans-serif;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0B0E13; --surface:#131821; --sunk:#0F131A; --ink:#E6EAF0; --muted:#8E99A8; --line:#242C38;
+  --accent:#8199FF; --accent-soft:#1C2547; --on-accent:#0B0E13;
+  --ok:#3DCB8C; --ok-soft:#10291E; --crash:#FF6A58; --crash-soft:#33150F; --warn:#E5AA4C; --warn-soft:#2E220D;
+  color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0B0E13; --surface:#131821; --sunk:#0F131A; --ink:#E6EAF0; --muted:#8E99A8; --line:#242C38;
+  --accent:#8199FF; --accent-soft:#1C2547; --on-accent:#0B0E13;
+  --ok:#3DCB8C; --ok-soft:#10291E; --crash:#FF6A58; --crash-soft:#33150F; --warn:#E5AA4C; --warn-soft:#2E220D;
+  color-scheme:dark;}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+p{margin:0}
+.mono{font-family:var(--mono)}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;align-items:center}
+.eyebrow b{color:var(--accent);font-weight:600}
+
+/* nav */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+nav.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;align-items:center;gap:24px;height:58px}
+.brand{display:flex;align-items:center;gap:10px;font:800 19px/1 var(--display);font-stretch:118%;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.brand svg{flex:none}
+nav.top .links{display:flex;gap:22px;margin-left:auto;font-size:14px}
+nav.top .links a{color:var(--muted);text-decoration:none}
+nav.top .links a:hover{color:var(--ink)}
+.tag{font:500 11px/1 var(--mono);padding:5px 7px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+@media (max-width:720px){nav.top .links{display:none}.tag{margin-left:auto}}
+
+/* hero */
+.hero{padding-block:64px 28px;display:grid;gap:22px}
+.hero h1{font-weight:850;font-stretch:122%;font-size:clamp(40px,7.2vw,92px);line-height:.95;letter-spacing:-.025em}
+.hero h1 .two{color:var(--accent);display:block}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);max-width:62ch;color:var(--muted)}
+.hero .lede strong{color:var(--ink);font-weight:600}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.btn{font:600 14px/1 var(--sans);padding:12px 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,background .12s,border-color .12s}
+.btn:hover{border-color:var(--muted)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+
+/* console */
+.console{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 24px 60px -30px color-mix(in srgb,var(--ink) 35%,transparent)}
+.c-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--sunk)}
+.c-title{font:600 13px/1.2 var(--mono)}
+.c-title span{color:var(--muted);font-weight:400}
+.c-status{font:12px/1.2 var(--mono);color:var(--muted);margin-left:auto;min-width:0}
+.c-status b{color:var(--ink);font-weight:500}
+.c-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,.95fr)}
+.c-col{padding:16px;min-width:0}
+.c-col+.c-col{border-left:1px solid var(--line)}
+.c-col h3{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;gap:8px}
+@media (max-width:980px){.c-body{grid-template-columns:1fr 1fr}.c-col.log{grid-column:1/-1;order:3;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:620px){.c-body{grid-template-columns:1fr}.c-col+.c-col{border-left:0;border-top:1px solid var(--line)}}
+
+/* steps */
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.step{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;padding:8px 6px;border-radius:8px;position:relative}
+.step .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;margin-top:1px;background:var(--surface);position:relative}
+.step .dot svg{position:absolute;inset:-2px;width:22px;height:22px;transform:rotate(-90deg)}
+.step .dot svg circle{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-dasharray:56.5;stroke-dashoffset:56.5}
+.step .name{font-weight:600;font-size:14px;line-height:1.3;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.step .kind{font:11px/1.4 var(--mono);color:var(--muted)}
+.step .badge{font:600 10px/1 var(--mono);padding:3px 5px;border-radius:4px;background:var(--crash-soft);color:var(--crash)}
+.step.done .dot{background:var(--ok);border-color:var(--ok)}
+.step.done .dot::after{content:"";width:6px;height:10px;border:solid var(--surface);border-width:0 2px 2px 0;transform:translate(0,-1px) rotate(45deg)}
+.step.active{background:var(--accent-soft)}
+.step.active .dot{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.step.stalled{background:var(--warn-soft)}
+.step.stalled .dot{border-color:var(--warn)}
+.step.waiting{background:var(--accent-soft)}
+.step.waiting .dot{border-color:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 22%,transparent)}}
+.stream{grid-column:2;font:12px/1.45 var(--mono);color:var(--muted);background:var(--sunk);border-radius:6px;padding:6px 8px;margin-top:4px;min-height:2.9em;overflow-wrap:anywhere}
+.stream::after{content:"▍";color:var(--accent);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.approve-row{grid-column:2;margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.approve-row .btn{padding:8px 12px;font-size:13px}
+.approve-row small{font:11px/1.3 var(--mono);color:var(--muted)}
+
+/* log */
+.logbox{height:384px;overflow:auto;border-radius:8px;background:var(--sunk);padding:6px 0;font:12px/1.5 var(--mono);scroll-behavior:smooth}
+.row{display:grid;grid-template-columns:3.2em 4.2em minmax(0,1fr);gap:8px;padding:2px 10px;animation:rowin .35s ease-out}
+.row .seq{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.row .ts{color:var(--muted);font-variant-numeric:tabular-nums}
+.row .ev b{font-weight:600}
+.row .ev span{color:var(--muted)}
+.row.sys{background:transparent}
+.row.sys .ev b{font-weight:600}
+.row.crash .ev b,.row.crash .seq{color:var(--crash)}
+.row.crash{background:var(--crash-soft)}
+.row.ok .ev b{color:var(--ok)}
+.row.warn .ev b{color:var(--warn)}
+.row.replay{animation:replay .5s ease-out both}
+@keyframes rowin{from{background:var(--accent-soft)}}
+@keyframes replay{0%{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}100%{background:transparent;box-shadow:inset 3px 0 0 transparent}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font:11px/1.3 var(--mono);color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
+
+/* processes */
+.procs{display:grid;gap:8px}
+.proc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;transition:background .2s,border-color .2s}
+.proc .led{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.proc .pn{font-weight:600;font-size:14px;line-height:1.2}
+.proc .ps{font:11px/1.35 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.proc.down{background:var(--crash-soft);border-color:color-mix(in srgb,var(--crash) 40%,transparent)}
+.proc.down .led{background:var(--crash);box-shadow:0 0 0 3px color-mix(in srgb,var(--crash) 25%,transparent);animation:pulse-c 1s infinite}
+@keyframes pulse-c{50%{opacity:.35}}
+.kill{font:600 12px/1 var(--mono);padding:8px 10px;border-radius:6px;border:1px solid color-mix(in srgb,var(--crash) 45%,transparent);color:var(--crash);background:transparent;cursor:pointer;letter-spacing:.02em}
+.kill:hover{background:var(--crash);color:var(--surface)}
+.kill[disabled]{opacity:.35;cursor:not-allowed;background:transparent;color:var(--crash)}
+.ledger{margin-top:16px}
+.ledger table{width:100%;border-collapse:collapse;font-size:13px}
+.ledger th{font:600 10px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:right;padding:0 0 6px 8px;font-weight:600}
+.ledger th:first-child{text-align:left;padding-left:0}
+.ledger td{padding:7px 0 7px 8px;border-top:1px solid var(--line);text-align:right;font:600 15px/1 var(--mono);font-variant-numeric:tabular-nums}
+.ledger td:first-child{text-align:left;padding-left:0;font:13px/1.3 var(--sans);color:var(--muted)}
+.ledger td.good{color:var(--ok)}
+.ledger td.bad{color:var(--crash)}
+.ledger td.bump{animation:bump .5s ease-out}
+@keyframes bump{30%{transform:scale(1.35)}}
+.ledger p{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
+.c-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-top:1px solid var(--line);background:var(--sunk)}
+.c-foot .btn{padding:9px 13px;font-size:13px}
+.c-foot .hint{font-size:13px;color:var(--muted);margin-left:auto}
+.done-banner{display:none;font:600 13px/1.3 var(--mono);color:var(--ok)}
+.console.finished .done-banner{display:block}
+
+/* sections */
+section{padding-block:84px 0}
+.sec-head{display:grid;gap:12px;max-width:760px;margin-bottom:34px}
+.sec-head h2{font-weight:800;font-stretch:112%;font-size:clamp(30px,4vw,48px);line-height:1.02;letter-spacing:-.02em}
+.sec-head p{color:var(--muted);font-size:17px;max-width:62ch}
+
+.mech{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.mech article{background:var(--surface);padding:26px;display:grid;gap:12px;align-content:start;min-width:0}
+.mech h3{font-size:21px;font-weight:750;font-stretch:108%;letter-spacing:-.01em;line-height:1.15}
+.mech p{color:var(--muted);font-size:15px}
+.mech .k{font:600 11px/1 var(--mono);color:var(--accent);letter-spacing:.08em}
+.snip{font:12.5px/1.6 var(--mono);background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-x:auto;white-space:pre;color:var(--ink)}
+.snip .c{color:var(--muted)}
+.snip .x{color:var(--crash)}
+.snip .o{color:var(--ok)}
+@media (max-width:760px){.mech{grid-template-columns:1fr}}
+
+/* code tabs */
+.code{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;align-items:start}
+@media (max-width:860px){.code{grid-template-columns:1fr}}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{font:600 13px/1 var(--mono);padding:9px 12px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--ink)}
+.editor{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.editor .bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);font:12px/1 var(--mono);color:var(--muted);background:var(--sunk)}
+.editor pre{margin:0;padding:16px 18px;font:13px/1.65 var(--mono);overflow-x:auto;min-height:300px}
+.tk-k{color:var(--accent);font-weight:500}.tk-s{color:var(--ok)}.tk-c{color:var(--muted);font-style:italic}.tk-f{color:var(--warn)}
+.rules{display:grid;gap:14px}
+.rules li{color:var(--muted)}
+.rules ul{margin:0;padding-left:18px;display:grid;gap:10px}
+.rules strong{color:var(--ink)}
+
+/* proof */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:420px){.stats{grid-template-columns:1fr}}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:6px;align-content:start}
+.stat .n{font:850 40px/1 var(--display);font-stretch:116%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .n.zero{color:var(--ok)}
+.stat .l{font-size:14px;color:var(--muted);line-height:1.4}
+.src{font:600 10.5px/1 var(--mono);color:var(--accent);letter-spacing:.06em}
+.bars{margin-top:14px;display:grid;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.bar-g{display:grid;gap:7px}
+.bar-g h4{margin:0;font:600 14px/1.3 var(--sans);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bar-g h4 .src{align-self:center}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font:12px/1.2 var(--mono);color:var(--muted)}
+.bar .track{height:12px;background:var(--sunk);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%;background:var(--muted);border-radius:3px;transform-origin:left;animation:grow 1.2s cubic-bezier(.2,.8,.2,1) both}
+.bar.after .fill{background:var(--accent)}
+.bar .v{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+@keyframes grow{from{transform:scaleX(.02)}}
+.fine{font-size:13px;color:var(--muted);margin-top:14px;max-width:80ch}
+
+/* architecture */
+.arch{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr) auto minmax(0,1fr);align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.arch .box{border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px;background:var(--bg);min-width:0}
+.arch .box b{font:700 15px/1.2 var(--display);font-stretch:108%}
+.arch .box span{font:12px/1.45 var(--mono);color:var(--muted)}
+.arch .box.core{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.arch .arrow{font:12px/1.2 var(--mono);color:var(--muted);text-align:center;display:grid;gap:4px;justify-items:center}
+.arch .arrow i{display:block;width:44px;height:2px;background:linear-gradient(90deg,var(--line) 50%,transparent 50%) 0 0/8px 2px;animation:flow .8s linear infinite}
+@keyframes flow{to{background-position:8px 0}}
+@media (max-width:860px){.arch{grid-template-columns:1fr}.arch .arrow i{width:2px;height:24px;background:linear-gradient(180deg,var(--line) 50%,transparent 50%) 0 0/2px 8px}@keyframes flow{to{background-position:0 8px}}}
+.arch-stores{display:grid;gap:8px}
+
+/* milestones */
+.miles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.miles li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:4px;align-content:start}
+.miles .m{font:600 11px/1 var(--mono);color:var(--accent);letter-spacing:.08em}
+.miles b{font:700 15px/1.25 var(--display);font-stretch:106%}
+.miles span{font-size:13px;color:var(--muted);line-height:1.45}
+.miles li.latest{border-color:var(--accent)}
+@media (max-width:1000px){.miles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.miles{grid-template-columns:1fr}}
+
+/* start */
+.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.start{grid-template-columns:1fr}}
+.cmd{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px;align-content:start;min-width:0}
+.cmd h3{font:700 16px/1.2 var(--display);font-stretch:106%}
+.cmd p{font-size:14px;color:var(--muted)}
+.cmd .snip{position:relative;padding-right:64px}
+.copy{position:absolute;top:8px;right:8px;font:600 11px/1 var(--mono);padding:6px 8px;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.copy:hover{color:var(--ink)}
+
+footer{margin-top:96px;border-top:1px solid var(--line);padding-block:28px 40px}
+footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;font-size:13px;color:var(--muted)}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition:none!important}
+}
+</style>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 9h12M7 13h9M7 17h5" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"/></svg>
+      Tenacity
+    </a>
+    <div class="links">
+      <a href="#demo">Live demo</a>
+      <a href="#how">How it works</a>
+      <a href="#code">Code</a>
+      <a href="#proof">Proof</a>
+      <a href="#start">Get started</a>
+    </div>
+    <span class="tag">v0.11.0 · Go</span>
+  </div>
+</nav>
+
+<main id="top">
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow"><b>Durable execution</b> for AI agents</div>
+    <h1>Your agent will crash.<span class="two">Its work won’t.</span></h1>
+    <p class="lede">Tenacity runs long AI-agent workflows so that a crash costs nothing. Every step is written to an append-only log before it counts. When a worker, the server or the database dies, the run picks up exactly where it stopped: <strong>no finished model call is paid for twice, and no card is charged twice.</strong></p>
+    <div class="cta">
+      <a class="btn primary" href="#demo">Break it yourself ↓</a>
+      <a class="btn" href="#start">Run it locally</a>
+    </div>
+  </header>
+
+  <!-- ===================== LIVE DEMO ===================== -->
+  <div class="console" id="demo" aria-label="Live crash demo">
+    <div class="c-head">
+      <div class="c-title">research-agent <span>· run r-0042 · “How does Raft handle leader failure?”</span></div>
+      <div class="c-status" id="status" aria-live="polite">starting…</div>
+    </div>
+    <div class="c-body">
+      <div class="c-col">
+        <h3><span>Workflow</span><span id="clock">0.0 s</span></h3>
+        <ol class="steps" id="steps"></ol>
+      </div>
+      <div class="c-col log">
+        <h3><span>Event log</span><span id="evcount">0 events in history</span></h3>
+        <div class="logbox" id="log" role="log" aria-label="Event log"></div>
+        <div class="legend">
+          <span><i style="background:var(--ink)"></i>history event (numbered, durable)</span>
+          <span><i style="background:var(--crash)"></i>crash</span>
+          <span><i style="background:var(--ok)"></i>recovery</span>
+        </div>
+      </div>
+      <div class="c-col">
+        <h3><span>Processes</span><span>kill one</span></h3>
+        <div class="procs">
+          <div class="proc" id="p-worker"><span class="led"></span><div><div class="pn">Worker <span id="wname">w1</span></div><div class="ps" id="ws">running your Go code</div></div><button class="kill" id="k-worker" type="button">Kill</button></div>
+          <div class="proc" id="p-server"><span class="led"></span><div><div class="pn">Server</div><div class="ps" id="ss">4 shards · leases · timers</div></div><button class="kill" id="k-server" type="button">Kill</button></div>
+          <div class="proc" id="p-db"><span class="led"></span><div><div class="pn">Database</div><div class="ps" id="ds">Postgres 17 · boot 1</div></div><button class="kill" id="k-db" type="button">Kill</button></div>
+        </div>
+        <div class="ledger">
+          <table>
+            <thead><tr><th>Same crashes</th><th>Tenacity</th><th>Plain script</th></tr></thead>
+            <tbody>
+              <tr><td>Finished model calls run again</td><td id="t-rerun" class="good">0</td><td id="p-rerun">0</td></tr>
+              <tr><td>Finished steps redone</td><td id="t-redone" class="good">0</td><td id="p-redone">0</td></tr>
+              <tr><td>Times the card was charged</td><td id="t-charges">0</td><td id="p-charges">0</td></tr>
+            </tbody>
+          </table>
+          <p>A plain script restarts from the top after a worker crash. Tenacity replays its log instead and retries only the step that was in flight.</p>
+        </div>
+      </div>
+    </div>
+    <div class="c-foot">
+      <button class="btn primary" id="play" type="button">Pause</button>
+      <button class="btn" id="reset" type="button">New run</button>
+      <span class="done-banner" id="donemsg">✓ Run completed</span>
+      <span class="hint" id="hint">Watching a scripted run. Press Kill on any process to take over.</span>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== HOW IT WORKS ===================== -->
+<section id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>How it works</b></div>
+      <h2>Four rules, enforced by the engine</h2>
+      <p>You write the agent as ordinary Go. The engine keeps four promises about it, and the crash tests check each one.</p>
+    </div>
+    <div class="mech">
+      <article>
+        <div class="k">EVENT LOG</div>
+        <h3>Nothing happens until it is written down</h3>
+        <p>Every decision your code makes (call this model, start this timer, finish) is appended to the run’s event log and committed before anything acts on it.</p>
+<div class="snip"><span class="c">#3</span> ActivityScheduled  write     <span class="c">model call</span>
+<span class="c">#4</span> ActivityStarted    write     <span class="c">attempt 1 · lease b1·3</span>
+<span class="c">#5</span> ActivityCompleted  write     <span class="c">1,284 tokens</span></div>
+      </article>
+      <article>
+        <div class="k">REPLAY</div>
+        <h3>A crash replays, it doesn’t restart</h3>
+        <p>A new worker runs your code again against the log. Steps already in the log return their recorded results instantly, so the run is back where it was in under a millisecond. Code that no longer matches its history is stopped with a diff, never silently corrupted.</p>
+<div class="snip">non-determinism in run b8bf98… at seq=1: activity name differs
+  history : ActivityScheduled name=<span class="o">"StepV1"</span>
+  replayed: ActivityScheduled name=<span class="x">"StepV2"</span></div>
+      </article>
+      <article>
+        <div class="k">IDEMPOTENCY KEYS</div>
+        <h3>Side effects happen once</h3>
+        <p>Each activity gets a key derived from history that stays the same on every retry. Pass it to the payment API or the email service, and a retry after a crash returns the first receipt instead of charging again.</p>
+<div class="snip">charge  attempt 1  key r-0042/5  <span class="o">applied  rc_81f2</span>
+<span class="x">worker killed before the result was recorded</span>
+charge  attempt 2  key r-0042/5  <span class="o">seen → rc_81f2, not charged</span></div>
+      </article>
+      <article>
+        <div class="k">LEASES + FENCING</div>
+        <h3>A slow worker can’t overwrite a newer one</h3>
+        <p>Work is handed out on leases with tokens that only go up, even across database crashes. A worker that wakes up late with an old token is turned away, so two workers never both finish the same step.</p>
+<div class="snip">complete charge  lease b1·5  <span class="x">→ 409 stale lease (current b2·7)</span>
+complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== CODE ===================== -->
+<section id="code">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Developer experience</b></div>
+      <h2>It’s just Go</h2>
+      <p>No YAML, no state machine to draw. Loops, branches and goroutine-style concurrency in plain functions, made crash-proof by the engine.</p>
+    </div>
+    <div class="code">
+      <div class="rules">
+        <ul>
+          <li><strong>Workflows</strong> decide what happens next. They are replayed, so they use <span class="mono">workflow.Go</span>, <span class="mono">workflow.Now</span> and futures instead of goroutines and the clock.</li>
+          <li><strong>Activities</strong> do the I/O: model calls, tools, payments. They run under leases with heartbeats and retries.</li>
+          <li><strong>Waiting is free.</strong> A run can wait three days for a human. The wait is a durable timer and survives every restart.</li>
+          <li><strong>Budgets survive crashes.</strong> Token and dollar limits reserve before each model call and settle after it, so a crash never lets an agent overspend.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="tabs" role="tablist" aria-label="Code examples">
+          <button role="tab" id="tab-0" aria-selected="true" type="button">workflow.go</button>
+          <button role="tab" id="tab-1" aria-selected="false" type="button">activity.go</button>
+          <button role="tab" id="tab-2" aria-selected="false" type="button">approval.go</button>
+          <button role="tab" id="tab-3" aria-selected="false" type="button">budget.go</button>
+        </div>
+        <div class="editor">
+          <div class="bar"><span id="fname">workflow.go</span></div>
+          <pre id="codepre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ARCHITECTURE ===================== -->
+<section id="arch">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Architecture</b></div>
+      <h2>Small pieces, each one killable</h2>
+      <p>Workers hold no state that matters. The server holds the log in shards. The store is SQLite files or Postgres. Any of them can die mid-step.</p>
+    </div>
+    <div class="arch">
+      <div class="box"><b>Workers</b><span>your Go code · sticky cache of running workflows · poll for tasks</span></div>
+      <div class="arrow"><i></i>HTTP/JSON</div>
+      <div class="box core"><b>Tenacity server</b><span>shards · event log · leases with fencing tokens · fair dispatch across tenants · durable timers and signals · group commit</span></div>
+      <div class="arrow"><i></i>one writer per shard</div>
+      <div class="arch-stores">
+        <div class="box"><b>SQLite</b><span>one file per shard, pure Go</span></div>
+        <div class="box"><b>Postgres</b><span>one schema per shard · new in v0.11</span></div>
+      </div>
+    </div>
+    <p class="fine">Cluster mode runs several servers over shared storage. Shard ownership is decided by a Raft implementation written for this project, and every write is fenced by an ownership epoch.</p>
+  </div>
+</section>
+
+<!-- ===================== PROOF ===================== -->
+<section id="proof">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Proof</b></div>
+      <h2>Tested by breaking it, thousands of times</h2>
+      <p>Every number below is recorded with its date, commit, hardware, command and raw output. The tag names the evidence entry.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n zero">0</div><div class="l">duplicate or missing side effects out of 18,000, on Postgres, under crash tests</div><div class="src">E29</div></div>
+      <div class="stat"><div class="n">29</div><div class="l">times Postgres itself was SIGKILLed mid-run, plus 396 server kills. Every run passed.</div><div class="src">E29</div></div>
+      <div class="stat"><div class="n">34,308</div><div class="l">model calls in the 1,000-agent acceptance gate, each billed exactly once while workers were killed every second</div><div class="src">E23</div></div>
+      <div class="stat"><div class="n">10,000</div><div class="l">simulated seeds per Raft profile with 0 safety violations; 9 of 9 planted bugs caught</div><div class="src">E12–E20</div></div>
+    </div>
+    <div class="bars" aria-label="Before and after measurements">
+      <div class="bar-g">
+        <h4>Recovery of a model call when its worker is killed <span class="src">E24 → E27</span></h4>
+        <div class="bar"><span>before M9</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">~60 s</span></div>
+        <div class="bar after"><span>heartbeats</span><div class="track"><div class="fill" style="width:14.2%"></div></div><span class="v">8–9 s</span></div>
+      </div>
+      <div class="bar-g">
+        <h4>History sent per workflow task, 200-step run <span class="src">E28</span></h4>
+        <div class="bar"><span>full replay</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">298 events</span></div>
+        <div class="bar after"><span>sticky cache</span><div class="track"><div class="fill" style="width:1%"></div></div><span class="v">3 events</span></div>
+      </div>
+      <div class="bar-g">
+        <h4>Workflow starts per second, 64 clients, full durability <span class="src">E25</span></h4>
+        <div class="bar"><span>one fsync each</span><div class="track"><div class="fill" style="width:16.9%"></div></div><span class="v">389/s</span></div>
+        <div class="bar after"><span>group commit</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2,299/s</span></div>
+      </div>
+    </div>
+    <p class="fine">Measured on one Windows laptop (8 logical CPUs), medians of interleaved runs where noted. These are a single machine’s numbers, not a capacity plan.</p>
+  </div>
+</section>
+
+<!-- ===================== MILESTONES ===================== -->
+<section id="milestones">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Built in eleven milestones</b></div>
+      <h2>From a single node to a crash-tested engine</h2>
+    </div>
+    <ol class="miles">
+      <li><span class="m">M1</span><b>Single-node engine</b><span>Event log, deterministic replay, leases, retries.</span></li>
+      <li><span class="m">M2</span><b>Crash safety</b><span>Crash harness, idempotency keys, effect ledger.</span></li>
+      <li><span class="m">M3</span><b>Sharding and timers</b><span>Shards, fair dispatch, durable timers and signals.</span></li>
+      <li><span class="m">M4</span><b>Raft and cluster mode</b><span>Own Raft, simulator, ownership with fencing.</span></li>
+      <li><span class="m">M5</span><b>Agent layer</b><span>Model calls, budgets, approval, replay debugger, traces.</span></li>
+      <li><span class="m">M6</span><b>Benchmarks and gate</b><span>1,000-agent acceptance gate, real-model drills.</span></li>
+      <li><span class="m">M7</span><b>Group commit</b><span>One fsync for many transactions: 5.9× more starts.</span></li>
+      <li><span class="m">M8</span><b>Fewer fsyncs</b><span>Leases commit without fsync, tokens never repeat.</span></li>
+      <li><span class="m">M9</span><b>Streaming and heartbeats</b><span>Killed model calls recover in 8–9 s, not 60.</span></li>
+      <li><span class="m">M10</span><b>Sticky caches</b><span>3 events per task instead of up to 300.</span></li>
+      <li class="latest"><span class="m">M11 · LATEST</span><b>Postgres backend</b><span>Crash-tested with the database killed 29 times.</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ===================== START ===================== -->
+<section id="start">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Get started</b></div>
+      <h2>Three terminals, one minute</h2>
+      <p>Go 1.27 and nothing else. SQLite is built in and pure Go.</p>
+    </div>
+    <div class="start">
+      <div class="cmd"><h3>1 · Start the server</h3><p>Four shards; the count is fixed when the data directory is created.</p>
+<div class="snip">go build -o bin/tenacity ./cmd/tenacity
+./bin/tenacity server -data-dir data -shards 4<button class="copy" type="button">Copy</button></div></div>
+      <div class="cmd"><h3>2 · Start a worker</h3><p>Runs the demo workflows. Kill it whenever you like.</p>
+<div class="snip">./bin/tenacity worker<button class="copy" type="button">Copy</button></div></div>
+      <div class="cmd"><h3>3 · Start a workflow</h3><p>Then read its history, event by event.</p>
+<div class="snip">./bin/tenacity start -type Flaky -id f1 \
+  -input '{"fail_times":2}' -wait
+./bin/tenacity history f1<button class="copy" type="button">Copy</button></div></div>
+    </div>
+    <div class="start" style="margin-top:12px">
+      <div class="cmd" style="grid-column:1/-1"><h3>Or break it on purpose</h3><p>500 agent workflows, a worker killed every second, the server killed every five, then every side effect checked against an external ledger.</p>
+<div class="snip">go build -o bin/chaos ./cmd/chaos
+./bin/chaos -workflows 500 -workers 4 -kill-every 1s -server-kill-every 5s -seed 1<button class="copy" type="button">Copy</button></div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Tenacity · a durable execution engine for AI agents, built from scratch in Go</span>
+    <span class="mono">v0.11.0 · 11 milestones · 24 ADRs · evidence E1–E29</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+"use strict";
+const $ = (s) => document.querySelector(s);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- code tabs ---------------- */
+const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function hl(src){
+  const out = [];
+  const re = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|`[^`]*`)|\b(func|return|if|err|nil|var|for|range|go|defer|type|struct|string|error|bool|int|time)\b|\b([A-Z][A-Za-z]+)(?=\()/g;
+  let last = 0, m;
+  while ((m = re.exec(src))) {
+    out.push(esc(src.slice(last, m.index)));
+    const cls = m[1] ? "tk-c" : m[2] ? "tk-s" : m[3] ? "tk-k" : "tk-f";
+    out.push(`<span class="${cls}">${esc(m[0])}</span>`);
+    last = re.lastIndex;
+  }
+  out.push(esc(src.slice(last)));
+  return out.join("");
+}
+const CODE = [
+["workflow.go", `// A workflow is a plain Go function. It is replayed after a crash,
+// so every step it has already finished returns its recorded result.
+func Greeting(ctx workflow.Context, name string) (string, error) {
+	var g string
+	if err := workflow.ExecuteActivity(ctx, "Greet", name).Get(ctx, &g); err != nil {
+		return "", err
+	}
+	return g, nil
+}
+
+w := worker.New(client.New("http://127.0.0.1:7233"), worker.Options{TaskQueue: "default"})
+worker.RegisterWorkflow(w, "Greeting", Greeting)
+_ = w.Run(ctx)`],
+["activity.go", `// Activities do the I/O. They run under a lease, heartbeat,
+// and are retried with backoff if the worker dies.
+worker.RegisterActivity(w, "Charge", func(ctx context.Context, in ChargeInput) (Receipt, error) {
+	// The same key on every retry: the payment API deduplicates on it.
+	key := activity.GetInfo(ctx).IdempotencyKey
+	return payments.Charge(ctx, in.Customer, in.Cents, key)
+})`],
+["approval.go", `// Wait up to 3 days for a human.
+// The wait survives worker and server restarts.
+ch := workflow.GetSignalChannel(ctx, "approve")
+approved, err := workflow.AwaitWithTimeout(ctx, 72*time.Hour, func() bool {
+	return ch.Len() > 0
+})
+
+// From anywhere:
+//   tenacity signal <workflow-id> -name approve -input '"ada"'`],
+["budget.go", `// Model calls are activities with a budget that survives crashes.
+// The budget reserves before the call and settles after it; a call
+// whose outcome is unknown keeps its reservation.
+budget := agent.NewBudget(in.Limits, in.Prices)
+
+resp, err := agent.CallLLM(ctx, budget, req, opts)
+var be *agent.BudgetExceededError
+if errors.As(err, &be) {
+	// ask a human for a top-up, durably, then try again
+}`]];
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function showTab(i){
+  tabs.forEach((t,j)=>t.setAttribute("aria-selected", String(i===j)));
+  $("#fname").textContent = CODE[i][0];
+  $("#codepre").innerHTML = hl(CODE[i][1]);
+}
+tabs.forEach((t,i)=>t.addEventListener("click",()=>showTab(i)));
+showTab(0);
+
+/* ---------------- copy buttons ---------------- */
+document.querySelectorAll(".copy").forEach(b=>{
+  b.addEventListener("click",()=>{
+    const box = b.parentElement;
+    const text = [...box.childNodes].filter(n=>n!==b).map(n=>n.textContent).join("").trim();
+    const done = ()=>{ b.textContent="Copied"; setTimeout(()=>b.textContent="Copy",1400); };
+    try {
+      navigator.clipboard.writeText(text).then(done, ()=>selectText(box));
+    } catch(e){ selectText(box); }
+  });
+});
+function selectText(el){ const r=document.createRange(); r.selectNodeContents(el); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }
+
+/* ---------------- the crash simulator ---------------- */
+const REPORT = "When a Raft leader fails, followers stop receiving heartbeats. After a randomized election timeout one becomes a candidate, wins a majority of votes and starts the next term [1][3].";
+const STEPS = [
+  {id:"plan",    kind:"model",  label:"Plan the research",     sub:"model call",            dur:1.7, sched:"model call · plan sub-questions", result:"3 sub-questions · 412 tokens"},
+  {id:"search",  kind:"tool",   label:"Search the web",        sub:"tool call ×3",          dur:1.9, sched:"tool · 3 queries",                 result:"9 sources"},
+  {id:"write",   kind:"model",  label:"Write the report",      sub:"model call · streamed", dur:3.2, sched:"model call · synthesize",          result:"1,284 tokens · 4 citations"},
+  {id:"approve", kind:"wait",   label:"Wait for approval",     sub:"durable signal · up to 72 h"},
+  {id:"charge",  kind:"effect", label:"Charge $4.20",          sub:"side effect · key r-0042/5", dur:1.5, sched:"payment · key r-0042/5", result:"receipt rc_81f2"},
+  {id:"publish", kind:"effect", label:"Publish the report",    sub:"side effect · key r-0042/6", dur:1.1, sched:"publish · key r-0042/6", result:"published"},
+];
+
+let S, lastRows = 0;
+function fresh(auto){
+  return { t:0, step:0, phase:"lease", prog:0, attempt:1, tokenSeq:0, boot:1, token:"",
+    worker:{alive:true,n:1}, server:true, db:true, timers:[], log:[], hseq:0,
+    tl:{rerun:0,redone:0,charges:0}, pl:{rerun:0,redone:0,charges:0},
+    chargeApplied:false, appliedThisAttempt:false, modelDone:0, approved:false,
+    retryLogged:false, retried:false, crashes:STEPS.map(()=>0), stream:"",
+    auto, script:{a:false,b:false,c:false}, playing:!reduce, finished:false };
+}
+const at = (dt, fn) => S.timers.push({at:S.t+dt, fn});
+function hist(type, subj, detail){ S.log.push({seq:++S.hseq, t:S.t, type, subj, detail, cls:""}); }
+function sys(type, detail, cls){ S.log.push({seq:null, t:S.t, type, subj:"", detail, cls:"sys "+cls}); }
+const ok = () => S.server && S.db;
+
+function advance(){
+  S.step++; S.attempt=1; S.prog=0; S.retried=false; S.retryLogged=false;
+  if (S.step >= STEPS.length){ hist("WorkflowCompleted","research-agent","report published, charged once"); S.phase="done"; S.finished=true; return; }
+  const n = STEPS[S.step];
+  if (n.kind === "wait"){
+    hist("TimerStarted","approve","timeout 72h · waiting for a signal");
+    S.phase = "wait";
+    if (S.auto) at(2.6, ()=>{ if (S.phase==="wait" && S.auto) S.approved = true; });
+  } else S.phase = "lease";
+}
+
+function tick(dt){
+  S.t += dt;
+  S.timers.sort((a,b)=>a.at-b.at);
+  while (S.timers.length && S.timers[0].at <= S.t) S.timers.shift().fn();
+  const st = STEPS[S.step];
+  switch (S.phase){
+  case "lease":
+    if (!S.worker.alive) break;
+    if (!ok()){
+      if (!S.retryLogged){ sys("PollFailed", S.server ? "503 store unavailable · worker retries" : "connection refused · worker retries", "warn"); S.retryLogged = true; }
+      break;
+    }
+    S.retryLogged = false;
+    if (S.attempt === 1) hist("ActivityScheduled", st.id, st.sched);
+    S.tokenSeq++; S.token = `b${S.boot}·${S.tokenSeq}`;
+    hist("ActivityStarted", st.id, `attempt ${S.attempt} · lease ${S.token}`);
+    S.phase = "run"; S.prog = 0; S.appliedThisAttempt = false; S.stream = "";
+    break;
+  case "run":
+    if (!S.worker.alive) break;
+    S.prog = Math.min(1, S.prog + dt/st.dur);
+    if (st.id === "write") S.stream = REPORT.slice(0, Math.floor(REPORT.length * S.prog));
+    if (st.id === "charge" && S.prog >= .5 && !S.appliedThisAttempt){
+      S.appliedThisAttempt = true;
+      if (!S.chargeApplied){
+        S.chargeApplied = true; S.tl.charges = 1; S.pl.charges += 1;
+        sys("Effector", "key r-0042/5 new → card charged $4.20 · rc_81f2", "ok");
+      } else {
+        sys("Effector", "key r-0042/5 seen before → returns rc_81f2, card not charged again", "ok");
+      }
+    }
+    if (S.auto){
+      if (st.id==="write" && S.prog>=.45 && !S.script.a){ S.script.a=true; killWorker(); }
+      else if (st.id==="charge" && S.prog>=.78 && !S.script.b){ S.script.b=true; killWorker(); }
+      else if (st.id==="publish" && S.prog>=.35 && !S.script.c){ S.script.c=true; killDb(); }
+    }
+    if (S.prog >= 1) S.phase = "report";
+    break;
+  case "report":
+    if (!S.worker.alive) break;
+    if (!ok()){
+      if (!S.retryLogged){ sys("ReportFailed", S.server ? "503 store unavailable · result kept, retrying" : "server unreachable · result kept, retrying", "warn"); S.retryLogged = true; S.retried = true; }
+      break;
+    }
+    hist("ActivityCompleted", st.id, st.result + (S.retried ? " · delivered on retry" : ""));
+    if (st.kind === "model") S.modelDone++;
+    advance();
+    break;
+  case "wait":
+    if (S.approved && ok() && S.worker.alive){ hist("SignalReceived","approve","approved by ada"); advance(); }
+    break;
+  }
+}
+
+function killWorker(){
+  if (!S.worker.alive || S.phase === "done") return;
+  const inflight = S.phase === "run" || S.phase === "report";
+  const st = STEPS[S.step];
+  S.worker.alive = false;
+  if (inflight) S.crashes[S.step]++;
+  sys("WorkerKilled", `w${S.worker.n} SIGKILL` + (inflight ? ` during “${st.label}”` : ""), "crash");
+  // a plain script would start over from the top
+  S.pl.rerun += S.modelDone;
+  S.pl.redone += S.step;
+  if (S.chargeApplied) S.pl.charges += 1;
+  const tok = S.token;
+  if (inflight) at(1.3, ()=>{ hist("ActivityTimedOut", st.id, `no heartbeat · lease ${tok} expired`); });
+  at(inflight ? 1.9 : 1.1, ()=>{
+    S.worker.alive = true; S.worker.n++;
+    sys("WorkerStarted", `w${S.worker.n} replayed ${S.hseq} events in <1 ms · resumes at “${STEPS[Math.min(S.step,STEPS.length-1)].label}”`, "ok");
+    replayFx();
+    if (inflight){ S.attempt++; S.phase = "lease"; S.retried = false; S.retryLogged = false; }
+  });
+}
+function killServer(){
+  if (!S.server) return;
+  S.server = false;
+  sys("ServerKilled", "SIGKILL · all 4 shards offline", "crash");
+  at(1.7, ()=>{ S.server = true; sys("ServerStarted", S.db ? "4 shards reopened · history and leases intact" : "up · waiting for the database", "ok"); });
+}
+function killDb(){
+  if (!S.db) return;
+  S.db = false;
+  sys("DatabaseKilled", "Postgres SIGKILL · postmaster gone", "crash");
+  at(2.7, ()=>{ S.db = true; S.boot++; sys("DatabaseRecovered", `crash recovery replayed the WAL · writer reconnected · lease tokens now start at boot ${S.boot}`, "ok"); });
+}
+
+/* ---------------- rendering ---------------- */
+const stepsEl = $("#steps"), logEl = $("#log");
+function buildSteps(){
+  stepsEl.innerHTML = STEPS.map((s,i)=>`
+    <li class="step" id="st-${i}">
+      <span class="dot"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/></svg></span>
+      <div><div class="name">${s.label}<span class="badge" hidden></span></div><div class="kind">${s.sub}</div></div>
+      ${s.id==="write" ? '<div class="stream" hidden></div>' : ""}
+      ${s.kind==="wait" ? '<div class="approve-row" hidden><button class="btn primary" type="button" id="approve">Approve</button><small id="approvehint">a human signs off</small></div>' : ""}
+    </li>`).join("");
+  $("#approve").addEventListener("click", ()=>{ S.auto = false; S.approved = true; setHint(); });
+}
+function render(){
+  STEPS.forEach((s,i)=>{
+    const el = $("#st-"+i);
+    const active = i === S.step && S.phase !== "done";
+    const stalled = active && (S.phase==="run"||S.phase==="report"||S.phase==="lease") && (!S.worker.alive || (!ok() && S.phase!=="run"));
+    el.className = "step" + (i < S.step || S.phase==="done" ? " done" : "") + (active && S.phase==="wait" ? " waiting" : active ? (stalled ? " stalled" : " active") : "");
+    const c = el.querySelector("circle");
+    const p = active && (S.phase==="run"||S.phase==="report") ? S.prog : 0;
+    c.style.strokeDashoffset = String(56.5 * (1 - p));
+    const b = el.querySelector(".badge");
+    if (S.crashes[i]){ b.hidden = false; b.textContent = `crashed ×${S.crashes[i]}`; } else b.hidden = true;
+    const sEl = el.querySelector(".stream");
+    if (sEl){ const show = s.id==="write" && (active || i < S.step) && S.stream; sEl.hidden = !show; if (show) sEl.textContent = S.stream; }
+    const ar = el.querySelector(".approve-row");
+    if (ar){ ar.hidden = !(active && S.phase==="wait"); $("#approve").disabled = S.approved; $("#approvehint").textContent = S.approved ? (ok() ? "signal sent" : "signal queued, server down") : S.auto ? "auto-approves in a moment" : "a human signs off"; }
+  });
+  // log (append only)
+  if (S.log.length < lastRows){ logEl.innerHTML = ""; lastRows = 0; }
+  if (S.log.length > lastRows){
+    const frag = document.createDocumentFragment();
+    for (let i = lastRows; i < S.log.length; i++){
+      const r = S.log[i], d = document.createElement("div");
+      d.className = "row " + r.cls; if (r.seq) d.dataset.h = "1";
+      d.innerHTML = `<span class="seq">${r.seq ? "#"+String(r.seq).padStart(2,"0") : "—"}</span><span class="ts">${r.t.toFixed(1)}s</span><span class="ev"><b>${r.type}</b> ${r.subj ? r.subj+" " : ""}<span>${esc(r.detail)}</span></span>`;
+      frag.appendChild(d);
+    }
+    logEl.appendChild(frag); lastRows = S.log.length;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  $("#evcount").textContent = `${S.hseq} events in history`;
+  $("#clock").textContent = S.t.toFixed(1) + " s";
+  // processes
+  $("#p-worker").classList.toggle("down", !S.worker.alive);
+  $("#wname").textContent = "w" + S.worker.n;
+  $("#ws").textContent = S.worker.alive ? (S.worker.n>1 ? `restarted · replayed the log` : "running your Go code") : "killed · lease will expire";
+  $("#p-server").classList.toggle("down", !S.server);
+  $("#ss").textContent = S.server ? (S.db ? "4 shards · leases · timers" : "up · answering 503 unavailable") : "killed · restarting";
+  $("#p-db").classList.toggle("down", !S.db);
+  $("#ds").textContent = S.db ? `Postgres 17 · boot ${S.boot}` : "killed · crash recovery";
+  $("#k-worker").disabled = !S.worker.alive || S.finished;
+  $("#k-server").disabled = !S.server || S.finished;
+  $("#k-db").disabled = !S.db || S.finished;
+  // ledger
+  setNum("#t-rerun", S.tl.rerun); setNum("#t-redone", S.tl.redone); setNum("#t-charges", S.tl.charges);
+  setNum("#p-rerun", S.pl.rerun); setNum("#p-redone", S.pl.redone); setNum("#p-charges", S.pl.charges);
+  $("#p-rerun").className = S.pl.rerun ? "bad" : ""; $("#p-redone").className = S.pl.redone ? "bad" : "";
+  $("#p-charges").className = S.pl.charges > 1 ? "bad" : ""; $("#t-charges").className = S.tl.charges === 1 ? "good" : "";
+  // status
+  const st = STEPS[Math.min(S.step, STEPS.length-1)];
+  let s;
+  if (S.phase==="done") s = `<b>completed</b> · ${S.hseq} events · charged once`;
+  else if (!S.worker.alive) s = `<b>worker down</b> · run is safe in the log`;
+  else if (!ok()) s = `<b>${S.server ? "database down" : "server down"}</b> · worker retrying`;
+  else if (S.phase==="wait") s = `<b>waiting</b> for approval · durable timer`;
+  else s = `<b>${st.label}</b> · attempt ${S.attempt}${S.token ? " · lease "+S.token : ""}`;
+  $("#status").innerHTML = s;
+  $("#demo").classList.toggle("finished", S.finished);
+  $("#play").textContent = S.finished ? "Run again" : S.playing ? "Pause" : "Play";
+}
+const shown = {};
+function setNum(sel, v){
+  const el = $(sel);
+  if (shown[sel] !== v){ el.textContent = v; if (shown[sel] !== undefined && !reduce){ el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); } shown[sel] = v; }
+}
+function replayFx(){
+  if (reduce) return;
+  requestAnimationFrame(()=>{
+    const rows = logEl.querySelectorAll('.row[data-h="1"]');
+    rows.forEach((r,i)=>{ r.classList.remove("replay"); r.style.animationDelay = (i*28)+"ms"; void r.offsetWidth; r.classList.add("replay"); });
+  });
+}
+function setHint(){
+  $("#hint").textContent = S.finished ? "Done. Start a new run and kill things yourself."
+    : S.auto ? "Watching a scripted run. Press Kill on any process to take over."
+    : "You’re in control. Kill anything, any time; try killing the worker right after the charge.";
+}
+
+/* ---------------- loop ---------------- */
+let visible = true, last = performance.now();
+function loop(now){
+  const dt = Math.min(.1, (now - last)/1000); last = now;
+  if (S.playing && visible && !S.finished){
+    let left = dt; while (left > 0){ const d = Math.min(.05, left); tick(d); left -= d; if (S.finished) break; }
+    if (S.finished) setHint();
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+function start(auto){
+  S = fresh(auto); lastRows = 0; logEl.innerHTML = ""; for (const k in shown) delete shown[k];
+  hist("WorkflowStarted", "research-agent", "input: “How does Raft handle leader failure?”");
+  // open on a realistic working state, not an empty console
+  // #snapshot freezes the demo just after its first crash (used for screenshots)
+  const snap = auto && location.hash === "#snapshot";
+  if (auto) for (let i=0, n = snap ? 136 : 44; i<n; i++) tick(.05);
+  if (snap) S.playing = false;
+  setHint(); render();
+}
+const takeOver = (fn) => ()=>{ if (S.finished) return; S.auto = false; if (!S.playing) S.playing = true; fn(); setHint(); render(); };
+$("#k-worker").addEventListener("click", takeOver(killWorker));
+$("#k-server").addEventListener("click", takeOver(killServer));
+$("#k-db").addEventListener("click", takeOver(killDb));
+$("#play").addEventListener("click", ()=>{ if (S.finished){ start(false); S.playing = true; } else S.playing = !S.playing; render(); });
+$("#reset").addEventListener("click", ()=>{ start(false); S.playing = true; render(); });
+if ("IntersectionObserver" in window){
+  new IntersectionObserver((es)=>{ visible = es[0].isIntersecting; }, {threshold:.15}).observe($("#demo"));
+}
+// for scripted checks: run the simulator without animation frames
+window.tenacityDemo = { step(sec){ for (let t=0; t<sec; t+=.05) tick(.05); render(); return S; }, state: () => S };
+buildSteps();
+start(true);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
