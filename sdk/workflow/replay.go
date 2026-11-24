@@ -24,6 +24,11 @@ type env struct {
 	now       time.Time
 	replaying bool
 
+	// markers holds every MarkerRecorded value in history by name; versions
+	// the versions GetVersion has settled on in this execution (ADR-0027).
+	markers  map[string]int
+	versions map[string]int
+
 	logs []LogLine
 
 	done     bool
@@ -42,6 +47,8 @@ type Result struct {
 	SeenEventID int64
 	// Closed is true if history already contains a terminal event.
 	Closed bool
+	// Versions are the versions GetVersion returned, by change ID (ADR-0027).
+	Versions map[string]int
 }
 
 // NonDeterminismError reports that replayed workflow code diverged from
@@ -206,6 +213,13 @@ func diff(ev api.Event, c api.Command) string {
 		if ev.TimerDuration != c.TimerDuration {
 			return "timer duration differs"
 		}
+	case api.EventMarkerRecorded:
+		if ev.MarkerName != c.MarkerName {
+			return "marker name differs"
+		}
+		if hashJSON(ev.Input) != hashJSON(c.Input) {
+			return "marker value differs"
+		}
 	case api.EventWorkflowCompleted:
 		if hashJSON(ev.Result) != hashJSON(c.Result) {
 			return "workflow result differs"
@@ -229,6 +243,8 @@ func hashJSON(raw json.RawMessage) string {
 
 func describeEvent(ev api.Event) string {
 	switch ev.Type {
+	case api.EventMarkerRecorded:
+		return fmt.Sprintf("%s %s=%s", ev.Type, ev.MarkerName, ev.Input)
 	case api.EventTimerStarted, api.EventTimerFired:
 		return fmt.Sprintf("%s seq=%d duration=%v", ev.Type, ev.Seq, ev.TimerDuration)
 	case api.EventActivityScheduled, api.EventActivityCompleted, api.EventActivityFailed:
@@ -241,6 +257,8 @@ func describeEvent(ev api.Event) string {
 
 func describeCommand(c api.Command) string {
 	switch c.Type {
+	case api.CommandRecordMarker:
+		return fmt.Sprintf("%s %s=%s", c.Type.EventTypeFor(), c.MarkerName, c.Input)
 	case api.CommandStartTimer:
 		return fmt.Sprintf("%s seq=%d duration=%v", c.Type.EventTypeFor(), c.Seq, c.TimerDuration)
 	case api.CommandScheduleActivity:

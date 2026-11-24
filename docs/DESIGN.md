@@ -469,9 +469,18 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] key prompt on 401 (key kept per tab), strict CSP, text-only rendering (tested)
   - Deferred: cancel and terminate (no API yet, M16), a compressed time axis for runs
     with long waits, streaming instead of polling, dollar budgets on the run page.
-- [ ] **M14 Workflow versioning**: `workflow.GetVersion` markers so old runs keep
-  replaying on old branches while new runs take new code; the replay gate reports
-  which versions are still in use.
+- [x] **M14 Workflow versioning** (done 2026-11-24; ADR-0027, EVIDENCE E32):
+  `workflow.GetVersion` markers so old runs keep replaying on old branches while new
+  runs take new code.
+  - [x] `RecordMarker` command / `MarkerRecorded` event, checked by the replay matcher
+  - [x] `GetVersion` with `DefaultVersion`, recorded once per change per run, also on
+    the sticky-cache path
+  - [x] unsupported version parks the run (`UnsupportedVersion` task failure) until a
+    worker that supports it polls
+  - [x] `replay -check` counts runs per version and flags `UNSUPPORTED_VERSION`
+  - [x] markers in the debugger timeline, the console event log and traces
+  - Deferred: worker build IDs and routing old runs to old workers, `SideEffect` on
+    the same markers.
 - [ ] **M15 Providers and tools**: native Anthropic and OpenAI providers next to
   OpenRouter, tool-calling loops as a helper, MCP tools as activities.
 - [ ] **M16 Operations**: Prometheus metrics, live OpenTelemetry export from the server,

@@ -33,13 +33,16 @@ const (
 	EventSignalReceived        EventType = "SignalReceived"
 	EventWorkflowCompleted     EventType = "WorkflowCompleted"
 	EventWorkflowFailed        EventType = "WorkflowFailed"
+	// EventMarkerRecorded records a decision workflow code made once and must
+	// see again on replay, such as the version chosen by workflow.GetVersion.
+	EventMarkerRecorded EventType = "MarkerRecorded"
 )
 
 // IsCommandEvent reports whether an event was produced by a workflow command
 // (and therefore must be reproduced exactly on replay).
 func IsCommandEvent(t EventType) bool {
 	switch t {
-	case EventActivityScheduled, EventTimerStarted, EventWorkflowCompleted, EventWorkflowFailed:
+	case EventActivityScheduled, EventTimerStarted, EventWorkflowCompleted, EventWorkflowFailed, EventMarkerRecorded:
 		return true
 	}
 	return false
@@ -97,8 +100,11 @@ const (
 	FailureHeartbeat      = "HeartbeatTimeout"
 	FailureNonDeterminism = "NonDeterminism"
 	FailurePanic          = "Panic"
-	FailureUnknownType    = "UnknownType"
-	FailureInternal       = "Internal"
+	// FailureUnsupportedVersion: the run's recorded version for a change is
+	// outside what the worker's code supports (workflow.GetVersion).
+	FailureUnsupportedVersion = "UnsupportedVersion"
+	FailureUnknownType        = "UnknownType"
+	FailureInternal           = "Internal"
 )
 
 // Event is one entry in a run's history. It is a flat struct; which fields are
@@ -137,6 +143,9 @@ type Event struct {
 
 	// SignalReceived: signal name; payload is in Input.
 	SignalName string `json:"signal_name,omitempty"`
+
+	// MarkerRecorded: the marker's name; its value is in Input.
+	MarkerName string `json:"marker_name,omitempty"`
 }
 
 // CommandType enumerates what workflow code can ask the server to do.
@@ -147,6 +156,8 @@ const (
 	CommandStartTimer       CommandType = "StartTimer"
 	CommandCompleteWorkflow CommandType = "CompleteWorkflow"
 	CommandFailWorkflow     CommandType = "FailWorkflow"
+	// CommandRecordMarker records MarkerName with Input (ADR-0027).
+	CommandRecordMarker CommandType = "RecordMarker"
 )
 
 // EventTypeFor returns the history event a command is recorded as.
@@ -160,6 +171,8 @@ func (c CommandType) EventTypeFor() EventType {
 		return EventWorkflowCompleted
 	case CommandFailWorkflow:
 		return EventWorkflowFailed
+	case CommandRecordMarker:
+		return EventMarkerRecorded
 	}
 	return ""
 }
@@ -176,6 +189,8 @@ type Command struct {
 	TimerDuration       time.Duration   `json:"timer_duration,omitempty"`
 	Result              json.RawMessage `json:"result,omitempty"`
 	Failure             *Failure        `json:"failure,omitempty"`
+	// RecordMarker: the marker's name; its value is in Input.
+	MarkerName string `json:"marker_name,omitempty"`
 }
 
 // IdempotencyKey derives the stable key for an activity. It is a pure function

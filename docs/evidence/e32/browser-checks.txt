@@ -1,0 +1,5 @@
+date: 2026-11-24, Edge (Claude browser pane), tenacity dev on 127.0.0.1:7391 (throwaway data dir, deleted after)
+GET /ui/ loaded; no console errors.
+eventDetail({type:'MarkerRecorded', marker_name:'version/add-review', input:{version:1}}) -> "change add-review → version 1"
+eventDetail({type:'MarkerRecorded', marker_name:'version/x', input:{version:-1}})          -> "change x → version -1"
+eventDetail({type:'MarkerRecorded', marker_name:'side/1', input:{a:2}})                    -> "side/1 {\"a\":2}"

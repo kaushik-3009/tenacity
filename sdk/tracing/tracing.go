@@ -165,6 +165,9 @@ func FromHistory(info Info, history []api.Event, now time.Time, enrich ...Enrich
 		case api.EventSignalReceived:
 			root.Events = append(root.Events, Event{Name: "signal " + ev.SignalName, Time: ev.Time,
 				Attrs: []Attr{{"tenacity.signal.name", ev.SignalName}, {"tenacity.signal.payload", truncate(string(ev.Input), 512)}}})
+		case api.EventMarkerRecorded:
+			root.Events = append(root.Events, Event{Name: "marker " + ev.MarkerName, Time: ev.Time,
+				Attrs: []Attr{{"tenacity.marker.name", ev.MarkerName}, {"tenacity.marker.value", truncate(string(ev.Input), 512)}}})
 		case api.EventWorkflowCompleted, api.EventWorkflowFailed:
 			root.End, open = ev.Time, false
 			status := "completed"

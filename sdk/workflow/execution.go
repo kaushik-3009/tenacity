@@ -66,6 +66,12 @@ func Start(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Execut
 		info: info, disp: &dispatcher{}, nextSeq: 1,
 		pending: map[int64]*future{}, now: history[0].Time,
 		signals: map[string][]json.RawMessage{},
+		markers: map[string]int{}, versions: map[string]int{},
+	}
+	for _, ev := range history {
+		if id, v, ok := VersionOf(ev); ok {
+			e.markers[VersionMarker(id)] = v
+		}
 	}
 	x := &Execution{e: e}
 	fail := func(err error) (*Execution, *Result, error) {
@@ -121,7 +127,7 @@ func Start(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Execut
 	x.lastID = last.ID
 	if closed {
 		x.closed = true
-		return x, &Result{SeenEventID: last.ID, Closed: true}, nil
+		return x, &Result{SeenEventID: last.ID, Closed: true, Versions: e.versionsCopy()}, nil
 	}
 	res, err := x.newTask(opts, results, &ri, last)
 	if err != nil {
@@ -210,7 +216,7 @@ func (x *Execution) newTask(opts ReplayOptions, results []api.Event, ri *int, la
 		return nil, err
 	}
 	x.observe(opts, nil, true, nil)
-	return &Result{Commands: e.issued, SeenEventID: last.ID}, nil
+	return &Result{Commands: e.issued, SeenEventID: last.ID, Versions: e.versionsCopy()}, nil
 }
 
 func (x *Execution) deliverUpTo(results []api.Event, ri *int, id int64) error {

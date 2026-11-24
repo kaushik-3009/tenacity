@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/kaushik-3009/tenacity/api"
@@ -143,6 +145,8 @@ func (p printer) event(ev api.Event) string {
 		return fmt.Sprintf("%s seq=%d", ev.Type, ev.Seq)
 	case api.EventSignalReceived:
 		return fmt.Sprintf("%s %s %s", ev.Type, ev.SignalName, p.payload(ev.Input))
+	case api.EventMarkerRecorded:
+		return fmt.Sprintf("%s %s %s", ev.Type, ev.MarkerName, p.payload(ev.Input))
 	}
 	return string(ev.Type)
 }
@@ -157,6 +161,8 @@ func (p printer) command(c api.Command) string {
 		return "complete workflow " + p.payload(c.Result)
 	case api.CommandFailWorkflow:
 		return "fail workflow: " + c.Failure.Error()
+	case api.CommandRecordMarker:
+		return fmt.Sprintf("record marker %s %s", c.MarkerName, p.payload(c.Input))
 	}
 	return string(c.Type)
 }
@@ -183,8 +189,11 @@ func firstLine(s string) string {
 // CheckResult is the outcome of replaying one run in Check.
 type CheckResult struct {
 	WorkflowID, RunID, WorkflowType string
-	Status                          string // OK, DIVERGES, UNKNOWN_TYPE, ERROR
+	Status                          string // OK, DIVERGES, UNSUPPORTED_VERSION, UNKNOWN_TYPE, ERROR
 	Detail                          string
+	// Versions are the versions GetVersion returned for this run, by change
+	// ID. A change the run has not reached yet is absent.
+	Versions map[string]int
 }
 
 // Check replays one history against the registered code without printing a
@@ -202,11 +211,14 @@ func Check(fns map[string]workflow.Func, workflowID string, h api.HistoryRespons
 		r.Status = "UNKNOWN_TYPE"
 		return r
 	}
-	_, err := workflow.Replay(fn, workflow.Info{WorkflowID: workflowID, RunID: h.RunID, WorkflowType: r.WorkflowType, TaskQueue: h.Events[0].TaskQueue}, h.Events)
+	res, err := workflow.Replay(fn, workflow.Info{WorkflowID: workflowID, RunID: h.RunID, WorkflowType: r.WorkflowType, TaskQueue: h.Events[0].TaskQueue}, h.Events)
 	var nd *workflow.NonDeterminismError
+	var ve *workflow.VersionError
 	switch {
 	case err == nil:
-		r.Status = "OK"
+		r.Status, r.Versions = "OK", res.Versions
+	case errors.As(err, &ve):
+		r.Status, r.Detail = "UNSUPPORTED_VERSION", fmt.Sprintf("change %q at version %d, code supports %d..%d", ve.ChangeID, ve.Version, ve.Min, ve.Max)
 	case errors.As(err, &nd):
 		r.Status, r.Detail = "DIVERGES", fmt.Sprintf("task %d: %s", nd.WorkflowTask, nd.Reason)
 	default:
@@ -221,7 +233,8 @@ var ErrDiverged = errors.New("debugger: workflow code diverges from recorded his
 const usage = `usage:
   replay ID [-server URL] [-full]       timeline of the run's latest history against this binary's code
   replay [ID] -file history.json [-full] same, from 'tenacity history ID -json' output
-  replay -check [-status S] [-limit N]  replay many runs; exits non-zero if any diverge`
+  replay -check [-status S] [-limit N]  replay many runs; exits non-zero if any diverge,
+                                        and counts the runs on each GetVersion version`
 
 // Main implements the replay command for a binary whose workflows are
 // registered by register. annotate may be nil.
@@ -262,6 +275,7 @@ func Main(args []string, register func(*worker.Worker), annotate func(api.Event)
 			return err
 		}
 		bad := 0
+		vc := versionCounts{}
 		for _, run := range list.Runs {
 			h, err := c.History(ctx, run.WorkflowID)
 			var r CheckResult
@@ -270,11 +284,13 @@ func Main(args []string, register func(*worker.Worker), annotate func(api.Event)
 			} else {
 				r = Check(fns, run.WorkflowID, h)
 			}
-			if r.Status == "DIVERGES" || r.Status == "ERROR" {
+			vc.add(r.Versions)
+			if r.Status == "DIVERGES" || r.Status == "UNSUPPORTED_VERSION" || r.Status == "ERROR" {
 				bad++
 			}
-			fmt.Fprintf(stdout, "%-12s %-24s %-16s %s\n", r.Status, r.WorkflowID, r.WorkflowType, r.Detail)
+			fmt.Fprintf(stdout, "%-19s %-24s %-16s %s\n", r.Status, r.WorkflowID, r.WorkflowType, r.Detail)
 		}
+		vc.print(stdout)
 		fmt.Fprintf(stdout, "%d runs replayed, %d diverged or failed\n", len(list.Runs), bad)
 		if bad > 0 {
 			return ErrDiverged
@@ -330,4 +346,45 @@ func defaultServer() string {
 		return s
 	}
 	return "http://127.0.0.1:7233"
+}
+
+// versionCounts counts runs per GetVersion change and version, so a deploy
+// gate shows when an old branch is no longer needed (ADR-0027).
+type versionCounts map[string]map[int]int
+
+func (vc versionCounts) add(vs map[string]int) {
+	for id, v := range vs {
+		if vc[id] == nil {
+			vc[id] = map[int]int{}
+		}
+		vc[id][v]++
+	}
+}
+
+func (vc versionCounts) print(w io.Writer) {
+	if len(vc) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(vc))
+	for id := range vc {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	fmt.Fprintln(w, "versions in use (runs that reached each change):")
+	for _, id := range ids {
+		vs := make([]int, 0, len(vc[id]))
+		for v := range vc[id] {
+			vs = append(vs, v)
+		}
+		sort.Ints(vs)
+		parts := make([]string, 0, len(vs))
+		for _, v := range vs {
+			label := strconv.Itoa(v)
+			if v == workflow.DefaultVersion {
+				label = "default"
+			}
+			parts = append(parts, fmt.Sprintf("%s: %d", label, vc[id][v]))
+		}
+		fmt.Fprintf(w, "  %-28s %s\n", id, strings.Join(parts, ", "))
+	}
 }

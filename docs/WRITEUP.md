@@ -191,8 +191,10 @@ These are the ones worth telling, each with its evidence entry:
 * **Cluster mode is one machine, shared storage.** It moves shard ownership between
   processes on SQLite files. Postgres puts the data on another machine (E29), but
   cluster mode does not run on it yet, and Postgres was only tested on the same laptop.
-* **No workflow versioning.** The replay gate catches incompatible changes (E21 shows it
-  catching one), but there is no API to keep old runs replaying alongside new code.
+* **Versioning is in the code, not the fleet.** `workflow.GetVersion` (M14, E32) keeps
+  old runs on old branches while new runs take new code, and the replay gate counts the
+  runs on each version. Old branches must stay in the code until the gate shows no
+  running run needs them; there is no routing of old runs to old worker builds.
 * **Sticky caches are per worker, not routed.** A worker that holds a run gets only the
   new events (E28: 3 per task instead of up to 300), but the next task goes to whichever
   worker polls first. With 4 workers on one queue, 25% of tasks were hits (E28). A

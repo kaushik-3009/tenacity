@@ -246,8 +246,12 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 	if err != nil {
 		f := api.Failure{Type: api.FailureInternal, Message: err.Error()}
 		var nd *workflow.NonDeterminismError
+		var ve *workflow.VersionError
 		var pe *workflow.PanicError
 		switch {
+		case errors.As(err, &ve):
+			f.Type, f.Message = api.FailureUnsupportedVersion, ve.Error()
+			w.log.Error("unsupported workflow version", "workflow_id", t.WorkflowID, "change", ve.ChangeID, "version", ve.Version)
 		case errors.As(err, &nd):
 			f.Type = api.FailureNonDeterminism
 			w.log.Error("non-determinism detected", "workflow_id", t.WorkflowID, "diff", err.Error())

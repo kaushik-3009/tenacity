@@ -431,6 +431,12 @@ function eventDetail(ev) {
     case "TimerStarted": return `#${ev.seq} ${fmtDur(nsToMs(ev.timer_duration))}`;
     case "TimerFired": return `#${ev.seq}`;
     case "SignalReceived": return `${ev.signal_name} ${brief(ev.input, 90)}`;
+    case "MarkerRecorded": {
+      const name = ev.marker_name || "";
+      if (name.startsWith("version/") && ev.input && typeof ev.input.version === "number")
+        return `change ${name.slice(8)} → version ${ev.input.version}`;
+      return `${name} ${brief(ev.input, 90)}`;
+    }
     case "WorkflowCompleted": return "result " + brief(ev.result, 100);
     case "WorkflowFailed": return ev.failure ? ev.failure.message : "";
   }

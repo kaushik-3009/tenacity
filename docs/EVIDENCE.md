@@ -1900,6 +1900,52 @@ pass; `go test -count=1 ./...` passes in 22 packages.
   screenshots taken from the committed build.
 * No cancel or terminate (no API yet), and the console polls rather than streams.
 
+## E32 — M14: workflow code changes while runs are open (GetVersion) · checked
+
+* Date: 2026-11-24 23:30–23:48 UTC · LAPTOP-A · Go 1.27.4 · branch `m14/versioning`
+  (base `b1b22ee`) · ADR-0027.
+* Raw output in `docs/evidence/e32/`: `checks.txt`, `versioning-tests.txt`,
+  `browser-checks.txt`.
+
+This entry records functional checks, not measurements.
+
+**Unit tests** (`versioning-tests.txt`, `sdk/workflow`, 9 tests).
+* A run whose history passed the change point on old code replays as `DefaultVersion`
+  and completes on the old branch; a run reaching it live records the maximum
+  (`version/review` = `{"version":1}`) in the same task as the next command.
+* A recorded version replays unchanged even when the code later supports version 2.
+* Versions outside the supported range fail the task with `*VersionError` (both the old
+  run after its branch was removed and a run recorded by newer code).
+* Removing the `GetVersion` call, or moving it earlier, is reported as non-determinism.
+* Calling it twice with one change ID records one marker; the sticky-cache path
+  (ADR-0023) issues the same commands as a full replay.
+
+**End to end** (`TestVersioningAcrossDeploy`, real HTTP server with 3 shards, one worker
+per "deploy", run 3 times, all passed in 0.24–0.25 s).
+* Two runs parked after the change point on old code; the new code was deployed.
+  `old-1` finished on the old branch (`"DRAFT OF OLD-1"`, no marker in history) and a new
+  run took the new one (`"DRAFT OF NEW-1, REVIEWED"`, marker recorded).
+* `replay -check` against the new code: 3 runs OK, `review  default: 2, 1: 1`.
+* `replay -check` against code with the old branch removed: exit non-zero, both old runs
+  `UNSUPPORTED_VERSION`.
+* Deploying that code anyway: `old-2`'s task failed with `UnsupportedVersion`, the run
+  stayed `RUNNING`; after rolling back to the code with both branches it completed
+  (`"DRAFT OF OLD-2"`).
+* The first draft of this test expected a run parked *before* the change point to stay on
+  the old branch; it took version 1, which is the intended semantics (ADR-0027,
+  Consequences). The test was corrected, not the code.
+
+**Console** (`browser-checks.txt`). On `tenacity dev`, the page loads without console
+errors and the event log renders a version marker as `change add-review → version 1`.
+
+**Checks** (`checks.txt`, final tree). `gofmt -l .` prints nothing; `go vet ./...` and
+`staticcheck ./...` pass; `go test -count=1 ./...` passes in 22 packages.
+
+**Limitations**
+* No multi-worker mixed-version fleet was run; each deploy stopped the previous worker.
+* Not tested on Postgres or in cluster mode; markers are ordinary events in both stores.
+* No benchmark: a marker is one extra event per change per run.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -2046,6 +2092,10 @@ Only claims fully backed by an entry above:
 * "Built a web console into the server (no front-end toolchain, strict CSP, the same API
   keys and roles as the CLI): live runs, a per-step timeline from the event log, model
   token usage, and approving a waiting agent run from the browser." (E31; functional checks.)
+* "Added workflow versioning: code can change while agent runs are open; old runs
+  finish on the old branch, new runs take the new one, and the pre-deploy replay gate
+  counts the runs on each version and blocks removing a branch still in use." (E32;
+  functional checks.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,
