@@ -1,0 +1,11 @@
+.git
+bin
+site
+docs
+reports
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+.tenacity-dev

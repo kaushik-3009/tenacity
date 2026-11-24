@@ -46,8 +46,9 @@ a step that crashed mid-flight can be safely retried.
 * **No exactly-once against arbitrary external systems.** That is impossible in general
   (see ADR-0003); we provide at-least-once *attempts* plus stable idempotency keys, which is
   effectively-once only where the effector deduplicates.
-* **No multi-region, no auth/multi-tenant isolation beyond fair scheduling.** Tenants are a
-  scheduling and budgeting concept, not a security boundary.
+* **No multi-region, no multi-tenant isolation beyond fair scheduling.** Tenants are a
+  scheduling and budgeting concept, not a security boundary. API keys with coarse roles
+  (ADR-0025) protect the server as a whole.
 * **No production hardening of the storage layer.** SQLite/Postgres are the system of record;
   a custom LSM/WAL is an optional later experiment behind the storage interface.
 * **No real LLM provider dependency in tests or benchmarks.** LLM calls go through an interface;
@@ -442,6 +443,34 @@ passed explicitly; time comes from a `clock.Clock` interface (real or simulated)
   - [x] crash tests on Postgres, including killing Postgres itself (E29)
   - Deferred: cluster mode on Postgres; concurrency inside a shard (SERIALIZABLE with
     retries); a Linux host for the database.
+
+Product roadmap (2026-11-24). M1–M11 built the engine; M12 onward make it something
+another team can install, operate and build on, in order of what blocks adoption first.
+
+- [ ] **M12 Ship it** (ADR-0025): someone else can install it and run it on a network.
+  - [x] module path `github.com/kaushik-3009/tenacity`
+  - [x] API keys with client, worker and admin roles (`tenacity keygen`, `-auth-keys`);
+    clients read `$TENACITY_API_KEY`; non-loopback listening needs keys or `-insecure`
+  - [x] TLS in the server (`-tls-cert`, `-tls-key`); clients trust `$TENACITY_CA_FILE`
+  - [x] `tenacity dev` (server + example worker in one process), `health`, `version`
+  - [x] `examples/starter`: the smallest program to copy
+  - [x] Dockerfile (static, distroless, non-root), docker-compose with Postgres,
+    CI (fmt, vet, staticcheck, tests, image smoke test), release workflow (binaries for
+    five platforms, multi-arch image on ghcr.io)
+  - Deferred: auth and TLS in cluster mode, key expiry and live reload, per-queue scopes.
+- [ ] **M13 Web console**: runs, event log, replay timeline, approvals, budgets, served
+  by the server itself; read-only views plus signal/approve/cancel behind the same keys.
+- [ ] **M14 Workflow versioning**: `workflow.GetVersion` markers so old runs keep
+  replaying on old branches while new runs take new code; the replay gate reports
+  which versions are still in use.
+- [ ] **M15 Providers and tools**: native Anthropic and OpenAI providers next to
+  OpenRouter, tool-calling loops as a helper, MCP tools as activities.
+- [ ] **M16 Operations**: Prometheus metrics, live OpenTelemetry export from the server,
+  cancel and terminate, retention of closed runs.
+- [ ] **M17 Schedules and child workflows**: cron-like schedules, child workflows,
+  continue-as-new for long-lived agents.
+- [ ] **M18 TypeScript SDK**: workers and clients in TypeScript over the same HTTP API,
+  checked against the Go SDK's replay tests.
 
 ## 11. Open questions
 

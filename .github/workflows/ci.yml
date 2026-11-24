@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: vet
+        run: go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - name: build
+        run: go build ./...
+      - name: test
+        run: go test -count=1 ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: docker build -t tenacity:ci .
+      - name: smoke test
+        run: |
+          docker run --rm tenacity:ci version
+          docker compose up -d --wait
+          docker compose run --rm --entrypoint tenacity worker start -server http://server:7233 -type Greeting -input '"ci"' -wait -timeout 60s
+          docker compose down -v

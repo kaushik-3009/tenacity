@@ -12,6 +12,8 @@
 //	tenacity trace    ID [-otlp URL] [-json]   (OpenTelemetry spans from history, ADR-0018)
 //	tenacity approvals ID
 //	tenacity approve  ID -id REQUEST [-reject] [-by NAME] [-note TEXT]
+//	tenacity dev      [-data-dir .tenacity-dev]   (server + example worker, one process)
+//	tenacity keygen   -name NAME [-role client|worker|admin]
 package main
 
 import (
@@ -47,7 +49,11 @@ import (
 const usage = `usage: tenacity <command> [flags]
 
 commands:
-  server     run the server (history + matching + reaper) on a SQLite file
+  dev        run a local server and an example worker in one process
+  server     run the server (SQLite or Postgres; -auth-keys, -tls-cert)
+  keygen     create an API key for -auth-keys
+  health     check that a server answers (exit status 0 or 1)
+  version    print the version
   worker     run a worker hosting the example workflows
   start      start a workflow
   describe   show a workflow's latest run
@@ -61,7 +67,8 @@ commands:
   approve    approve or reject an approval request
 
 Server address for client commands: -server flag or $TENACITY_SERVER
-(default http://127.0.0.1:7233).
+(default http://127.0.0.1:7233). API key: $TENACITY_API_KEY. Extra CA
+certificate for https: $TENACITY_CA_FILE.
 `
 
 func main() {
@@ -94,6 +101,15 @@ func main() {
 		err = runTrace(args)
 	case "approvals":
 		err = runApprovals(args)
+	case "dev":
+		err = runDev(args)
+	case "health":
+		err = runHealth(args)
+	case "version", "-version", "--version":
+		fmt.Println("tenacity", version)
+		return
+	case "keygen":
+		err = runKeygen(args)
 	case "approve":
 		err = runApprove(args)
 	case "-h", "--help", "help":
@@ -133,6 +149,7 @@ func runServer(args []string) error {
 	pg := fs.String("postgres", "", "Postgres connection string; store shards in Postgres instead of -data-dir (ADR-0024). Default: $TENACITY_POSTGRES")
 	pgNS := fs.String("pg-namespace", "tenacity", "Postgres: schema prefix (<ns>_meta, <ns>_s0000, ...)")
 	verbose := fs.Bool("v", false, "debug logging")
+	nf := netFlags(fs, addr)
 	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID in -peers (0 = single-node mode)")
 	peers := fs.String("peers", "", "cluster mode: all nodes as id=host:port,... (this node listens on its own entry; -addr is ignored)")
 	deadAfter := fs.Duration("dead-after", 3*time.Second, "cluster mode: a node whose heartbeat has not changed for this long is dead")
@@ -150,6 +167,9 @@ func runServer(args []string) error {
 	if *nodeID != 0 {
 		if *pg != "" {
 			return errors.New("cluster mode with -postgres is not supported yet (ADR-0024)")
+		}
+		if nf.keysFile() != "" || *nf.tlsCert != "" {
+			return errors.New("cluster mode with API keys or TLS is not supported yet: run nodes on a private network (ADR-0025)")
 		}
 		if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
 			*numShards = 4
@@ -180,28 +200,13 @@ func runServer(args []string) error {
 	go svc.RunTaskScanner(ctx)
 	go svc.RunTimers(ctx)
 
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		return err
-	}
-	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		shCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
-		defer c()
-		_ = srv.Shutdown(shCtx)
-	}()
 	where := []any{"backend", open.Backend(), "shards", meta.NumShards}
 	if *pg == "" {
 		where = append(where, "data_dir", *dataDir, "synchronous", *sync)
 	} else {
 		where = append(where, "pg_namespace", *pgNS) // never the connection string: it may hold a password
 	}
-	log.Info("tenacity server listening", append([]any{"addr", ln.Addr().String()}, where...)...)
-	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return serve(ctx, log, nf, svc.Handler(), where)
 }
 
 func runWorker(args []string) error {

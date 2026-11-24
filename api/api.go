@@ -358,6 +358,10 @@ const (
 	CodeNotOwner = "not_owner"
 	// CodeUnavailable: retry later (e.g. the shard's owner is failing over).
 	CodeUnavailable = "unavailable"
+	// CodeUnauthenticated: no API key, or an unknown one (HTTP 401, ADR-0025).
+	CodeUnauthenticated = "unauthenticated"
+	// CodePermissionDenied: the key's role may not make this call (HTTP 403).
+	CodePermissionDenied = "permission_denied"
 )
 
 // Error is the error body returned by the server and surfaced by the client.
