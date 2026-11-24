@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M11),
-[docs/ADR/](docs/ADR/) the 24 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M13 done, M14–M18 planned),
+[docs/ADR/](docs/ADR/) the 26 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -122,6 +122,8 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M9 | Streaming and heartbeats | killed model calls recover in 8–9 s |
 | M10 | Sticky caches | 3 events per task instead of up to 300 |
 | M11 | Postgres backend | crash-tested with the database killed 29 times |
+| M12 | Ship it | API keys, TLS, `tenacity dev`, Docker image and compose, CI and releases |
+| M13 | Web console | runs, timelines, approvals and system views in the browser |
 
 </details>
 
@@ -170,6 +172,26 @@ Roles: `client` starts, signals and reads runs; `worker` polls and completes tas
 `admin` can do everything. Keys are only ever read from `$TENACITY_API_KEY`, never from a
 flag. For a private CA, point `$TENACITY_CA_FILE` at its certificate. Cluster mode does not
 support keys or TLS yet; run its nodes on a private network.
+
+### Web console
+
+Open the server in a browser (`http://127.0.0.1:7233/`). The console comes with the
+binary and uses the same API and keys as the CLI
+([ADR-0026](docs/ADR/0026-web-console.md)). It shows:
+
+* **Runs:** filter by status, search, live updates.
+* **Run page:** a timeline of every step with retries and failures, the full event log,
+  token usage of model calls, and the result.
+* **Approvals:** runs waiting for a human say so; approve or reject with a note.
+* **System** (admin key): shards, commits, sticky caches, leased tasks.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/console-run-dark.png">
+  <img src="docs/img/console-run-light.png" alt="The console's run page: a research agent's timeline of model calls and tool calls, 11 calls and 2,385 input tokens, and a publish step waiting for approval with Approve and Reject buttons" width="920">
+</picture>
+
+With `-auth-keys`, the console asks for a key once per tab. A `client` key can read,
+approve and signal; the System page needs `admin`.
 
 ### From source
 
@@ -354,6 +376,7 @@ is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-
 | `api/` | wire types: events, commands, requests |
 | `internal/store/` | `Store` interface; SQLite (pure Go, one file per shard) and Postgres (one schema per shard) |
 | `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP, API keys |
+| `internal/server/console/` | the web console (HTML, CSS, JS embedded in the binary) |
 | `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |
 | `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
