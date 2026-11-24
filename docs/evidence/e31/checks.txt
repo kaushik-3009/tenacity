@@ -1,0 +1,47 @@
+# commit 3eb8fef, 2026-11-24T23:27:06Z
+$ gofmt -l .
+$ go vet ./...
+(no output, exit 0)
+$ staticcheck ./...
+(no output, exit 0)
+$ go test -count=1 ./...
+?   	github.com/kaushik-3009/tenacity/api	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/agentgate	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/bench	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/chaos	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/fairbench	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/raftsim	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/research-agent	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/tenacity	[no test files]
+?   	github.com/kaushik-3009/tenacity/cmd/timerbench	[no test files]
+?   	github.com/kaushik-3009/tenacity/examples	[no test files]
+ok  	github.com/kaushik-3009/tenacity/examples/research	1.456s
+?   	github.com/kaushik-3009/tenacity/examples/starter	[no test files]
+?   	github.com/kaushik-3009/tenacity/internal/chaosapp	[no test files]
+?   	github.com/kaushik-3009/tenacity/internal/clock	[no test files]
+?   	github.com/kaushik-3009/tenacity/internal/cluster	[no test files]
+ok  	github.com/kaushik-3009/tenacity/internal/effector	0.956s
+ok  	github.com/kaushik-3009/tenacity/internal/kv	0.896s
+ok  	github.com/kaushik-3009/tenacity/internal/kvsim	10.445s
+ok  	github.com/kaushik-3009/tenacity/internal/linz	0.671s
+ok  	github.com/kaushik-3009/tenacity/internal/matching	0.584s
+ok  	github.com/kaushik-3009/tenacity/internal/meta	3.106s
+ok  	github.com/kaushik-3009/tenacity/internal/ownership	1.030s
+ok  	github.com/kaushik-3009/tenacity/internal/ownership/ownsim	14.387s
+ok  	github.com/kaushik-3009/tenacity/internal/raft	0.627s
+ok  	github.com/kaushik-3009/tenacity/internal/raftsim	17.400s
+ok  	github.com/kaushik-3009/tenacity/internal/server	1.555s
+ok  	github.com/kaushik-3009/tenacity/internal/store	3.914s
+ok  	github.com/kaushik-3009/tenacity/internal/verify	0.418s
+?   	github.com/kaushik-3009/tenacity/sdk/activity	[no test files]
+ok  	github.com/kaushik-3009/tenacity/sdk/agent	0.324s
+ok  	github.com/kaushik-3009/tenacity/sdk/agent/openrouter	3.512s
+?   	github.com/kaushik-3009/tenacity/sdk/client	[no test files]
+?   	github.com/kaushik-3009/tenacity/sdk/debugger	[no test files]
+ok  	github.com/kaushik-3009/tenacity/sdk/tracing	1.349s
+ok  	github.com/kaushik-3009/tenacity/sdk/worker	2.141s
+ok  	github.com/kaushik-3009/tenacity/sdk/workflow	1.208s
+ok  	github.com/kaushik-3009/tenacity/test/chaos	34.481s
+ok  	github.com/kaushik-3009/tenacity/test/integration	13.138s
+ok  	github.com/kaushik-3009/tenacity/test/property	4.986s
+exit=0

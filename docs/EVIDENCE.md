@@ -1862,6 +1862,44 @@ pass; `go test -count=1 ./...` passes in 22 packages.
 * TLS was tested with Go's test certificate, not a real CA; `tenacity dev` and the
   compose file run without keys by design.
 
+## E31 — M13: the web console approves a waiting agent run and honors the same keys · checked
+
+* Date: 2026-11-24 23:23–23:27 UTC · LAPTOP-A · Go 1.27.4 · commit `3eb8fef` on
+  `m13/console` · ADR-0026.
+* Raw output in `docs/evidence/e31/`: `checks.txt`, `console-tests.txt`,
+  `browser-checks.txt`. Screenshots: `docs/img/console-*.png`.
+
+This entry records functional checks, not measurements.
+
+**Automated** (`console-tests.txt`).
+* `TestConsoleServedWithoutKey`: on a server with keys, `/` and `/ui` redirect to `/ui/`,
+  and the page, script and stylesheet load without a key. Every response carries the CSP
+  (`script-src 'self'`, `frame-ancestors 'none'`) and `X-Frame-Options: DENY`.
+  `/v1/workflows` and a POST to `/ui/` still return 401.
+* `TestConsoleNoHTMLSinks`: `app.js` contains no `innerHTML`, `outerHTML`,
+  `insertAdjacentHTML`, `document.write`, `eval(` or `new Function`.
+
+**In a browser** (`browser-checks.txt`, Chromium in the desktop app's pane, offline
+research agent).
+* On a research run waiting for its publish approval, the console showed 18 activities,
+  47 events and 11 model calls (2,374 input and 471 output tokens) from the history.
+* Approve was clicked in the console; within 4 s the run had published and completed.
+* With `-auth-keys`, the console asked for a key and stopped polling. A `client` key
+  listed runs; the System page answered "needs an admin key".
+* At 375 px wide there is no horizontal scroll.
+* Three problems found by these checks were fixed before the commit (listed in the file).
+
+**Checks** (`checks.txt`). `gofmt -l .` prints nothing; `go vet ./...` and `staticcheck ./...`
+pass; `go test -count=1 ./...` passes in 22 packages.
+
+**Limitations**
+* One browser engine (Chromium). The page uses only standard DOM and `<dialog>`; Firefox
+  and Safari were not tried.
+* The browser checks ran on the working tree before the commit. Changes after them:
+  header alignment and the column order on narrow screens, both visible in the
+  screenshots taken from the committed build.
+* No cancel or terminate (no API yet), and the console polls rather than streams.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -2005,6 +2043,9 @@ Only claims fully backed by an entry above:
   docker-compose stack with Postgres, one-command local development, CI and a release
   pipeline; a starter program recovers from a killed worker in about 9 s without
   repeating finished steps." (E30; one laptop; CI and release not yet run on GitHub.)
+* "Built a web console into the server (no front-end toolchain, strict CSP, the same API
+  keys and roles as the CLI): live runs, a per-step timeline from the event log, model
+  token usage, and approving a waiting agent run from the browser." (E31; functional checks.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,
