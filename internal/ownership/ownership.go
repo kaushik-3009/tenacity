@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/kv"
 )
 
 // Record is a shard's ownership record. The zero Record means unowned.

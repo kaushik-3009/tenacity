@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/effector"
-	"tenacity/sdk/activity"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/effector"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // TaskQueue used by the chaos harness.

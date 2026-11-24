@@ -1,4 +1,4 @@
-module tenacity
+module github.com/kaushik-3009/tenacity
 
 go 1.27.4
 

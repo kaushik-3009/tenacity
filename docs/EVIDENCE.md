@@ -1807,6 +1807,61 @@ store and integration suites on Postgres all pass (`checks.txt`). New tests:
 * One writer connection per shard. Concurrency inside a shard and cluster mode on
   Postgres are not implemented (ADR-0024).
 
+## E30 — M12: API keys enforced, a 30 MB image, and the starter recovers a killed worker in about 9 s · measured
+
+* Date: 2026-11-24 23:01–23:04 UTC · LAPTOP-A (8 logical CPUs) · Go 1.27.4 · Docker Desktop
+  29.9.3 · commit `2b5f3de` on `m12/ship` · ADR-0025.
+* Raw output in `docs/evidence/e30/`: `auth-tests.txt`, `checks.txt`, `starter-kill.txt`,
+  `docker.txt`.
+
+**Access control** (`auth-tests.txt`). `TestAuthEndToEnd` runs the real HTTP handler behind
+`RequireKeys` on an HTTPS test server and drives it with the SDK client:
+
+| caller | result |
+|---|---|
+| no key, or an unknown key | 401 `unauthenticated` |
+| correct key, server certificate not trusted | TLS handshake fails |
+| `client` key: start a workflow | allowed |
+| `client` key: poll tasks, read `/v1/admin/store` | 403 `permission_denied` |
+| `worker` key: start a workflow | 403 `permission_denied` |
+| `worker` key: poll the task, describe the run | allowed |
+| CA file that does not exist | every call fails with "CA file: ..." |
+
+`TestParseKeys` checks that 8 malformed keys files are rejected and that no error message
+contains a raw key that was pasted in place of its hash. `TestAllowed` covers 14
+role/route pairs.
+
+**The starter survives a worker kill** (`starter-kill.txt`, 3 runs). `examples/starter`
+against `tenacity dev -no-worker`; the worker was SIGKILLed 2 s into the 5 s `Compose`
+activity and restarted at once.
+
+| run | completed after the kill | `LookUp` (finished before the kill) | `Compose` attempts | idempotency key |
+|---|---|---|---|---|
+| 1 | 8.8 s | ran once | 2 | same on both attempts |
+| 2 | 9.1 s | ran once | 2 | same on both attempts |
+| 3 | 9.0 s | ran once | 2 | same on both attempts |
+
+The 9 s is the 3 s heartbeat timeout, the reaper noticing it, and a fresh 5 s attempt.
+
+**Packaging** (`docker.txt`).
+* The image is 29.8 MB (static binary on distroless, non-root). `version` reports the
+  build-time version.
+* Its default command refuses to start without API keys (exit 1, the message names the
+  three ways out).
+* `docker compose up -d --wait` brings up Postgres, the server and a worker. `Greeting`
+  and `FanOut(10)` complete through them; the server reports `backend=postgres`.
+* The connection string and password appear 0 times in the server's logs.
+
+**Checks** (`checks.txt`). `gofmt -l .` prints nothing; `go vet ./...` and `staticcheck ./...`
+pass; `go test -count=1 ./...` passes in 22 packages.
+
+**Limitations**
+* The release and CI workflows have not run yet: they run on GitHub after the branch is
+  pushed, and the release only on a version tag.
+* Cluster mode rejects keys and TLS (ADR-0025).
+* TLS was tested with Go's test certificate, not a real CA; `tenacity dev` and the
+  compose file run without keys by design.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -1946,6 +2001,10 @@ Only claims fully backed by an entry above:
   duplicate or missing effects out of 18,000; killing Postgres found and fixed a bug
   where lost connections were reported as non-retryable." (E29; one laptop, Postgres in
   Docker Desktop's VM; medians of 3 interleaved runs.)
+* "Packaged it for other teams: API keys with roles, TLS, a 30 MB container image, a
+  docker-compose stack with Postgres, one-command local development, CI and a release
+  pipeline; a starter program recovers from a killed worker in about 9 s without
+  repeating finished steps." (E30; one laptop; CI and release not yet run on GitHub.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,

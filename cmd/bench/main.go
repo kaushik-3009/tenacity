@@ -39,13 +39,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/clock"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
-	"tenacity/sdk/client"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 func main() {

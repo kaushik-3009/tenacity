@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/raft"
 )
 
 func TestStorageSurvivesReopen(t *testing.T) {

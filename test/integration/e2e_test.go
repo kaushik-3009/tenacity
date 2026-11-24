@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
-	"tenacity/examples"
-	"tenacity/internal/clock"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
-	"tenacity/sdk/activity"
-	"tenacity/sdk/client"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/examples"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 type env struct {

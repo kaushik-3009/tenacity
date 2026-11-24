@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/client"
 )
 
 // Group is one Worker per server node, for cluster mode: a node dispatches

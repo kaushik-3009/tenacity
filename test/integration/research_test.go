@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
-	"tenacity/examples/research"
-	"tenacity/sdk/agent"
-	"tenacity/sdk/tracing"
-	"tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/examples/research"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/tracing"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
 )
 
 type countingModel struct{ n atomic.Int64 }

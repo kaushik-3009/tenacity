@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // env is the per-workflow-task execution environment.

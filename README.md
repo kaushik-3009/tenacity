@@ -127,6 +127,52 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 
 ## Quick start
 
+One process, nothing to configure: a local server and a worker with the example workflows.
+
+```bash
+go install github.com/kaushik-3009/tenacity/cmd/tenacity@latest   # or a binary from Releases (*)
+tenacity dev                                        # terminal 1
+tenacity start -type Greeting -input '"Ada"' -wait  # terminal 2
+```
+
+(*) While the repository is private, `go install` needs `GOPRIVATE=github.com/kaushik-3009/*`
+and git access to it.
+
+Your own code: copy [`examples/starter`](examples/starter/main.go), the smallest complete
+program (one workflow, two activities, a worker, a client):
+
+```bash
+tenacity dev -no-worker                 # terminal 1: server only
+go run ./examples/starter worker        # terminal 2: kill it mid-step and start it again
+go run ./examples/starter start Ada     # terminal 3
+```
+
+With Docker, Postgres included:
+
+```bash
+docker compose up -d
+tenacity start -type Greeting -input '"Ada"' -wait
+```
+
+### Running it for a team
+
+The server refuses to listen beyond loopback without API keys
+([ADR-0025](docs/ADR/0025-api-keys-tls-and-packaging.md)):
+
+```bash
+tenacity keygen -name ci -role client   > ci.key   # the hash line goes to stderr: add it to keys.txt
+tenacity keygen -name w1 -role worker   > w1.key
+tenacity server -addr 0.0.0.0:7233 -auth-keys keys.txt -tls-cert cert.pem -tls-key key.pem
+TENACITY_API_KEY=$(cat w1.key) tenacity worker -server https://tenacity.internal:7233
+```
+
+Roles: `client` starts, signals and reads runs; `worker` polls and completes tasks;
+`admin` can do everything. Keys are only ever read from `$TENACITY_API_KEY`, never from a
+flag. For a private CA, point `$TENACITY_CA_FILE` at its certificate. Cluster mode does not
+support keys or TLS yet; run its nodes on a private network.
+
+### From source
+
 ```bash
 go build -o bin/tenacity ./cmd/tenacity
 ./bin/tenacity server -data-dir tenacity-data -shards 4   # terminal 1 (shard count fixed at creation)
@@ -307,7 +353,7 @@ is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-
 |---|---|
 | `api/` | wire types: events, commands, requests |
 | `internal/store/` | `Store` interface; SQLite (pure Go, one file per shard) and Postgres (one schema per shard) |
-| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP |
+| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP, API keys |
 | `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |
 | `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
@@ -323,5 +369,6 @@ is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-
 | `sdk/workflow/` | coroutine dispatcher, replay engine, non-determinism detection |
 | `sdk/worker/`, `sdk/activity/`, `sdk/client/` | worker runtime, activity API, HTTP client |
 | `cmd/tenacity/` | CLI |
-| `examples/` | demo workflows |
+| `examples/`, `examples/starter/` | demo workflows; the smallest program to copy |
+| `Dockerfile`, `docker-compose.yml`, `.github/workflows/` | image, local stack with Postgres, CI and releases |
 | `test/integration/`, `test/property/`, `test/chaos/` | end-to-end, property-based and crash tests |

@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )

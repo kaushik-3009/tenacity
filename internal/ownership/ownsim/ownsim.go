@@ -23,10 +23,10 @@ import (
 	"math/rand/v2"
 	"sort"
 
-	"tenacity/internal/kv"
-	"tenacity/internal/kvsim"
-	"tenacity/internal/ownership"
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/kvsim"
+	"github.com/kaushik-3009/tenacity/internal/ownership"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 // Config of the ownership workload.

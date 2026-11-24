@@ -1,0 +1,34 @@
+# commit 2b5f3de, 2026-11-24T23:03:38Z, Docker Desktop 29.9.3
+$ docker build -t tenacity:local --build-arg VERSION=v0.12.0-rc .
+sha256:a68a718c9318c22300e874842507b1e365882eb00270974282fb078265b8e9ba
+$ docker images tenacity:local
+tenacity:local 29.8MB
+$ docker run --rm tenacity:local version
+tenacity v0.12.0-rc
+$ docker run --rm tenacity:local   # default CMD, no keys
+error: refusing to listen on 0.0.0.0:7233 without API keys: pass -auth-keys FILE (see `tenacity keygen`), listen on 127.0.0.1, or pass -insecure if the network is private
+exit=1
+$ docker compose up -d --wait
+ Container tenacity-postgres-1 Started 
+ Container tenacity-postgres-1 Healthy 
+ Container tenacity-server-1 Started 
+ Container tenacity-server-1 Healthy 
+ Container tenacity-worker-1 Started 
+ Container tenacity-postgres-1 Healthy 
+ Container tenacity-server-1 Healthy 
+ Container tenacity-worker-1 Healthy 
+exit=0
+postgres: Up 9 seconds (healthy)
+server: Up 6 seconds (healthy)
+worker: Up 1 second
+$ docker compose run --rm worker start -server http://server:7233 -type Greeting -input "\"compose\"" -wait
+started workflow_id=greeting-1795561464958909062 run_id=80dbb2c132fcc6eeea0eafa3213d6cfb
+  "status": "COMPLETED",
+  "result": "HELLO, COMPOSE!",
+$ docker compose run --rm worker start ... -type FanOut -input 10 -wait
+  "status": "COMPLETED",
+  "result": 385,
+$ docker compose logs server | grep -c "postgres://\|tenacity-local-only"   # DSN or password in logs
+0
+server-1  | time=2026-11-24T23:04:17.527Z level=INFO msg="tenacity server listening" url=http://[::]:7233 auth=off backend=postgres shards=4 pg_namespace=tenacity
+ Network tenacity_default Removed 

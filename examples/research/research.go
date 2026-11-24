@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/sdk/activity"
-	"tenacity/sdk/agent"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // Workflow and activity names.

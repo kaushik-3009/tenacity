@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"tenacity/api"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 func registerSteps(w *worker.Worker) {

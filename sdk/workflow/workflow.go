@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // Func is the type-erased workflow function the worker registers.

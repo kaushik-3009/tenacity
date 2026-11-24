@@ -15,10 +15,10 @@ import (
 	"math/rand/v2"
 	"sort"
 
-	"tenacity/internal/kv"
-	"tenacity/internal/linz"
-	"tenacity/internal/raft"
-	"tenacity/internal/raftsim"
+	"github.com/kaushik-3009/tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/linz"
+	"github.com/kaushik-3009/tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/raftsim"
 )
 
 // Config of one run.

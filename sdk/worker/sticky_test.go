@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // stubSvc records what the worker reports and serves full histories.

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // ErrStale means a cached Execution cannot continue with the history it

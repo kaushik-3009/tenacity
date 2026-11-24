@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
-	"tenacity/sdk/activity"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // Register adds all example workflows and activities to w.

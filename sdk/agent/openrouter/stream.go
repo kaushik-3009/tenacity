@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
 )
 
 // DefaultStallTimeout bounds the silence between two reads of a streamed

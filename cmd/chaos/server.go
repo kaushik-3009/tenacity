@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/internal/clock"
-	"tenacity/internal/cluster"
-	"tenacity/internal/raft"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/cluster"
+	"github.com/kaushik-3009/tenacity/internal/raft"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // runServer is the child-process server mode. The harness kills it with

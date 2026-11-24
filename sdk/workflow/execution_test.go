@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // fanWF schedules n activities in parallel, waits on a signal or a timer,

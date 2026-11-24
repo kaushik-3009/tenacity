@@ -41,13 +41,13 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/chaosapp"
-	"tenacity/internal/effector"
-	"tenacity/internal/store"
-	"tenacity/internal/verify"
-	"tenacity/sdk/client"
-	"tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/chaosapp"
+	"github.com/kaushik-3009/tenacity/internal/effector"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/internal/verify"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
 )
 
 func main() {

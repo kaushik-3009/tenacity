@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"tenacity/sdk/agent"
-	"tenacity/sdk/client"
-	"tenacity/sdk/tracing"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/tracing"
 )
 
 // runTrace builds a run's OpenTelemetry trace from its history (ADR-0018):

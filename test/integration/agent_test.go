@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/api"
-	"tenacity/sdk/activity"
-	"tenacity/sdk/agent"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/sdk/activity"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 var agentPrices = map[string]agent.Price{"m": {InputPerMTok: 3_000_000, OutputPerMTok: 15_000_000}}

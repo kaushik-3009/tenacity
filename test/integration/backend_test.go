@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // openShards opens n shards of the backend under test: SQLite files by

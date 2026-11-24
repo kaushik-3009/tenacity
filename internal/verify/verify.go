@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"sort"
 
-	"tenacity/api"
-	"tenacity/internal/store"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 // Violation is one broken invariant.

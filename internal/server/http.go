@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"strconv"
 
-	"tenacity/api"
-	"tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/store"
 )
 
 // Handler exposes the service over HTTP/JSON (ADR-0005).
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]string{"status": "ok"}, nil)
+	})
 	mux.HandleFunc("POST /v1/workflows", rpc(s.StartWorkflow))
 	mux.HandleFunc("GET /v1/workflows", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -120,6 +123,10 @@ func statusFor(code string) int {
 		return http.StatusMisdirectedRequest
 	case api.CodeUnavailable:
 		return http.StatusServiceUnavailable
+	case api.CodeUnauthenticated:
+		return http.StatusUnauthorized
+	case api.CodePermissionDenied:
+		return http.StatusForbidden
 	}
 	return http.StatusInternalServerError
 }

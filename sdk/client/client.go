@@ -4,16 +4,20 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // Client talks to a Tenacity server or cluster.
@@ -21,6 +25,9 @@ type Client struct {
 	bases []string
 	next  atomic.Uint32 // index of the base to try first
 	hc    *http.Client
+
+	apiKey   string
+	setupErr error // e.g. an unreadable CA file; returned by every call
 }
 
 // Bases splits a comma-separated server list into base URLs.
@@ -40,26 +47,80 @@ func Bases(s string) []string {
 // moves to the next node when one is unreachable or answers "unavailable".
 // Workers should poll every node (one client per node): a node only
 // dispatches tasks of the shards it serves.
+//
+// The API key comes from $TENACITY_API_KEY and an extra CA certificate for
+// https servers from $TENACITY_CA_FILE (ADR-0025); use NewWithOptions to set
+// them in code. A bad CA file makes every request fail with its error.
 func New(base string) *Client {
-	return &Client{
-		bases: Bases(base),
-		// Must exceed the server's long-poll timeout.
-		hc: &http.Client{Timeout: 90 * time.Second, Transport: sharedTransport},
+	return NewWithOptions(base, Options{APIKey: os.Getenv("TENACITY_API_KEY"), CAFile: os.Getenv("TENACITY_CA_FILE")})
+}
+
+// Options configures a client.
+type Options struct {
+	// APIKey is sent as "Authorization: Bearer APIKey" when set.
+	APIKey string
+	// CAFile is a PEM file of CA certificates trusted in addition to the
+	// system pool, for servers with a private or self-signed certificate.
+	CAFile string
+}
+
+// NewWithOptions is New with explicit options (no environment variables).
+func NewWithOptions(base string, o Options) *Client {
+	c := &Client{bases: Bases(base), apiKey: strings.TrimSpace(o.APIKey)}
+	t, err := transportFor(o.CAFile)
+	if err != nil {
+		c.setupErr = err
 	}
+	// Must exceed the server's long-poll timeout.
+	c.hc = &http.Client{Timeout: 90 * time.Second, Transport: t}
+	return c
 }
 
 // sharedTransport keeps enough idle connections per server for many
 // concurrent callers and pollers. Go's default keeps 2 per host, so with
 // more concurrency nearly every request opened a new TCP connection. On
 // Windows the TIME_WAIT sockets then used up the ephemeral ports (E22).
-var sharedTransport = func() *http.Transport {
+var sharedTransport = newTransport()
+
+func newTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConns = 1024
 	t.MaxIdleConnsPerHost = 256
 	return t
-}()
+}
+
+// caTransports shares one transport per CA file, so clients created per
+// worker or per request still reuse connections.
+var caTransports sync.Map // path -> *http.Transport
+
+func transportFor(caFile string) (*http.Transport, error) {
+	if caFile == "" {
+		return sharedTransport, nil
+	}
+	if t, ok := caTransports.Load(caFile); ok {
+		return t.(*http.Transport), nil
+	}
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return sharedTransport, fmt.Errorf("CA file: %w", err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		return sharedTransport, fmt.Errorf("CA file %s: no PEM certificates", caFile)
+	}
+	t := newTransport()
+	t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	actual, _ := caTransports.LoadOrStore(caFile, t)
+	return actual.(*http.Transport), nil
+}
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) (int, error) {
+	if c.setupErr != nil {
+		return 0, c.setupErr
+	}
 	var payload []byte
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -91,6 +152,9 @@ func (c *Client) doOnce(ctx context.Context, base, method, path string, payload 
 	}
 	if hasBody {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {

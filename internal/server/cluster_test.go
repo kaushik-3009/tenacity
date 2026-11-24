@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 func notOwnerHandler(shard int) http.Handler {

@@ -27,13 +27,13 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
-	"tenacity/internal/clock"
-	"tenacity/internal/matching"
-	"tenacity/internal/server"
-	"tenacity/internal/store"
-	"tenacity/sdk/worker"
-	"tenacity/sdk/workflow"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/internal/clock"
+	"github.com/kaushik-3009/tenacity/internal/matching"
+	"github.com/kaushik-3009/tenacity/internal/server"
+	"github.com/kaushik-3009/tenacity/internal/store"
+	"github.com/kaushik-3009/tenacity/sdk/worker"
+	"github.com/kaushik-3009/tenacity/sdk/workflow"
 )
 
 type cfg struct {

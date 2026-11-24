@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"tenacity/internal/linz"
+	"github.com/kaushik-3009/tenacity/internal/linz"
 )
 
 func TestRetryReturnsCachedResultWithoutReexecuting(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
+	"github.com/kaushik-3009/tenacity/api"
 )
 
 // Attr is a span attribute. Value is a string, bool, int64 or float64.
@@ -272,7 +272,7 @@ func OTLP(service string, traces ...*Trace) ([]byte, error) {
 	return json.Marshal(map[string]any{"resourceSpans": []any{map[string]any{
 		"resource": map[string]any{"attributes": attrs([]Attr{{"service.name", service}})},
 		"scopeSpans": []any{map[string]any{
-			"scope": map[string]any{"name": "tenacity/history", "version": "0.5"},
+			"scope": map[string]any{"name": "github.com/kaushik-3009/tenacity/history", "version": "0.5"},
 			"spans": spans,
 		}},
 	}}})

@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"tenacity/api"
-	"tenacity/examples/research"
-	"tenacity/sdk/agent"
-	"tenacity/sdk/agent/openrouter"
-	"tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/api"
+	"github.com/kaushik-3009/tenacity/examples/research"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/agent/openrouter"
+	"github.com/kaushik-3009/tenacity/sdk/client"
 )
 
 // runDrill runs one research question on a real model with its own server

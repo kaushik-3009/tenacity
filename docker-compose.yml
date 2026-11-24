@@ -1,0 +1,46 @@
+# Local stack: Postgres, the Tenacity server and a worker with the example
+# workflows.
+#   docker compose up -d
+#   tenacity start -type Greeting -input '"world"' -wait
+# The server is published on 127.0.0.1 only and runs without API keys
+# (-insecure) because only this compose network can reach it. For anything
+# shared, use -auth-keys (see `tenacity keygen`) and TLS.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tenacity
+      POSTGRES_PASSWORD: tenacity-local-only
+      POSTGRES_DB: tenacity
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tenacity"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server:
+    build: .
+    image: tenacity:local
+    command: ["server", "-addr", "0.0.0.0:7233", "-insecure"]
+    environment:
+      # Read from the environment so it never appears in `ps` or the logs.
+      TENACITY_POSTGRES: postgres://tenacity:tenacity-local-only@postgres:5432/tenacity?sslmode=disable
+    ports:
+      - "127.0.0.1:7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    image: tenacity:local
+    command: ["worker", "-server", "http://server:7233"]
+    healthcheck:
+      disable: true # the image's check probes a local server; a worker has none
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  pg-data:

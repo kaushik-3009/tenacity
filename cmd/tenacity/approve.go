@@ -10,8 +10,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"tenacity/sdk/agent"
-	"tenacity/sdk/client"
+	"github.com/kaushik-3009/tenacity/sdk/agent"
+	"github.com/kaushik-3009/tenacity/sdk/client"
 )
 
 // runApprovals lists a run's pending approval requests (ADR-0017).

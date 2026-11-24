@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"tenacity/internal/kv"
+	"github.com/kaushik-3009/tenacity/internal/kv"
 )
 
 // Meta is the linearizable KV the controller uses (meta.Node in a server).
