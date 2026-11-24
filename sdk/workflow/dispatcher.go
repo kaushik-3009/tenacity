@@ -112,3 +112,10 @@ func (d *dispatcher) close() {
 		<-co.yielded
 	}
 }
+
+// Unwrap exposes an error panic value, such as a *VersionError from
+// GetVersion, to errors.As.
+func (e *PanicError) Unwrap() error {
+	err, _ := e.Value.(error)
+	return err
+}

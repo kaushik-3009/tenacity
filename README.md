@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M13 done, M14–M18 planned),
-[docs/ADR/](docs/ADR/) the 26 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M14 done, M15–M18 planned),
+[docs/ADR/](docs/ADR/) the 27 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -124,6 +124,7 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M11 | Postgres backend | crash-tested with the database killed 29 times |
 | M12 | Ship it | API keys, TLS, `tenacity dev`, Docker image and compose, CI and releases |
 | M13 | Web console | runs, timelines, approvals and system views in the browser |
+| M14 | Workflow versioning | `GetVersion`: change workflow code while old runs are open |
 
 </details>
 
@@ -249,6 +250,38 @@ non-determinism in run b8bf98... at workflow task 1, seq=1: activity name differ
   history : ActivityScheduled seq=1 name="StepV1" input_sha=74234e98afe7  (event 3)
   replayed: ActivityScheduled seq=1 name="StepV2" input_sha=74234e98afe7
 ```
+
+### Changing workflow code while runs are open
+
+Wrap the change in `workflow.GetVersion` (ADR-0027). Runs that already passed this point
+on the old code replay as `DefaultVersion`; every other run records version 1 and takes
+the new branch:
+
+```go
+if workflow.GetVersion(ctx, "add-review", workflow.DefaultVersion, 1) == 1 {
+	if err := workflow.ExecuteActivity(ctx, "Review", draft).Get(ctx, &draft); err != nil {
+		return "", err
+	}
+}
+```
+
+Before each deploy, replay runs against the new binary (`replay -check`, add
+`-status RUNNING` for open runs only). It fails on any run the new code cannot replay and
+counts the runs on each version (output from the integration test, E32):
+
+```
+OK                  new-1                    Doc
+OK                  old-2                    Doc
+OK                  old-1                    Doc
+versions in use (runs that reached each change):
+  review                       default: 2, 1: 1
+3 runs replayed, 0 diverged or failed
+```
+
+When no running run is on `default`, raise the minimum to 1 and delete the old branch
+(keep the `GetVersion` call). A run whose version the deployed code no longer supports is
+not failed: its task fails as `UnsupportedVersion` and it waits, unchanged, for a worker
+that supports it.
 
 ## Checks (run separately)
 

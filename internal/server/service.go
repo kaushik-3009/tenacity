@@ -596,6 +596,14 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 				fireAt := now.Add(cmd.TimerDuration).UTC()
 				timers = append(timers, store.Timer{RunID: run.RunID, Seq: cmd.Seq, FireAt: fireAt})
 				events = append(events, api.Event{Type: api.EventTimerStarted, Seq: cmd.Seq, TimerDuration: cmd.TimerDuration, FireAt: &fireAt})
+			case api.CommandRecordMarker:
+				if cmd.MarkerName == "" || len(cmd.MarkerName) > 256 {
+					return api.Errorf(api.CodeBadRequest, "command %d: marker name must be 1-256 bytes", i)
+				}
+				if len(cmd.Input) > 0 && !json.Valid(cmd.Input) {
+					return api.Errorf(api.CodeBadRequest, "command %d: marker value is not JSON", i)
+				}
+				events = append(events, api.Event{Type: api.EventMarkerRecorded, MarkerName: cmd.MarkerName, Input: cmd.Input})
 			case api.CommandCompleteWorkflow:
 				terminal = &req.Commands[i]
 				events = append(events, api.Event{Type: api.EventWorkflowCompleted, Result: cmd.Result})
