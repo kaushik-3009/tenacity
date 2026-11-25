@@ -40,6 +40,19 @@ func (s *Service) Handler() http.Handler {
 			return &empty{}, s.SignalWorkflow(ctx, id, req)
 		})(w, r)
 	})
+	mux.HandleFunc("POST /v1/workflows/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		rpc(func(ctx context.Context, req api.CancelRequest) (*empty, error) {
+			return &empty{}, s.CancelWorkflow(ctx, id, req)
+		})(w, r)
+	})
+	mux.HandleFunc("POST /v1/workflows/{id}/terminate", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		rpc(func(ctx context.Context, req api.TerminateRequest) (*empty, error) {
+			return &empty{}, s.TerminateWorkflow(ctx, id, req)
+		})(w, r)
+	})
+	mux.HandleFunc("GET /metrics", s.metricsHandler)
 	mux.HandleFunc("POST /v1/tasks/workflow/poll", rpc(s.PollWorkflowTask))
 	mux.HandleFunc("POST /v1/tasks/workflow/complete", rpc(noResp(s.CompleteWorkflowTask)))
 	mux.HandleFunc("POST /v1/tasks/workflow/fail", rpc(noResp(s.FailWorkflowTask)))

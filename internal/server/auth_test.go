@@ -66,6 +66,13 @@ func TestAllowed(t *testing.T) {
 		{RoleAdmin, "POST", "/v1/tasks/workflow/poll", true},
 		{RoleClient, "GET", "/v1/workflowsX", false},
 		{RoleClient, "GET", "/other", false},
+		{RoleClient, "POST", "/v1/workflows/x/cancel", true},
+		{RoleClient, "POST", "/v1/workflows/x/terminate", true},
+		{RoleWorker, "POST", "/v1/workflows/x/cancel", false},
+		{RoleWorker, "POST", "/v1/workflows/x/terminate", false},
+		{RoleClient, "GET", "/metrics", true},
+		{RoleWorker, "GET", "/metrics", true},
+		{RoleClient, "GET", "/metricsX", false},
 	}
 	for _, c := range cases {
 		if got := allowed(c.role, c.method, c.path); got != c.want {

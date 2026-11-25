@@ -147,6 +147,10 @@ func (p printer) event(ev api.Event) string {
 		return fmt.Sprintf("%s %s %s", ev.Type, ev.SignalName, p.payload(ev.Input))
 	case api.EventMarkerRecorded:
 		return fmt.Sprintf("%s %s %s", ev.Type, ev.MarkerName, p.payload(ev.Input))
+	case api.EventWorkflowCancelRequested, api.EventWorkflowTerminated:
+		if ev.Failure != nil {
+			return fmt.Sprintf("%s reason=%q", ev.Type, ev.Failure.Message)
+		}
 	}
 	return string(ev.Type)
 }

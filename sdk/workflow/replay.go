@@ -31,6 +31,10 @@ type env struct {
 
 	logs []LogLine
 
+	// canceled: a WorkflowCancelRequested event has been delivered (ADR-0029).
+	canceled     bool
+	cancelReason string
+
 	done     bool
 	result   json.RawMessage
 	failure  *api.Failure
@@ -139,6 +143,13 @@ func (e *env) wrapND(err error, wt int) error {
 }
 
 func (e *env) deliver(ev api.Event) error {
+	if ev.Type == api.EventWorkflowCancelRequested {
+		e.canceled = true
+		if ev.Failure != nil {
+			e.cancelReason = ev.Failure.Message
+		}
+		return nil
+	}
 	if ev.Type == api.EventSignalReceived {
 		// Signals are buffered per name in arrival order; the workflow
 		// consumes them through GetSignalChannel.

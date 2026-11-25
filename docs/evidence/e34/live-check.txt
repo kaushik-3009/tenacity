@@ -1,0 +1,164 @@
+# Live check, 2026-11-25 ~01:18-01:20 UTC, LAPTOP-A. One tenacity server (SQLite, 4 shards) with
+# -retention 30s and OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318, OTEL_EXPORTER_OTLP_HEADERS=X-Collector-Key=<dummy>;
+# one 'tenacity worker' (examples); a stand-in OTLP/HTTP collector that logs root spans per request.
+
+## server log
+time=2026-11-25T01:18:37.735Z level=INFO msg="tenacity server listening" url=http://127.0.0.1:7233 auth=off backend=sqlite shards=4 retention=30s otlp_endpoint=http://127.0.0.1:4318/v1/traces data_dir=<tmp>/data synchronous=FULL
+time=2026-11-25T01:19:37.738Z level=INFO msg="retention deleted closed runs" count=3 older_than=30s
+
+## CLI
+$ tenacity start -type Reminder -id r-cancel -input "\"Ada\""
+started workflow_id=r-cancel run_id=1997465d9fd75e4586ff11f539cd8378
+$ tenacity start -type Reminder -id r-term -input "\"Bob\""
+started workflow_id=r-term run_id=d3fff2b83965dac239b15239b0bbfc13
+$ tenacity start -type Greeting -id g-1 -input "\"Cy\"" -wait
+started workflow_id=g-1 run_id=25a9327aaf8923da1d5de458fe8053a7
+{
+  "workflow_id": "g-1",
+  "run_id": "25a9327aaf8923da1d5de458fe8053a7",
+  "workflow_type": "Greeting",
+  "task_queue": "default",
+  "tenant": "default",
+  "status": "COMPLETED",
+  "next_event_id": 10,
+  "result": "HELLO, CY!",
+  "created_at": "2026-11-25T01:18:46.7228557Z",
+  "closed_at": "2026-11-25T01:18:46.7388301Z"
+}
+$ tenacity cancel r-cancel -reason "user closed the tab"
+cancel requested for r-cancel
+$ tenacity terminate r-term -reason "runaway loop"
+terminated r-term
+$ tenacity list
+WORKFLOW_ID  TYPE      STATUS      EVENTS  CREATED
+g-1          Greeting  COMPLETED   9       2026-11-25T01:18:46Z
+r-term       Reminder  TERMINATED  4       2026-11-25T01:18:46Z
+r-cancel     Reminder  CANCELED    9       2026-11-25T01:18:46Z
+$ tenacity history r-cancel
+run_id=1997465d9fd75e4586ff11f539cd8378  events=9
+ID  TIME          TYPE                     DETAILS
+1   01:18:46.606  WorkflowStarted          type=Reminder input="Ada"
+2   01:18:46.613  WorkflowTaskCompleted    seen=1 worker=live-worker
+3   01:18:46.613  TimerStarted             
+4   01:18:47.878  WorkflowCancelRequested  
+5   01:18:47.880  WorkflowTaskCompleted    seen=4 worker=live-worker
+6   01:18:47.880  ActivityScheduled        seq=2 name=Greet input="Ada (reminder canceled: user closed the tab)" key=r-cancel/1997465d9fd75e4586ff11f539cd8378/2
+7   01:18:47.882  ActivityCompleted        seq=2 attempt=1 result="Hello, Ada (reminder canceled: user closed the tab)"
+8   01:18:47.884  WorkflowTaskCompleted    seen=7 worker=live-worker
+9   01:18:47.884  WorkflowFailed           error="Canceled: workflow canceled"
+$ tenacity history r-term
+run_id=d3fff2b83965dac239b15239b0bbfc13  events=4
+ID  TIME          TYPE                   DETAILS
+1   01:18:46.667  WorkflowStarted        type=Reminder input="Bob"
+2   01:18:46.669  WorkflowTaskCompleted  seen=1 worker=live-worker
+3   01:18:46.669  TimerStarted           
+4   01:18:47.940  WorkflowTerminated     
+$ tenacity cancel r-term
+error: not_running: workflow r-term is TERMINATED
+exit=1
+
+## history with reasons (CLI rebuilt after adding reason details)
+$ tenacity history r-ui
+run_id=9d90626b0fda4ace3f09fc1c040a143b  events=9
+ID  TIME          TYPE                     DETAILS
+1   01:19:00.180  WorkflowStarted          type=Reminder input="Dee"
+2   01:19:00.193  WorkflowTaskCompleted    seen=1 worker=live-worker
+3   01:19:00.193  TimerStarted             seq=1 duration=1h0m0s
+4   01:19:07.822  WorkflowCancelRequested  reason="no longer needed"
+5   01:19:07.826  WorkflowTaskCompleted    seen=4 worker=live-worker
+6   01:19:07.826  ActivityScheduled        seq=2 name=Greet input="Dee (reminder canceled: no longer needed)" key=r-ui/9d90626b0fda4ace3f09fc1c040a143b/2
+7   01:19:07.828  ActivityCompleted        seq=2 attempt=1 result="Hello, Dee (reminder canceled: no longer needed)"
+8   01:19:07.830  WorkflowTaskCompleted    seen=7 worker=live-worker
+9   01:19:07.830  WorkflowFailed           error="Canceled: workflow canceled"
+$ tenacity history r-term
+run_id=d3fff2b83965dac239b15239b0bbfc13  events=4
+ID  TIME          TYPE                   DETAILS
+1   01:18:46.667  WorkflowStarted        type=Reminder input="Bob"
+2   01:18:46.669  WorkflowTaskCompleted  seen=1 worker=live-worker
+3   01:18:46.669  TimerStarted           seq=1 duration=1h0m0s
+4   01:18:47.940  WorkflowTerminated     reason="runaway loop"
+
+## replay of the run canceled from the console
+$ tenacity replay r-ui
+task 3  @ 2026-11-25 01:19:07.828
+  <- #7    ActivityCompleted seq=2 Greet -> "Hello, Dee (reminder canceled: no longer needed)"
+  log      reminder canceled note=Hello, Dee (reminder canceled: no longer needed)
+  ->       fail workflow: Canceled: workflow canceled  = #9
+
+outcome: code matches history (3 workflow tasks, run closed)
+
+## metrics (scraped after the CLI steps, before the console cancel)
+$ curl -s http://127.0.0.1:7233/metrics | grep -v "^#"
+tenacity_workflows_started_total 3
+tenacity_workflows_closed_total{status="COMPLETED"} 1
+tenacity_workflows_closed_total{status="FAILED"} 0
+tenacity_workflows_closed_total{status="CANCELED"} 1
+tenacity_workflows_closed_total{status="TERMINATED"} 1
+tenacity_signals_total 0
+tenacity_cancel_requests_total 1
+tenacity_terminations_total 1
+tenacity_tasks_dispatched_total{kind="workflow"} 7
+tenacity_tasks_dispatched_total{kind="activity"} 3
+tenacity_workflow_task_failures_total 0
+tenacity_activity_attempts_total{outcome="completed"} 3
+tenacity_activity_attempts_total{outcome="retried"} 0
+tenacity_activity_attempts_total{outcome="failed"} 0
+tenacity_leases_expired_total 0
+tenacity_timers_fired_total 0
+tenacity_runs_deleted_total 0
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.001"} 0
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.0025"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.005"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.01"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.025"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.05"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.1"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.25"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="0.5"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="1"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="2.5"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="5"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="10"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="30"} 3
+tenacity_activity_dispatch_latency_seconds_bucket{le="+Inf"} 3
+tenacity_activity_dispatch_latency_seconds_sum 0.0047675
+tenacity_activity_dispatch_latency_seconds_count 3
+tenacity_store_transactions_total{op="cancel"} 2
+tenacity_store_transactions_total{op="complete_activity_task"} 3
+tenacity_store_transactions_total{op="complete_workflow_task"} 7
+tenacity_store_transactions_total{op="fail_activity_task"} 0
+tenacity_store_transactions_total{op="fail_workflow_task"} 0
+tenacity_store_transactions_total{op="fire_timers"} 73
+tenacity_store_transactions_total{op="heartbeat"} 0
+tenacity_store_transactions_total{op="lease_activity_task"} 3
+tenacity_store_transactions_total{op="lease_workflow_task"} 7
+tenacity_store_transactions_total{op="reap"} 704
+tenacity_store_transactions_total{op="retention"} 0
+tenacity_store_transactions_total{op="signal"} 0
+tenacity_store_transactions_total{op="start"} 3
+tenacity_store_transactions_total{op="terminate"} 1
+tenacity_store_commits_total{shard="0"} 11
+tenacity_store_commits_total{shard="1"} 0
+tenacity_store_commits_total{shard="2"} 14
+tenacity_store_commits_total{shard="3"} 0
+tenacity_timers_pending 0
+tenacity_metrics_shard_errors 0
+tenacity_trace_exports_total{result="exported"} 3
+tenacity_trace_exports_total{result="failed"} 0
+tenacity_trace_exports_total{result="dropped"} 0
+tenacity_trace_export_queue 0
+
+## collector log
+2026/11/25 01:18:46 root span "workflow Greeting" trace 4ff33873b34e267c01828634417f3120 status=completed
+2026/11/25 01:18:46 request: 2245 bytes, 3 spans, auth header set: true
+2026/11/25 01:18:48 root span "workflow Reminder" trace e8ed91b9f48fa2ccf5d70e9bda123c4c status=canceled
+2026/11/25 01:18:48 root span "workflow Reminder" trace fd376b00c77bf25ffff50743d860445e status=terminated
+2026/11/25 01:18:48 request: 3971 bytes, 5 spans, auth header set: true
+2026/11/25 01:19:08 root span "workflow Reminder" trace be67419c72b29d552d251b9af4dd248e status=canceled
+2026/11/25 01:19:08 request: 2419 bytes, 3 spans, auth header set: true
+
+## retention
+$ tenacity list   # at 01:19:51 UTC, after the server's 01:19:37 retention pass (retention 30s)
+WORKFLOW_ID  TYPE      STATUS    EVENTS  CREATED
+r-ui         Reminder  CANCELED  9       2026-11-25T01:19:00Z
+server log: time=2026-11-25T01:19:37.738Z level=INFO msg="retention deleted closed runs" count=3 older_than=30s

@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M15 done, M16–M18 planned),
-[docs/ADR/](docs/ADR/) the 28 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M16 done, M17–M18 planned),
+[docs/ADR/](docs/ADR/) the 29 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -126,6 +126,7 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M13 | Web console | runs, timelines, approvals and system views in the browser |
 | M14 | Workflow versioning | `GetVersion`: change workflow code while old runs are open |
 | M15 | Providers and tools | Claude and OpenAI providers, durable tool loop, MCP servers as tools |
+| M16 | Operations | cancel and terminate, retention, Prometheus metrics, live OpenTelemetry export |
 
 </details>
 
@@ -185,6 +186,7 @@ binary and uses the same API and keys as the CLI
 * **Run page:** a timeline of every step with retries and failures, the full event log,
   token usage of model calls, and the result.
 * **Approvals:** runs waiting for a human say so; approve or reject with a note.
+* **Stop a run:** cancel it (the workflow cleans up) or terminate it (closed at once).
 * **System** (admin key): shards, commits, sticky caches, leased tasks.
 
 <picture>
@@ -194,6 +196,50 @@ binary and uses the same API and keys as the CLI
 
 With `-auth-keys`, the console asks for a key once per tab. A `client` key can read,
 approve and signal; the System page needs `admin`.
+
+### Operating it (M16)
+
+Stop a run in one of two ways ([ADR-0029](docs/ADR/0029-operations.md)):
+
+```bash
+tenacity cancel    research-42 -reason "user closed the tab"   # the workflow decides how to stop
+tenacity terminate research-42 -reason "runaway loop"          # closed now; its code does not run again
+```
+
+A cancel wakes the workflow's blocking calls with `workflow.ErrCanceled`. Clean-up
+steps run on `workflow.WithoutCancel(ctx)`. A workflow that returns the error closes
+as `CANCELED`:
+
+```go
+if err := workflow.Sleep(ctx, time.Hour); errors.Is(err, workflow.ErrCanceled) {
+	clean := workflow.WithoutCancel(ctx)
+	_ = workflow.ExecuteActivity(clean, "ReleaseHold", id).Get(clean, nil)
+	return "", err
+}
+```
+
+Terminate is the hard stop: the run closes as `TERMINATED` without running workflow
+code, and activities that heartbeat are cancelled.
+
+Server flags for running it long-term:
+
+```bash
+tenacity server -retention 720h \
+  -otlp-endpoint http://otel-collector:4318/v1/traces
+```
+
+* **`-retention`** deletes closed runs and their history 30 days after they close.
+  Open runs are never deleted. The default keeps everything.
+* **`GET /metrics`** is in the Prometheus format:
+  * runs started, and runs closed by status;
+  * tasks dispatched, activity attempts by outcome, expired leases;
+  * the activity dispatch-latency histogram;
+  * store transactions;
+  * pending timers.
+* **`-otlp-endpoint`** sends each run's trace to an OpenTelemetry collector when the run
+  closes. It is the same trace as `tenacity trace`, and the standard
+  `OTEL_EXPORTER_OTLP_*` variables work. Exports never slow the server down: if the
+  collector falls behind, traces are dropped and counted.
 
 ### From source
 
@@ -435,7 +481,7 @@ go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 
 |---|---|
 | `api/` | wire types: events, commands, requests |
 | `internal/store/` | `Store` interface; SQLite (pure Go, one file per shard) and Postgres (one schema per shard) |
-| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, HTTP, API keys |
+| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, cancel and terminate, retention, metrics, trace export, HTTP, API keys |
 | `internal/server/console/` | the web console (HTML, CSS, JS embedded in the binary) |
 | `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |

@@ -89,6 +89,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .s-RUNNING { color: var(--run); background: var(--run-soft); }
 .s-COMPLETED { color: var(--ok); background: var(--ok-soft); }
 .s-FAILED { color: var(--bad); background: var(--bad-soft); }
+.s-CANCELED { color: var(--warn); background: var(--warn-soft); }
+.s-TERMINATED { color: var(--bad); background: var(--panel-2); }
 .s-other { color: var(--muted); background: var(--panel-2); }
 .s-WAITING { color: var(--warn); background: var(--warn-soft); }
 

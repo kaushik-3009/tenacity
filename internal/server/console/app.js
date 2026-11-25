@@ -88,7 +88,7 @@ function brief(raw, max = 120) {
 }
 
 function badge(status) {
-  const known = ["RUNNING", "COMPLETED", "FAILED"].includes(status);
+  const known = ["RUNNING", "COMPLETED", "FAILED", "CANCELED", "TERMINATED"].includes(status);
   return h("span", { class: "badge " + (known ? "s-" + status : "s-other") }, status);
 }
 
@@ -191,7 +191,7 @@ function runsView(params) {
   function chips() {
     const by = { "": runs.length };
     for (const r of runs) by[r.status] = (by[r.status] || 0) + 1;
-    counts.replaceChildren(...[["", "All"], ["RUNNING", "Running"], ["COMPLETED", "Completed"], ["FAILED", "Failed"]]
+    counts.replaceChildren(...[["", "All"], ["RUNNING", "Running"], ["COMPLETED", "Completed"], ["FAILED", "Failed"], ["CANCELED", "Canceled"], ["TERMINATED", "Terminated"]]
       .map(([s, label]) => h("button", {
         class: "chip" + (s === status ? " on" : ""), type: "button",
         onclick: () => { status = s; location.hash = s ? "#/?status=" + s : "#/"; },
@@ -313,6 +313,7 @@ function runView(id) {
         outcomePanel(run),
         s.llm.calls ? llmPanel(s.llm) : null,
         run.status === "RUNNING" ? signalPanel(id) : null,
+        run.status === "RUNNING" ? stopPanel(id, events) : null,
         detailsPanel(run),
       ].filter(Boolean);
       right.replaceChildren(...sidePanels);
@@ -439,6 +440,8 @@ function eventDetail(ev) {
     }
     case "WorkflowCompleted": return "result " + brief(ev.result, 100);
     case "WorkflowFailed": return ev.failure ? ev.failure.message : "";
+    case "WorkflowCancelRequested": return "reason: " + (ev.failure ? ev.failure.message : "");
+    case "WorkflowTerminated": return "reason: " + (ev.failure ? ev.failure.message : "");
   }
   return "";
 }
@@ -473,6 +476,10 @@ function outcomePanel(run) {
   if (run.status === "COMPLETED") return h("section", { class: "panel" }, h("h2", {}, "Result"), h("pre", { class: "json" }, pretty(run.result)));
   if (run.status === "FAILED") return h("section", { class: "panel" }, h("h2", { class: "err" }, "Failure"),
     h("pre", { class: "json" }, pretty(run.failure)));
+  if (run.status === "CANCELED" || run.status === "TERMINATED") return h("section", { class: "panel" },
+    h("h2", {}, run.status === "CANCELED" ? "Canceled" : "Terminated"),
+    h("p", { class: "muted" }, run.status === "CANCELED" ? "The workflow stopped after a cancel request." : "An operator closed the run; no workflow code ran after that."),
+    h("pre", { class: "json" }, pretty(run.failure)));
   if (run.last_task_failure) return h("section", { class: "panel" }, h("h2", { class: "err" }, "Last workflow task failed"),
     h("p", { class: "muted" }, "The workflow code failed on its last attempt (often a determinism error after a deploy). It is retried."),
     h("pre", { class: "json" }, pretty(run.last_task_failure)));
@@ -506,6 +513,30 @@ function signalPanel(id) {
         } catch (err) { msg.className = "err"; msg.textContent = err.message; }
         e.target.disabled = false;
       } }, "Send"))));
+}
+
+// stopPanel cancels (the workflow decides how to stop) or terminates (closed
+// at once, no workflow code runs) the run (ADR-0029).
+function stopPanel(id, events) {
+  const asked = events.some((ev) => ev.type === "WorkflowCancelRequested");
+  const reason = h("input", { type: "text", placeholder: "reason (recorded in history)", "aria-label": "Reason" });
+  const msg = h("div", { class: "muted", style: { fontSize: "12.5px" } });
+  async function send(what, btn) {
+    if (what === "terminate" && !confirm("Terminate " + id + "? It closes at once; its workflow code does not run again.")) return;
+    btn.disabled = true;
+    try {
+      await api("/v1/workflows/" + encodeURIComponent(id) + "/" + what, { method: "POST", body: { reason: reason.value.trim() } });
+      msg.className = "muted"; msg.textContent = what === "cancel" ? "Cancel requested." : "Terminated.";
+    } catch (err) { msg.className = "err"; msg.textContent = err.message; btn.disabled = false; }
+  }
+  return h("section", { class: "panel" }, h("h2", {}, "Stop this run"),
+    h("p", { class: "muted", style: { fontSize: "12.5px", marginTop: 0 } }, asked
+      ? "Cancel was requested; the workflow is stopping. Terminate closes it at once."
+      : "Cancel asks the workflow to stop and lets it clean up. Terminate closes it at once."),
+    h("div", { class: "stack" }, reason,
+      h("div", { class: "row spread" }, msg, h("div", { class: "row" },
+        asked ? null : h("button", { class: "btn small", type: "button", onclick: (e) => send("cancel", e.target) }, "Cancel"),
+        h("button", { class: "btn danger small", type: "button", onclick: (e) => send("terminate", e.target) }, "Terminate")))));
 }
 
 function detailsPanel(run) {

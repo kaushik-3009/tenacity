@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS workflows (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflows_open_wfid ON workflows(workflow_id) WHERE status = 'RUNNING';
 CREATE INDEX IF NOT EXISTS workflows_wfid_created ON workflows(workflow_id, created_at);
+-- Retention (ADR-0029) deletes closed runs oldest-closed first.
+CREATE INDEX IF NOT EXISTS workflows_closed ON workflows(closed_at) WHERE closed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS events (
   run_id     TEXT NOT NULL,
@@ -234,7 +236,8 @@ func isLocked(err error) bool {
 //	3: timers table (created by the schema script; no data migration)
 //	4: shard_meta table (created by the schema script; no data migration)
 //	5: boot table (created by the schema script; no data migration)
-const schemaVersion = 5
+//	6: workflows_closed index (created by the schema script; no data migration)
+const schemaVersion = 6
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
@@ -423,11 +426,16 @@ func (s *SQLite) ListRuns(ctx context.Context, f ListFilter) ([]Run, error) {
 	}
 	q := `SELECT ` + runCols + ` FROM workflows`
 	args := []any{}
-	if f.Status != "" {
-		q += ` WHERE status = ?`
+	switch {
+	case !f.ClosedBefore.IsZero():
+		q += ` WHERE closed_at IS NOT NULL AND closed_at < ? ORDER BY closed_at LIMIT ?`
+		args = append(args, f.ClosedBefore.UnixNano())
+	case f.Status != "":
+		q += ` WHERE status = ? ORDER BY created_at DESC LIMIT ?`
 		args = append(args, string(f.Status))
+	default:
+		q += ` ORDER BY created_at DESC LIMIT ?`
 	}
-	q += ` ORDER BY created_at DESC LIMIT ?`
 	args = append(args, f.Limit)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -785,6 +793,26 @@ func (t *sqliteTx) UpdateTask(task Task) error {
 func (t *sqliteTx) DeleteTask(id int64) error {
 	_, err := t.tx.Exec(`DELETE FROM tasks WHERE task_id = ?`, id)
 	return err
+}
+
+func (t *sqliteTx) DeleteRun(runID string) error {
+	var status string
+	if err := t.tx.QueryRow(`SELECT status FROM workflows WHERE run_id = ?`, runID).Scan(&status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if status == string(api.StatusRunning) {
+		return ErrConflict
+	}
+	for _, q := range []string{`DELETE FROM events WHERE run_id = ?`, `DELETE FROM tasks WHERE run_id = ?`,
+		`DELETE FROM timers WHERE run_id = ?`, `DELETE FROM workflows WHERE run_id = ?`} {
+		if _, err := t.tx.Exec(q, runID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *sqliteTx) DeleteRunTasks(runID string) error {

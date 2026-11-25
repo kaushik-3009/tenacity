@@ -61,6 +61,8 @@ commands:
   list       list runs
   verify     check history invariants offline (reads the SQLite file)
   signal     send a signal to a running workflow
+  cancel     ask a running workflow to stop (it decides how)
+  terminate  close a running workflow at once, without running its code
   replay     replay a run against this binary's workflow code, task by task
   trace      OpenTelemetry trace of a run, from its history (tree, OTLP JSON or export)
   approvals  list a workflow's pending approval requests
@@ -95,6 +97,10 @@ func main() {
 		err = runVerify(args)
 	case "signal":
 		err = runSignal(args)
+	case "cancel":
+		err = runCancel(args, false)
+	case "terminate":
+		err = runCancel(args, true)
 	case "replay":
 		err = debugger.Main(args, examples.Register, agent.Annotate, os.Stdout)
 	case "trace":
@@ -153,9 +159,15 @@ func runServer(args []string) error {
 	nodeID := fs.Uint64("node-id", 0, "cluster mode: this node's ID in -peers (0 = single-node mode)")
 	peers := fs.String("peers", "", "cluster mode: all nodes as id=host:port,... (this node listens on its own entry; -addr is ignored)")
 	deadAfter := fs.Duration("dead-after", 3*time.Second, "cluster mode: a node whose heartbeat has not changed for this long is dead")
+	retention := fs.Duration("retention", 0, "delete closed runs and their history this long after they close (0 = keep forever, ADR-0029)")
+	otlpEndpoint := fs.String("otlp-endpoint", "", "send each closed run's trace to this OTLP/HTTP traces URL, e.g. http://localhost:4318/v1/traces (default: $OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, or $OTEL_EXPORTER_OTLP_ENDPOINT + /v1/traces; headers from $OTEL_EXPORTER_OTLP_HEADERS)")
+	otlpService := fs.String("otlp-service", "tenacity", "service.name of exported traces")
 	_ = fs.Parse(args)
 	if *pg == "" {
 		*pg = os.Getenv("TENACITY_POSTGRES")
+	}
+	if *otlpEndpoint == "" {
+		*otlpEndpoint = otlpFromEnv()
 	}
 
 	level := slog.LevelInfo
@@ -171,12 +183,16 @@ func runServer(args []string) error {
 		if nf.keysFile() != "" || *nf.tlsCert != "" {
 			return errors.New("cluster mode with API keys or TLS is not supported yet: run nodes on a private network (ADR-0025)")
 		}
+		if *otlpEndpoint != "" {
+			return errors.New("cluster mode with -otlp-endpoint is not supported yet")
+		}
 		if _, statErr := os.Stat(filepath.Join(*dataDir, "cluster.json")); *numShards == 0 && os.IsNotExist(statErr) {
 			*numShards = 4
 		}
 		cfg := server.DefaultConfig()
 		cfg.PollTimeout = *pollTimeout
 		cfg.WorkflowTaskTimeout = *wfTimeout
+		cfg.Retention = *retention
 		return runClusterServer(log, raft.NodeID(*nodeID), *peers, *dataDir, *numShards, *sync, *deadAfter, cfg)
 	}
 
@@ -191,16 +207,28 @@ func runServer(args []string) error {
 	cfg := server.DefaultConfig()
 	cfg.PollTimeout = *pollTimeout
 	cfg.WorkflowTaskTimeout = *wfTimeout
+	cfg.Retention = *retention
 	cfg.Logger = log
 	svc := server.New(shards, clock.Real{}, cfg)
+	if *otlpEndpoint != "" {
+		svc.EnableTraceExport(server.TraceExport{Endpoint: *otlpEndpoint, Service: *otlpService, Headers: otlpHeaders()})
+	}
 
 	ctx, cancel := signalContext()
 	defer cancel()
 	go svc.RunReaper(ctx)
 	go svc.RunTaskScanner(ctx)
 	go svc.RunTimers(ctx)
+	go svc.RunRetention(ctx)
+	go svc.RunTraceExport(ctx)
 
 	where := []any{"backend", open.Backend(), "shards", meta.NumShards}
+	if *retention > 0 {
+		where = append(where, "retention", *retention)
+	}
+	if *otlpEndpoint != "" {
+		where = append(where, "otlp_endpoint", *otlpEndpoint) // headers are never logged
+	}
 	if *pg == "" {
 		where = append(where, "data_dir", *dataDir, "synchronous", *sync)
 	} else {
@@ -345,6 +373,21 @@ func details(ev api.Event) string {
 		add("result", string(ev.Result))
 	case api.EventWorkflowFailed:
 		add("error", fmt.Sprintf("%q", ev.Failure.Error()))
+	case api.EventTimerStarted:
+		add("seq", ev.Seq)
+		add("duration", ev.TimerDuration)
+	case api.EventTimerFired:
+		add("seq", ev.Seq)
+	case api.EventSignalReceived:
+		add("name", ev.SignalName)
+		add("payload", string(ev.Input))
+	case api.EventMarkerRecorded:
+		add("name", ev.MarkerName)
+		add("value", string(ev.Input))
+	case api.EventWorkflowCancelRequested, api.EventWorkflowTerminated:
+		if ev.Failure != nil {
+			add("reason", fmt.Sprintf("%q", ev.Failure.Message))
+		}
 	}
 	return strings.Join(parts, " ")
 }
@@ -447,6 +490,56 @@ func runSignal(args []string) error {
 	}
 	fmt.Printf("signalled %s: %s\n", id, *name)
 	return nil
+}
+
+// runCancel sends a cancel request, or terminates the run (ADR-0029).
+func runCancel(args []string, terminate bool) error {
+	name := "cancel"
+	if terminate {
+		name = "terminate"
+	}
+	fs := flag.NewFlagSet(name, flag.ExitOnError)
+	srv := fs.String("server", defaultServer(), "server URL")
+	reason := fs.String("reason", "", "why (recorded in history)")
+	id, err := oneArg(fs, args)
+	if err != nil {
+		return err
+	}
+	c := client.New(*srv)
+	if terminate {
+		if err := c.TerminateWorkflow(context.Background(), id, *reason); err != nil {
+			return err
+		}
+		fmt.Printf("terminated %s\n", id)
+		return nil
+	}
+	if err := c.CancelWorkflow(context.Background(), id, *reason); err != nil {
+		return err
+	}
+	fmt.Printf("cancel requested for %s\n", id)
+	return nil
+}
+
+// otlpFromEnv returns the traces endpoint from the standard OTel variables.
+func otlpFromEnv() string {
+	if v := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"); v != "" {
+		return v
+	}
+	if v := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); v != "" {
+		return strings.TrimSuffix(v, "/") + "/v1/traces"
+	}
+	return ""
+}
+
+// otlpHeaders parses $OTEL_EXPORTER_OTLP_HEADERS (k1=v1,k2=v2).
+func otlpHeaders() map[string]string {
+	h := map[string]string{}
+	for _, kv := range strings.Split(os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"), ",") {
+		if k, v, ok := strings.Cut(kv, "="); ok && strings.TrimSpace(k) != "" {
+			h[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return h
 }
 
 // runClusterServer runs one node of a cluster (ADR-0014): every node shares

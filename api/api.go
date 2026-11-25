@@ -16,6 +16,11 @@ const (
 	StatusRunning   Status = "RUNNING"
 	StatusCompleted Status = "COMPLETED"
 	StatusFailed    Status = "FAILED"
+	// StatusCanceled: the workflow returned workflow.ErrCanceled after a cancel
+	// request (ADR-0029).
+	StatusCanceled Status = "CANCELED"
+	// StatusTerminated: an operator closed the run; no workflow code ran.
+	StatusTerminated Status = "TERMINATED"
 )
 
 // EventType enumerates history events. History is append-only (invariant I1).
@@ -36,6 +41,13 @@ const (
 	// EventMarkerRecorded records a decision workflow code made once and must
 	// see again on replay, such as the version chosen by workflow.GetVersion.
 	EventMarkerRecorded EventType = "MarkerRecorded"
+	// EventWorkflowCancelRequested asks the workflow to stop (ADR-0029). It is
+	// a result event: the workflow sees it in its next task. The reason is in
+	// Failure.Message.
+	EventWorkflowCancelRequested EventType = "WorkflowCancelRequested"
+	// EventWorkflowTerminated closes the run without running workflow code.
+	// The reason is in Failure.Message.
+	EventWorkflowTerminated EventType = "WorkflowTerminated"
 )
 
 // IsCommandEvent reports whether an event was produced by a workflow command
@@ -52,19 +64,22 @@ func IsCommandEvent(t EventType) bool {
 // and therefore requires a new workflow task.
 func IsResultEvent(t EventType) bool {
 	switch t {
-	case EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived:
+	case EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived, EventWorkflowCancelRequested:
 		return true
 	}
 	return false
 }
 
 // ResultEventTypes lists every result event type.
-var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived}
+var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived, EventWorkflowCancelRequested}
 
 // IsTerminal reports whether the event closes the run.
 func IsTerminal(t EventType) bool {
-	return t == EventWorkflowCompleted || t == EventWorkflowFailed
+	return t == EventWorkflowCompleted || t == EventWorkflowFailed || t == EventWorkflowTerminated
 }
+
+// IsClosed reports whether a run with this status is closed.
+func (s Status) IsClosed() bool { return s != StatusRunning && s != "" }
 
 // RetryPolicy controls activity retries. Zero fields take server defaults.
 // MaximumAttempts: 0 = server default, negative = unlimited.
@@ -104,7 +119,11 @@ const (
 	// outside what the worker's code supports (workflow.GetVersion).
 	FailureUnsupportedVersion = "UnsupportedVersion"
 	FailureUnknownType        = "UnknownType"
-	FailureInternal           = "Internal"
+	// FailureCanceled: the workflow stopped after a cancel request.
+	FailureCanceled = "Canceled"
+	// FailureTerminated: an operator terminated the run.
+	FailureTerminated = "Terminated"
+	FailureInternal   = "Internal"
 )
 
 // Event is one entry in a run's history. It is a flat struct; which fields are
@@ -344,6 +363,16 @@ type ListRunsResponse struct {
 type SignalRequest struct {
 	Name    string          `json:"name"`
 	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
+// CancelRequest asks a workflow's open run to stop (ADR-0029).
+type CancelRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// TerminateRequest closes a workflow's open run at once (ADR-0029).
+type TerminateRequest struct {
+	Reason string `json:"reason,omitempty"`
 }
 
 type HistoryResponse struct {
