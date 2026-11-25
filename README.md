@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M16 done, M17–M18 planned),
-[docs/ADR/](docs/ADR/) the 29 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M17 done, M18 planned),
+[docs/ADR/](docs/ADR/) the 30 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -127,6 +127,7 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M14 | Workflow versioning | `GetVersion`: change workflow code while old runs are open |
 | M15 | Providers and tools | Claude and OpenAI providers, durable tool loop, MCP servers as tools |
 | M16 | Operations | cancel and terminate, retention, Prometheus metrics, live OpenTelemetry export |
+| M17 | Composition | child workflows across shards, continue-as-new, cron and interval schedules |
 
 </details>
 
@@ -330,6 +331,53 @@ When no running run is on `default`, raise the minimum to 1 and delete the old b
 not failed: its task fails as `UnsupportedVersion` and it waits, unchanged, for a worker
 that supports it.
 
+### Composing workflows (M17)
+
+Sub-agents run as **child workflows**: each has its own history, retries, trace and
+console page, and its result comes back as a Future (ADR-0030). Children can live on any
+shard; durable transfer tasks carry the start and the result across.
+
+```go
+func GreetAll(ctx workflow.Context, names []string) ([]string, error) {
+	futures := make([]workflow.Future, len(names))
+	for i, n := range names {
+		futures[i] = workflow.ExecuteChildWorkflow(ctx, "Greeting", n)
+	}
+	out := make([]string, len(names))
+	for i, f := range futures {
+		if err := f.Get(ctx, &out[i]); err != nil { // *workflow.ChildWorkflowError
+			return nil, err
+		}
+	}
+	return out, nil
+}
+```
+
+A long-lived agent keeps its history short with **continue-as-new**: the run closes as
+`CONTINUED_AS_NEW` and a fresh run with the same workflow ID starts from the given input,
+in one transaction. Signals that arrive meanwhile are not lost.
+
+```go
+if workflow.HistoryLength(ctx) > 1000 {
+	return "", workflow.NewContinueAsNewError(ctx, state)
+}
+```
+
+**Schedules** start a workflow on a cron expression (UTC) or a fixed interval. By default
+a fire is skipped while the previous run is still open:
+
+```bash
+tenacity schedule create -id digest -type Greeting -input '"team"' -cron "0 9 * * 1-5"
+tenacity schedule list
+tenacity schedule trigger digest     # fire now
+tenacity schedule pause digest
+```
+
+Each fire starts `digest-<fire time>` (for example `digest-20261125T090000Z`), so a
+retried fire never starts two runs. The console has a Schedules page, and each run page
+links its parent, children and continued runs. Cluster mode does not support children or
+schedules yet.
+
 ## Checks (run separately)
 
 ```bash
@@ -481,7 +529,8 @@ go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 
 |---|---|
 | `api/` | wire types: events, commands, requests |
 | `internal/store/` | `Store` interface; SQLite (pure Go, one file per shard) and Postgres (one schema per shard) |
-| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, cancel and terminate, retention, metrics, trace export, HTTP, API keys |
+| `internal/server/` | history service, leases, retries, reaper, timer loops, signals, cancel and terminate, child workflows and transfers, schedules, retention, metrics, trace export, HTTP, API keys |
+| `internal/schedule/` | cron parser and next-fire calculation |
 | `internal/server/console/` | the web console (HTML, CSS, JS embedded in the binary) |
 | `internal/matching/` | in-memory dispatch index, weighted round-robin across tenants |
 | `internal/verify/` | offline invariant checker (`tenacity verify`) |

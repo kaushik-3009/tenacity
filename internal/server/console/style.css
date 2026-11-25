@@ -91,6 +91,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .s-FAILED { color: var(--bad); background: var(--bad-soft); }
 .s-CANCELED { color: var(--warn); background: var(--warn-soft); }
 .s-TERMINATED { color: var(--bad); background: var(--panel-2); }
+.s-CONTINUED_AS_NEW { color: var(--accent); background: var(--panel-2); }
 .s-other { color: var(--muted); background: var(--panel-2); }
 .s-WAITING { color: var(--warn); background: var(--warn-soft); }
 
@@ -114,6 +115,7 @@ pre.json { margin: 0; font-family: var(--mono); font-size: 12.5px; background: v
 .tl-bar.open { background: var(--run); background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.25) 4px 8px); }
 .tl-bar.timer { background: var(--warn); }
 .tl-bar.llm { background: var(--accent); }
+.tl-bar.child { background: var(--run); }
 .tl-mark { position: absolute; top: 1px; width: 2px; height: 16px; background: var(--bad); }
 .tl-sig { position: absolute; top: 4px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--warn); }
 .tl-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-left: 200px; }

@@ -31,6 +31,12 @@ type TaskKind string
 const (
 	KindWorkflow TaskKind = "WORKFLOW"
 	KindActivity TaskKind = "ACTIVITY"
+	// KindTransfer is server-internal work that must happen on another
+	// shard after this shard's transaction commits: start a child workflow,
+	// deliver a child's result to its parent, start a scheduled run
+	// (ADR-0030). Workers never poll it. Its RunID is empty, so closing or
+	// deleting a run never drops it.
+	KindTransfer TaskKind = "TRANSFER"
 )
 
 // Run is the mutable summary row of a workflow run. History is authoritative;
@@ -49,6 +55,8 @@ type Run struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	ClosedAt        *time.Time
+	// Parent: the run is (a continuation of) a child workflow (ADR-0030).
+	Parent *api.ParentRef
 }
 
 // Info converts to the wire type.
@@ -58,6 +66,7 @@ func (r Run) Info() api.RunInfo {
 		TaskQueue: r.TaskQueue, Tenant: r.Tenant, Status: r.Status,
 		NextEventID: r.NextEventID, Result: r.Result, Failure: r.Failure,
 		LastTaskFailure: r.LastTaskFailure, CreatedAt: r.CreatedAt, ClosedAt: r.ClosedAt,
+		Parent: r.Parent,
 	}
 }
 
@@ -129,6 +138,8 @@ type Store interface {
 	// ListTimers lists pending timers (all runs if runID is "").
 	ListTimers(ctx context.Context, runID string) ([]Timer, error)
 	CountTimers(ctx context.Context) (int, error)
+	// ListSchedules lists the shard's schedules by ID (ADR-0030).
+	ListSchedules(ctx context.Context) ([]api.Schedule, error)
 
 	Close() error
 }
@@ -153,6 +164,8 @@ type Tx interface {
 	ReadHistory(runID string) ([]api.Event, error)
 	// ReadHistoryFrom reads the events with ID >= from.
 	ReadHistoryFrom(runID string, from int64) ([]api.Event, error)
+	// EventsOfType reads the run's events of the given types, in order.
+	EventsOfType(runID string, types []api.EventType) ([]api.Event, error)
 
 	InsertTask(t Task) (int64, error)
 	// EnsureWorkflowTask creates the run's workflow task unless one exists
@@ -177,4 +190,13 @@ type Tx interface {
 	DueTimers(now time.Time, limit int) ([]Timer, error)
 	DeleteTimer(runID string, seq int64) error
 	DeleteRunTimers(runID string) error
+
+	// PutSchedule inserts or replaces a schedule. It is due at NextFireAt
+	// unless Paused (ADR-0030).
+	PutSchedule(s api.Schedule) error
+	GetSchedule(id string) (api.Schedule, error) // ErrNotFound
+	DeleteSchedule(id string) error              // ErrNotFound
+	// DueSchedules returns up to limit unpaused schedules with
+	// NextFireAt <= now, earliest first.
+	DueSchedules(now time.Time, limit int) ([]api.Schedule, error)
 }

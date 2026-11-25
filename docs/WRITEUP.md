@@ -195,6 +195,10 @@ These are the ones worth telling, each with its evidence entry:
   wakes the workflow with `ErrCanceled` so it can clean up; `terminate` closes the run at
   once. A model call already in flight finishes and is billed, because activities only
   stop when the run closes and their next heartbeat fails.
+* **Children and schedules are single-node for now.** Child workflows cross shards through
+  durable transfer tasks, and long-lived agents continue as new (M17, E35), but cluster
+  mode refuses children and schedules. A parent that closes first abandons its children,
+  and missed schedule fires while the server is down collapse into one.
 * **Versioning is in the code, not the fleet.** `workflow.GetVersion` (M14, E32) keeps
   old runs on old branches while new runs take new code, and the replay gate counts the
   runs on each version. Old branches must stay in the code until the gate shows no

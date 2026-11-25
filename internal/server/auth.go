@@ -138,6 +138,11 @@ func allowed(role Role, method, path string) bool {
 			return true // both roles read runs
 		}
 		return role == RoleClient // start, signal, cancel, terminate
+	case path == "/v1/schedules" || strings.HasPrefix(path, "/v1/schedules/"):
+		if method == http.MethodGet {
+			return true
+		}
+		return role == RoleClient // create, pause, trigger, delete (ADR-0030)
 	}
 	return false
 }

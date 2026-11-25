@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS workflows (
   last_task_failure BYTEA,
   created_at        BIGINT NOT NULL,
   updated_at        BIGINT NOT NULL,
-  closed_at         BIGINT
+  closed_at         BIGINT,
+  parent            BYTEA
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflows_open_wfid ON workflows(workflow_id) WHERE status = 'RUNNING';
 CREATE INDEX IF NOT EXISTS workflows_wfid_created ON workflows(workflow_id, created_at);
@@ -111,6 +112,18 @@ CREATE TABLE IF NOT EXISTS timers (
   PRIMARY KEY (run_id, seq)
 );
 CREATE INDEX IF NOT EXISTS timers_fire_at ON timers(fire_at);
+
+-- Child workflows (ADR-0030); databases created before M17 lack the column.
+ALTER TABLE workflows ADD COLUMN IF NOT EXISTS parent BYTEA;
+
+-- Schedules (ADR-0030). body is the api.Schedule as JSON; next_fire_at is
+-- NULL while paused.
+CREATE TABLE IF NOT EXISTS schedules (
+  schedule_id  TEXT PRIMARY KEY,
+  next_fire_at BIGINT,
+  body         BYTEA NOT NULL
+);
+CREATE INDEX IF NOT EXISTS schedules_due ON schedules(next_fire_at) WHERE next_fire_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS shard_meta (
   id    INTEGER PRIMARY KEY CHECK (id = 0),
@@ -666,9 +679,13 @@ func (t *pgTx) exec1(sql string, args ...any) error {
 func (t *pgTx) InsertRun(r Run) error {
 	// ON CONFLICT instead of catching the unique violation: an error would
 	// abort the whole Postgres transaction.
-	tag, err := t.tx.Exec(bg, `INSERT INTO workflows (run_id, workflow_id, tenant, type, task_queue, status, next_event_id, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT (workflow_id) WHERE status = 'RUNNING' DO NOTHING`,
-		r.RunID, r.WorkflowID, r.Tenant, r.WorkflowType, r.TaskQueue, string(r.Status), r.NextEventID, r.CreatedAt.UnixNano())
+	pb, err := encodeParent(r.Parent)
+	if err != nil {
+		return err
+	}
+	tag, err := t.tx.Exec(bg, `INSERT INTO workflows (run_id, workflow_id, tenant, type, task_queue, status, next_event_id, created_at, updated_at, parent)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9) ON CONFLICT (workflow_id) WHERE status = 'RUNNING' DO NOTHING`,
+		r.RunID, r.WorkflowID, r.Tenant, r.WorkflowType, r.TaskQueue, string(r.Status), r.NextEventID, r.CreatedAt.UnixNano(), nullBytes(pb))
 	if err != nil {
 		return err
 	}
@@ -884,4 +901,78 @@ func (t *pgTx) DeleteTimer(runID string, seq int64) error {
 func (t *pgTx) DeleteRunTimers(runID string) error {
 	_, err := t.tx.Exec(bg, `DELETE FROM timers WHERE run_id = $1`, runID)
 	return err
+}
+
+func (t *pgTx) EventsOfType(runID string, types []api.EventType) ([]api.Event, error) {
+	if len(types) == 0 {
+		return nil, nil
+	}
+	rows, err := t.tx.Query(bg, `SELECT payload FROM events WHERE run_id = $1 AND type = ANY($2) ORDER BY event_id`, runID, typeArgs(types))
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(r rowScanner) (api.Event, error) {
+		var b []byte
+		var ev api.Event
+		if err := r.Scan(&b); err != nil {
+			return ev, err
+		}
+		return ev, json.Unmarshal(b, &ev)
+	})
+}
+
+func (t *pgTx) PutSchedule(s api.Schedule) error {
+	next, body, err := scheduleRow(s)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.Exec(bg, `INSERT INTO schedules (schedule_id, next_fire_at, body) VALUES ($1,$2,$3)
+		ON CONFLICT (schedule_id) DO UPDATE SET next_fire_at = EXCLUDED.next_fire_at, body = EXCLUDED.body`, s.ScheduleID, next, body)
+	return err
+}
+
+func (t *pgTx) GetSchedule(id string) (api.Schedule, error) {
+	var body []byte
+	if err := t.tx.QueryRow(bg, `SELECT body FROM schedules WHERE schedule_id = $1`, id).Scan(&body); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return api.Schedule{}, ErrNotFound
+		}
+		return api.Schedule{}, err
+	}
+	return decodeSchedule(body)
+}
+
+func (t *pgTx) DeleteSchedule(id string) error {
+	tag, err := t.tx.Exec(bg, `DELETE FROM schedules WHERE schedule_id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (t *pgTx) DueSchedules(now time.Time, limit int) ([]api.Schedule, error) {
+	rows, err := t.tx.Query(bg, `SELECT body FROM schedules WHERE next_fire_at IS NOT NULL AND next_fire_at <= $1 ORDER BY next_fire_at LIMIT $2`, now.UnixNano(), limit)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, pgScanSchedule)
+}
+
+func (p *Postgres) ListSchedules(ctx context.Context) ([]api.Schedule, error) {
+	rows, err := p.rpool.Query(ctx, `SELECT body FROM schedules ORDER BY schedule_id`)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, pgScanSchedule)
+}
+
+func pgScanSchedule(r rowScanner) (api.Schedule, error) {
+	var body []byte
+	if err := r.Scan(&body); err != nil {
+		return api.Schedule{}, err
+	}
+	return decodeSchedule(body)
 }

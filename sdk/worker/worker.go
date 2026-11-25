@@ -276,7 +276,7 @@ func (w *Worker) ProcessWorkflowTask(ctx context.Context, t *api.WorkflowTask) e
 
 func terminal(cmds []api.Command) bool {
 	for _, c := range cmds {
-		if c.Type == api.CommandCompleteWorkflow || c.Type == api.CommandFailWorkflow {
+		if c.Type == api.CommandCompleteWorkflow || c.Type == api.CommandFailWorkflow || c.Type == api.CommandContinueAsNew {
 			return true
 		}
 	}

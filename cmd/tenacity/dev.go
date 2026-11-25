@@ -46,6 +46,8 @@ func runDev(args []string) error {
 	go svc.RunReaper(ctx)
 	go svc.RunTaskScanner(ctx)
 	go svc.RunTimers(ctx)
+	go svc.RunTransfers(ctx)
+	go svc.RunSchedules(ctx)
 
 	errc := make(chan error, 1)
 	go func() {

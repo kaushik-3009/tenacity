@@ -27,6 +27,9 @@ func Register(w *worker.Worker) {
 	worker.RegisterActivity(w, "Square", Square)
 
 	worker.RegisterWorkflow(w, "Reminder", Reminder)
+
+	worker.RegisterWorkflow(w, "GreetAll", GreetAll)
+	worker.RegisterWorkflow(w, "Countdown", Countdown)
 }
 
 // Greeting runs two activities in sequence.
@@ -119,4 +122,38 @@ func Reminder(ctx workflow.Context, name string) (string, error) {
 	var g string
 	err = workflow.ExecuteActivity(ctx, "Greet", name).Get(ctx, &g)
 	return g, err
+}
+
+// GreetAll runs a Greeting child workflow per name, all at once, and
+// collects their results in order (ADR-0030). Each child is a workflow of
+// its own: it has its own history and ID ("<parent>-child<n>-..."), and
+// can live on another shard.
+func GreetAll(ctx workflow.Context, names []string) ([]string, error) {
+	futures := make([]workflow.Future, len(names))
+	for i, n := range names {
+		futures[i] = workflow.ExecuteChildWorkflow(ctx, "Greeting", n)
+	}
+	out := make([]string, len(names))
+	for i, f := range futures {
+		if err := f.Get(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Countdown counts down from n, one second per step, continuing as a new
+// run every 3 steps so its history stays short however long it runs
+// (ADR-0030). The last run returns "liftoff".
+func Countdown(ctx workflow.Context, n int) (string, error) {
+	for i := 0; i < 3; i++ {
+		if n <= 0 {
+			return "liftoff", nil
+		}
+		if err := workflow.Sleep(ctx, time.Second); err != nil {
+			return "", err
+		}
+		n--
+	}
+	return "", workflow.NewContinueAsNewError(ctx, n)
 }

@@ -39,6 +39,11 @@ type env struct {
 	result   json.RawMessage
 	failure  *api.Failure
 	terminal bool // terminal command already issued
+
+	// continueAs: the workflow returned a ContinueAsNewError (ADR-0030).
+	continueAs *ContinueAsNewError
+	// historyLen: events visible to the current workflow task.
+	historyLen int64
 }
 
 func (e *env) issue(c api.Command) { e.issued = append(e.issued, c) }
@@ -158,12 +163,19 @@ func (e *env) deliver(ev api.Event) error {
 	}
 	f, ok := e.pending[ev.Seq]
 	if !ok {
-		return &deliverErr{ev: ev, reason: "history has a result for an activity the replayed code never scheduled"}
+		return &deliverErr{ev: ev, reason: "history has a result for a step the replayed code never started"}
 	}
 	delete(e.pending, ev.Seq)
 	switch ev.Type {
-	case api.EventActivityCompleted:
+	case api.EventActivityCompleted, api.EventChildWorkflowCompleted:
 		f.settle(ev.Result, nil)
+	case api.EventChildWorkflowFailed:
+		fl := api.Failure{}
+		if ev.Failure != nil {
+			fl = *ev.Failure
+		}
+		f.settle(nil, &ChildWorkflowError{WorkflowID: ev.ChildWorkflowID, RunID: ev.ChildRunID,
+			WorkflowType: ev.WorkflowType, Status: ev.ChildStatus, Failure: fl})
 	case api.EventActivityFailed:
 		fl := api.Failure{}
 		if ev.Failure != nil {
@@ -224,6 +236,26 @@ func diff(ev api.Event, c api.Command) string {
 		if ev.TimerDuration != c.TimerDuration {
 			return "timer duration differs"
 		}
+	case api.EventChildWorkflowScheduled:
+		if ev.Seq != c.Seq {
+			return "sequence number differs"
+		}
+		if ev.WorkflowType != c.WorkflowType {
+			return "child workflow type differs"
+		}
+		if ev.ChildWorkflowID != c.ChildWorkflowID {
+			return "child workflow ID differs"
+		}
+		if hashJSON(ev.Input) != hashJSON(c.Input) {
+			return "child workflow input differs"
+		}
+	case api.EventWorkflowContinuedAsNew:
+		if c.WorkflowType != "" && ev.WorkflowType != c.WorkflowType {
+			return "continue-as-new workflow type differs"
+		}
+		if hashJSON(ev.Input) != hashJSON(c.Input) {
+			return "continue-as-new input differs"
+		}
 	case api.EventMarkerRecorded:
 		if ev.MarkerName != c.MarkerName {
 			return "marker name differs"
@@ -262,6 +294,12 @@ func describeEvent(ev api.Event) string {
 		return fmt.Sprintf("%s seq=%d name=%q input_sha=%s", ev.Type, ev.Seq, ev.ActivityName, hashJSON(ev.Input))
 	case api.EventWorkflowCompleted:
 		return fmt.Sprintf("%s result_sha=%s", ev.Type, hashJSON(ev.Result))
+	case api.EventChildWorkflowScheduled:
+		return fmt.Sprintf("%s seq=%d type=%q id=%q input_sha=%s", ev.Type, ev.Seq, ev.WorkflowType, ev.ChildWorkflowID, hashJSON(ev.Input))
+	case api.EventChildWorkflowCompleted, api.EventChildWorkflowFailed:
+		return fmt.Sprintf("%s seq=%d id=%q", ev.Type, ev.Seq, ev.ChildWorkflowID)
+	case api.EventWorkflowContinuedAsNew:
+		return fmt.Sprintf("%s input_sha=%s", ev.Type, hashJSON(ev.Input))
 	}
 	return string(ev.Type)
 }
@@ -276,6 +314,10 @@ func describeCommand(c api.Command) string {
 		return fmt.Sprintf("%s seq=%d name=%q input_sha=%s", c.Type.EventTypeFor(), c.Seq, c.ActivityName, hashJSON(c.Input))
 	case api.CommandCompleteWorkflow:
 		return fmt.Sprintf("%s result_sha=%s", c.Type.EventTypeFor(), hashJSON(c.Result))
+	case api.CommandStartChildWorkflow:
+		return fmt.Sprintf("%s seq=%d type=%q id=%q input_sha=%s", c.Type.EventTypeFor(), c.Seq, c.WorkflowType, c.ChildWorkflowID, hashJSON(c.Input))
+	case api.CommandContinueAsNew:
+		return fmt.Sprintf("%s input_sha=%s", c.Type.EventTypeFor(), hashJSON(c.Input))
 	}
 	return string(c.Type.EventTypeFor())
 }

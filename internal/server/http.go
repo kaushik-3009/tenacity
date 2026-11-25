@@ -52,6 +52,27 @@ func (s *Service) Handler() http.Handler {
 			return &empty{}, s.TerminateWorkflow(ctx, id, req)
 		})(w, r)
 	})
+	mux.HandleFunc("POST /v1/schedules", rpc(s.CreateSchedule))
+	mux.HandleFunc("GET /v1/schedules", func(w http.ResponseWriter, r *http.Request) {
+		l, err := s.ListSchedules(r.Context())
+		reply(w, api.ListSchedulesResponse{Schedules: l}, err)
+	})
+	mux.HandleFunc("GET /v1/schedules/{id}", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.GetSchedule(r.Context(), r.PathValue("id"))
+		reply(w, resp, err)
+	})
+	mux.HandleFunc("DELETE /v1/schedules/{id}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, &empty{}, s.DeleteSchedule(r.Context(), r.PathValue("id")))
+	})
+	for verb, paused := range map[string]bool{"pause": true, "unpause": false} {
+		mux.HandleFunc("POST /v1/schedules/{id}/"+verb, func(w http.ResponseWriter, r *http.Request) {
+			reply(w, &empty{}, s.PauseSchedule(r.Context(), r.PathValue("id"), paused))
+		})
+	}
+	mux.HandleFunc("POST /v1/schedules/{id}/trigger", func(w http.ResponseWriter, r *http.Request) {
+		id, err := s.TriggerSchedule(r.Context(), r.PathValue("id"))
+		reply(w, map[string]string{"workflow_id": id}, err)
+	})
 	mux.HandleFunc("GET /metrics", s.metricsHandler)
 	mux.HandleFunc("POST /v1/tasks/workflow/poll", rpc(s.PollWorkflowTask))
 	mux.HandleFunc("POST /v1/tasks/workflow/complete", rpc(noResp(s.CompleteWorkflowTask)))

@@ -67,7 +67,9 @@ func Start(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Execut
 		pending: map[int64]*future{}, now: history[0].Time,
 		signals: map[string][]json.RawMessage{},
 		markers: map[string]int{}, versions: map[string]int{},
+		historyLen: 1,
 	}
+	e.info.Parent, e.info.ContinuedFromRunID, e.info.ScheduleID = history[0].Parent, history[0].ContinuedFromRunID, history[0].ScheduleID
 	for _, ev := range history {
 		if id, v, ok := VersionOf(ev); ok {
 			e.markers[VersionMarker(id)] = v
@@ -84,6 +86,11 @@ func Start(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Execut
 	e.disp.spawn("root", func() {
 		res, err := fn(root, input)
 		e.done = true
+		var can *ContinueAsNewError
+		if errors.As(err, &can) {
+			e.continueAs = can
+			return
+		}
 		if err != nil {
 			e.failure = failureOf(err)
 			return
@@ -105,6 +112,7 @@ func Start(fn Func, info Info, history []api.Event, opts ReplayOptions) (*Execut
 		}
 		x.tasks++
 		e.now = history[seen-1].Time
+		e.historyLen = seen
 		if err := x.deliverUpTo(results, &ri, seen); err != nil {
 			err = e.wrapND(err, x.tasks)
 			x.observe(opts, b.cmds, false, err)
@@ -206,6 +214,7 @@ func (x *Execution) newTask(opts ReplayOptions, results []api.Event, ri *int, la
 	e := x.e
 	x.tasks++
 	e.now = last.Time
+	e.historyLen = last.ID
 	if err := x.deliverUpTo(results, ri, last.ID); err != nil {
 		err = e.wrapND(err, x.tasks)
 		x.observe(opts, nil, true, err)
@@ -237,7 +246,9 @@ func (x *Execution) step() error {
 	}
 	if e.done && !e.terminal {
 		e.terminal = true
-		if e.failure != nil {
+		if c := e.continueAs; c != nil {
+			e.issue(api.Command{Type: api.CommandContinueAsNew, Input: c.Input, WorkflowType: c.WorkflowType, TaskQueue: c.TaskQueue})
+		} else if e.failure != nil {
 			e.issue(api.Command{Type: api.CommandFailWorkflow, Failure: e.failure})
 		} else {
 			e.issue(api.Command{Type: api.CommandCompleteWorkflow, Result: e.result})

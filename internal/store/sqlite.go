@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS workflows (
   last_task_failure BLOB,
   created_at        INTEGER NOT NULL,
   updated_at        INTEGER NOT NULL,
-  closed_at         INTEGER
+  closed_at         INTEGER,
+  parent            BLOB
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflows_open_wfid ON workflows(workflow_id) WHERE status = 'RUNNING';
 CREATE INDEX IF NOT EXISTS workflows_wfid_created ON workflows(workflow_id, created_at);
@@ -81,6 +82,15 @@ CREATE TABLE IF NOT EXISTS timers (
   PRIMARY KEY (run_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS timers_fire_at ON timers(fire_at);
+
+-- Schedules (ADR-0030). body is the api.Schedule as JSON; next_fire_at is
+-- NULL while paused.
+CREATE TABLE IF NOT EXISTS schedules (
+  schedule_id  TEXT PRIMARY KEY,
+  next_fire_at INTEGER,
+  body         BLOB NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS schedules_due ON schedules(next_fire_at) WHERE next_fire_at IS NOT NULL;
 
 -- Shard ownership fencing (ADR-0013). One row. A node that claims the shard
 -- in the metadata store (epoch from Raft) raises epoch here before serving;
@@ -237,7 +247,8 @@ func isLocked(err error) bool {
 //	4: shard_meta table (created by the schema script; no data migration)
 //	5: boot table (created by the schema script; no data migration)
 //	6: workflows_closed index (created by the schema script; no data migration)
-const schemaVersion = 6
+//	7: workflows.parent (child workflows) and the schedules table (ADR-0030)
+const schemaVersion = 7
 
 // migrate upgrades databases created by older versions. Fresh databases
 // already have the latest schema from CREATE TABLE and only get stamped.
@@ -252,13 +263,18 @@ func migrate(db interface {
 	if v >= schemaVersion {
 		return nil
 	}
-	var has bool
-	if err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('tasks') WHERE name = 'started_at'`).Scan(&has); err != nil {
-		return err
-	}
-	if !has {
-		if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN started_at INTEGER`); err != nil {
+	for _, c := range []struct{ table, column, ddl string }{
+		{"tasks", "started_at", `ALTER TABLE tasks ADD COLUMN started_at INTEGER`},
+		{"workflows", "parent", `ALTER TABLE workflows ADD COLUMN parent BLOB`},
+	} {
+		var has bool
+		if err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&has); err != nil {
 			return err
+		}
+		if !has {
+			if _, err := db.Exec(c.ddl); err != nil {
+				return err
+			}
 		}
 	}
 	_, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
@@ -476,17 +492,17 @@ type sqliteTx struct {
 // nextToken is the lease token after cur: never below this boot's floor.
 func (t *sqliteTx) nextToken(cur int64) int64 { return max(cur+1, t.tokenBase) }
 
-const runCols = `run_id, workflow_id, tenant, type, task_queue, status, next_event_id, result, failure, last_task_failure, created_at, updated_at, closed_at`
+const runCols = `run_id, workflow_id, tenant, type, task_queue, status, next_event_id, result, failure, last_task_failure, created_at, updated_at, closed_at, parent`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanRun(row rowScanner) (Run, error) {
 	var r Run
 	var status string
-	var result, failure, ltf []byte
+	var result, failure, ltf, parent []byte
 	var created, updated int64
 	var closed sql.NullInt64
-	err := row.Scan(&r.RunID, &r.WorkflowID, &r.Tenant, &r.WorkflowType, &r.TaskQueue, &status, &r.NextEventID, &result, &failure, &ltf, &created, &updated, &closed)
+	err := row.Scan(&r.RunID, &r.WorkflowID, &r.Tenant, &r.WorkflowType, &r.TaskQueue, &status, &r.NextEventID, &result, &failure, &ltf, &created, &updated, &closed, &parent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}
@@ -509,7 +525,45 @@ func scanRun(row rowScanner) (Run, error) {
 		t := time.Unix(0, closed.Int64)
 		r.ClosedAt = &t
 	}
+	if len(parent) > 0 {
+		r.Parent = &api.ParentRef{}
+		if err := json.Unmarshal(parent, r.Parent); err != nil {
+			return Run{}, err
+		}
+	}
 	return r, nil
+}
+
+func encodeParent(p *api.ParentRef) ([]byte, error) {
+	if p == nil {
+		return nil, nil
+	}
+	return json.Marshal(p)
+}
+
+func decodeSchedule(b []byte) (api.Schedule, error) {
+	var s api.Schedule
+	err := json.Unmarshal(b, &s)
+	return s, err
+}
+
+// scheduleRow is a schedule's columns: next_fire_at is NULL while paused.
+func scheduleRow(s api.Schedule) (next *int64, body []byte, err error) {
+	if !s.Paused && s.NextFireAt != nil {
+		n := s.NextFireAt.UnixNano()
+		next = &n
+	}
+	body, err = json.Marshal(s)
+	return next, body, err
+}
+
+// typeArgs converts event types to query arguments.
+func typeArgs(types []api.EventType) []string {
+	out := make([]string, len(types))
+	for i, t := range types {
+		out[i] = string(t)
+	}
+	return out
 }
 
 func decodeFailure(b []byte) (*api.Failure, error) {
@@ -531,8 +585,12 @@ func encodeFailure(f *api.Failure) ([]byte, error) {
 }
 
 func (t *sqliteTx) InsertRun(r Run) error {
-	_, err := t.tx.Exec(`INSERT INTO workflows (run_id, workflow_id, tenant, type, task_queue, status, next_event_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		r.RunID, r.WorkflowID, r.Tenant, r.WorkflowType, r.TaskQueue, string(r.Status), r.NextEventID, r.CreatedAt.UnixNano(), r.CreatedAt.UnixNano())
+	pb, err := encodeParent(r.Parent)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.Exec(`INSERT INTO workflows (run_id, workflow_id, tenant, type, task_queue, status, next_event_id, created_at, updated_at, parent) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		r.RunID, r.WorkflowID, r.Tenant, r.WorkflowType, r.TaskQueue, string(r.Status), r.NextEventID, r.CreatedAt.UnixNano(), r.CreatedAt.UnixNano(), pb)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: workflows.workflow_id") {
 		return ErrAlreadyStarted
 	}
@@ -945,4 +1003,98 @@ func (s *SQLite) CountTimers(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM timers`).Scan(&n)
 	return n, err
+}
+
+func (t *sqliteTx) EventsOfType(runID string, types []api.EventType) ([]api.Event, error) {
+	if len(types) == 0 {
+		return nil, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(types)), ",")
+	args := []any{runID}
+	for _, ty := range typeArgs(types) {
+		args = append(args, ty)
+	}
+	rows, err := t.tx.Query(`SELECT payload FROM events WHERE run_id = ? AND type IN (`+ph+`) ORDER BY event_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []api.Event
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		var ev api.Event
+		if err := json.Unmarshal(b, &ev); err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+func (t *sqliteTx) PutSchedule(s api.Schedule) error {
+	next, body, err := scheduleRow(s)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.Exec(`INSERT INTO schedules (schedule_id, next_fire_at, body) VALUES (?,?,?)
+		ON CONFLICT(schedule_id) DO UPDATE SET next_fire_at = excluded.next_fire_at, body = excluded.body`, s.ScheduleID, next, body)
+	return err
+}
+
+func (t *sqliteTx) GetSchedule(id string) (api.Schedule, error) {
+	var body []byte
+	if err := t.tx.QueryRow(`SELECT body FROM schedules WHERE schedule_id = ?`, id).Scan(&body); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return api.Schedule{}, ErrNotFound
+		}
+		return api.Schedule{}, err
+	}
+	return decodeSchedule(body)
+}
+
+func (t *sqliteTx) DeleteSchedule(id string) error {
+	res, err := t.tx.Exec(`DELETE FROM schedules WHERE schedule_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (t *sqliteTx) DueSchedules(now time.Time, limit int) ([]api.Schedule, error) {
+	rows, err := t.tx.Query(`SELECT body FROM schedules WHERE next_fire_at IS NOT NULL AND next_fire_at <= ? ORDER BY next_fire_at LIMIT ?`, now.UnixNano(), limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanSchedules(rows)
+}
+
+func (s *SQLite) ListSchedules(ctx context.Context) ([]api.Schedule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT body FROM schedules ORDER BY schedule_id`)
+	if err != nil {
+		return nil, err
+	}
+	return scanSchedules(rows)
+}
+
+func scanSchedules(rows *sql.Rows) ([]api.Schedule, error) {
+	defer rows.Close()
+	var out []api.Schedule
+	for rows.Next() {
+		var body []byte
+		if err := rows.Scan(&body); err != nil {
+			return nil, err
+		}
+		s, err := decodeSchedule(body)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }

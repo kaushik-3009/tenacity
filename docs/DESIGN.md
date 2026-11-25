@@ -511,11 +511,22 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] CLI `cancel` and `terminate`, a "Stop this run" panel in the console
   - Deferred: telling activities about a cancel (heartbeat reply), archiving
     before deletion, trace export in cluster mode, streaming spans of open runs.
-- [ ] **M17 Schedules and child workflows**: cron-like schedules, child workflows,
-  continue-as-new for long-lived agents.
+- [x] **M17 Schedules and child workflows** (done 2026-11-25; ADR-0030, EVIDENCE E35):
+  child workflows across shards, continue-as-new for long-lived agents, cron and
+  interval schedules.
+  - [x] continue-as-new: `WorkflowContinuedAsNew`, `CONTINUED_AS_NEW` status, next run
+    in the same transaction; unseen signals re-run the task; `HistoryLength`
+  - [x] child workflows: `ExecuteChildWorkflow`, `ChildWorkflowError`; results are
+    result events; parent reference on the child run
+  - [x] transfer tasks: durable cross-shard outbox, idempotent steps, backoff, reaper
+  - [x] schedules: cron (5 fields, UTC) or `every`; skip or allow overlap; pause,
+    trigger, delete; deterministic run IDs per fire
+  - [x] CLI `schedule`, console Schedules page and related-runs panel, metrics, traces
+  - Deferred: children and schedules in cluster mode, parent-close policies,
+    back-filling missed fires, time zones in cron.
 - [ ] **M18 TypeScript SDK**: workers and clients in TypeScript over the same HTTP API,
   checked against the Go SDK's replay tests.
 
 ## 11. Open questions
 
-* Continue-as-new for unbounded histories (long-lived agents): likely M5.
+* ~~Continue-as-new for unbounded histories (long-lived agents)~~: resolved in M17 (ADR-0030).

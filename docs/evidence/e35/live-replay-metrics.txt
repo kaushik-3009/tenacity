@@ -1,0 +1,26 @@
+$ tenacity replay -check
+OK                  rocket                   Countdown        
+OK                  team-child3-4d111564     Greeting         
+OK                  team-child2-4d111564     Greeting         
+OK                  team-child1-4d111564     Greeting         
+OK                  team                     GreetAll         
+14 runs replayed, 0 diverged or failed
+
+$ curl -s http://127.0.0.1:7244/metrics | grep -E "child|transfer|schedule|CONTINUED"
+tenacity_workflows_closed_total{status="CONTINUED_AS_NEW"} 2
+tenacity_child_workflows_started_total 3
+tenacity_child_results_delivered_total 3
+tenacity_transfer_errors_total 0
+tenacity_schedule_fires_total{outcome="started"} 7
+tenacity_schedule_fires_total{outcome="skipped"} 0
+tenacity_store_transactions_total{op="schedule"} 236
+tenacity_store_transactions_total{op="transfer"} 274
+
+$ tenacity schedule list
+ID            SPEC            TYPE      NEXT FIRE             FIRES  SKIPS  LAST WORKFLOW
+hourly-hello  cron 0 * * * *  Greeting  2026-11-25T05:00:00Z  1      0      hourly-hello-20261125T045029Z
+tick          every 2s        Greeting  paused                6      0      tick-20261125T045040Z
+
+$ tenacity schedule delete tick && tenacity schedule delete hourly-hello
+deleted schedule tick
+deleted schedule hourly-hello

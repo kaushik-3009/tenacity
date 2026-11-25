@@ -1,0 +1,66 @@
+$ tenacity start -id team -type GreetAll -input '["Ada","Bob","Cy"]' -wait
+started workflow_id=team run_id=4d1115649452bff9d5b5f72f053eff5d
+{
+  "workflow_id": "team",
+  "run_id": "4d1115649452bff9d5b5f72f053eff5d",
+  "workflow_type": "GreetAll",
+  "task_queue": "default",
+  "tenant": "default",
+  "status": "COMPLETED",
+  "next_event_id": 15,
+  "result": [
+    "HELLO, ADA!",
+    "HELLO, BOB!",
+    "HELLO, CY!"
+  ],
+  "created_at": "2026-11-25T04:50:15.3435307Z",
+  "closed_at": "2026-11-25T04:50:15.3595345Z"
+}
+
+$ tenacity history team
+run_id=4d1115649452bff9d5b5f72f053eff5d  events=14
+ID  TIME          TYPE                    DETAILS
+1   04:50:15.343  WorkflowStarted         type=GreetAll input=["Ada","Bob","Cy"]
+2   04:50:15.345  WorkflowTaskCompleted   seen=1 worker=dev
+3   04:50:15.345  ChildWorkflowScheduled  seq=1 child=team-child1-4d111564 type=Greeting input="Ada"
+4   04:50:15.345  ChildWorkflowScheduled  seq=2 child=team-child2-4d111564 type=Greeting input="Bob"
+5   04:50:15.345  ChildWorkflowScheduled  seq=3 child=team-child3-4d111564 type=Greeting input="Cy"
+6   04:50:15.346  ChildWorkflowStarted    seq=1 child=team-child1-4d111564 run=324ccfc4c3cc25c6977ee44763b1b595
+7   04:50:15.347  ChildWorkflowStarted    seq=2 child=team-child2-4d111564 run=73de3aeebb45785a8bf930288f684ea5
+8   04:50:15.349  ChildWorkflowStarted    seq=3 child=team-child3-4d111564 run=f0667b30e46358fde8095fa3afc78b2d
+9   04:50:15.355  ChildWorkflowCompleted  seq=1 child=team-child1-4d111564 result="HELLO, ADA!"
+10  04:50:15.357  ChildWorkflowCompleted  seq=2 child=team-child2-4d111564 result="HELLO, BOB!"
+11  04:50:15.357  ChildWorkflowCompleted  seq=3 child=team-child3-4d111564 result="HELLO, CY!"
+12  04:50:15.357  WorkflowTaskCompleted   seen=9 worker=dev
+13  04:50:15.359  WorkflowTaskCompleted   seen=12 worker=dev
+14  04:50:15.359  WorkflowCompleted       result=["HELLO, ADA!","HELLO, BOB!","HELLO, CY!"]
+
+$ tenacity start -id rocket -type Countdown -input 7 -wait
+started workflow_id=rocket run_id=21c5d0da7b463d540e8058f0aec7f5bd
+{
+  "workflow_id": "rocket",
+  "run_id": "46839accdd35add524b26d2cc1bbfac4",
+  "workflow_type": "Countdown",
+  "task_queue": "default",
+  "tenant": "default",
+  "status": "COMPLETED",
+  "next_event_id": 7,
+  "result": "liftoff",
+  "created_at": "2026-11-25T04:50:21.5233806Z",
+  "closed_at": "2026-11-25T04:50:22.5270985Z"
+}
+
+$ tenacity list -status CONTINUED_AS_NEW
+WORKFLOW_ID  TYPE       STATUS            EVENTS  CREATED
+rocket       Countdown  CONTINUED_AS_NEW  12      2026-11-25T04:50:18Z
+rocket       Countdown  CONTINUED_AS_NEW  12      2026-11-25T04:50:15Z
+
+$ tenacity history rocket
+run_id=46839accdd35add524b26d2cc1bbfac4  events=6
+ID  TIME          TYPE                   DETAILS
+1   04:50:21.523  WorkflowStarted        type=Countdown input=1 continued_from=942b0b7f122f8853a021cd0aabf967ae
+2   04:50:21.525  WorkflowTaskCompleted  seen=1 worker=dev
+3   04:50:21.525  TimerStarted           seq=1 duration=1s
+4   04:50:22.525  TimerFired             seq=1
+5   04:50:22.527  WorkflowTaskCompleted  seen=4 worker=dev
+6   04:50:22.527  WorkflowCompleted      result="liftoff"

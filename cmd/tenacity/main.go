@@ -63,6 +63,7 @@ commands:
   signal     send a signal to a running workflow
   cancel     ask a running workflow to stop (it decides how)
   terminate  close a running workflow at once, without running its code
+  schedule   create, list, pause, trigger or delete schedules (cron or interval)
   replay     replay a run against this binary's workflow code, task by task
   trace      OpenTelemetry trace of a run, from its history (tree, OTLP JSON or export)
   approvals  list a workflow's pending approval requests
@@ -101,6 +102,8 @@ func main() {
 		err = runCancel(args, false)
 	case "terminate":
 		err = runCancel(args, true)
+	case "schedule":
+		err = runSchedule(args)
 	case "replay":
 		err = debugger.Main(args, examples.Register, agent.Annotate, os.Stdout)
 	case "trace":
@@ -220,6 +223,8 @@ func runServer(args []string) error {
 	go svc.RunTaskScanner(ctx)
 	go svc.RunTimers(ctx)
 	go svc.RunRetention(ctx)
+	go svc.RunTransfers(ctx)
+	go svc.RunSchedules(ctx)
 	go svc.RunTraceExport(ctx)
 
 	where := []any{"backend", open.Backend(), "shards", meta.NumShards}
@@ -353,6 +358,38 @@ func details(ev api.Event) string {
 	case api.EventWorkflowStarted:
 		add("type", ev.WorkflowType)
 		add("input", string(ev.Input))
+		if ev.Parent != nil {
+			add("parent", fmt.Sprintf("%s#%d", ev.Parent.WorkflowID, ev.Parent.Seq))
+		}
+		if ev.ContinuedFromRunID != "" {
+			add("continued_from", ev.ContinuedFromRunID)
+		}
+		if ev.ScheduleID != "" {
+			add("schedule", ev.ScheduleID)
+		}
+	case api.EventWorkflowContinuedAsNew:
+		add("new_run", ev.NewRunID)
+		add("input", string(ev.Input))
+	case api.EventChildWorkflowScheduled:
+		add("seq", ev.Seq)
+		add("child", ev.ChildWorkflowID)
+		add("type", ev.WorkflowType)
+		add("input", string(ev.Input))
+	case api.EventChildWorkflowStarted:
+		add("seq", ev.Seq)
+		add("child", ev.ChildWorkflowID)
+		add("run", ev.ChildRunID)
+	case api.EventChildWorkflowCompleted:
+		add("seq", ev.Seq)
+		add("child", ev.ChildWorkflowID)
+		add("result", string(ev.Result))
+	case api.EventChildWorkflowFailed:
+		add("seq", ev.Seq)
+		add("child", ev.ChildWorkflowID)
+		if ev.ChildStatus != "" {
+			add("status", ev.ChildStatus)
+		}
+		add("error", fmt.Sprintf("%q", ev.Failure.Error()))
 	case api.EventWorkflowTaskCompleted:
 		add("seen", ev.SeenEventID)
 		add("worker", ev.WorkerID)
@@ -395,7 +432,7 @@ func details(ev api.Event) string {
 func runList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ExitOnError)
 	srv := fs.String("server", defaultServer(), "server URL, or a comma-separated list of every cluster node (one poller set per node)")
-	status := fs.String("status", "", "filter by status (RUNNING, COMPLETED, FAILED)")
+	status := fs.String("status", "", "filter by status (RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED, CONTINUED_AS_NEW)")
 	limit := fs.Int("limit", 20, "max runs")
 	_ = fs.Parse(args)
 	resp, err := client.New(*srv).List(context.Background(), api.Status(strings.ToUpper(*status)), *limit)
