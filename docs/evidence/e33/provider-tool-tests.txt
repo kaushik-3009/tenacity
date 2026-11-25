@@ -1,0 +1,55 @@
+date: 2026-11-25T00:00:40Z
+$ go test -count=1 -v ./sdk/agent/anthropic/ ./sdk/agent/openai/ ./sdk/agent/mcp/
+=== RUN   TestCompleteDecodesThinkingToolCallsAndUsage
+--- PASS: TestCompleteDecodesThinkingToolCallsAndUsage (0.01s)
+=== RUN   TestNoFallbackForModelsWithoutIt
+--- PASS: TestNoFallbackForModelsWithoutIt (0.00s)
+=== RUN   TestFallbackBoundary
+--- PASS: TestFallbackBoundary (0.00s)
+=== RUN   TestErrorClassificationAndNoSDKRetries
+--- PASS: TestErrorClassificationAndNoSDKRetries (0.01s)
+=== RUN   TestStreamMatchesNonStreamed
+--- PASS: TestStreamMatchesNonStreamed (0.00s)
+=== RUN   TestStreamStallIsOutcomeUnknown
+--- PASS: TestStreamStallIsOutcomeUnknown (0.20s)
+=== RUN   TestStreamErrorEvent
+    anthropic_test.go:306: before output: anthropic: HTTP 200: POST "http://127.0.0.1:62604/v1/messages": 200 OK {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+    anthropic_test.go:311: after output: anthropic: error mid-stream: POST "http://127.0.0.1:62604/v1/messages": 200 OK {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+--- PASS: TestStreamErrorEvent (0.00s)
+=== RUN   TestEncodeWithoutNative
+--- PASS: TestEncodeWithoutNative (0.00s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/sdk/agent/anthropic	0.387s
+=== RUN   TestOpenAIWireFormat
+--- PASS: TestOpenAIWireFormat (0.00s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/sdk/agent/openai	1.200s
+=== RUN   TestStdio
+--- PASS: TestStdio (0.41s)
+=== RUN   TestStreamableHTTP
+--- PASS: TestStreamableHTTP (0.00s)
+=== RUN   TestCallWithoutCommandOrURL
+--- PASS: TestCallWithoutCommandOrURL (0.00s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/sdk/agent/mcp	1.518s
+exit 0
+
+$ go test -count=3 -v -run "TestToolLoop|TestMCPToolsInLoop" ./test/integration/
+=== RUN   TestToolLoop
+2026/11/25 00:00:45 INFO approval requested workflow=calc-1 id=tool-c4 summary="run tool pay" answer="tenacity approve calc-1 -id tool-c4 [-reject]"
+--- PASS: TestToolLoop (0.16s)
+=== RUN   TestMCPToolsInLoop
+--- PASS: TestMCPToolsInLoop (0.16s)
+=== RUN   TestToolLoop
+2026/11/25 00:00:45 INFO approval requested workflow=calc-1 id=tool-c4 summary="run tool pay" answer="tenacity approve calc-1 -id tool-c4 [-reject]"
+--- PASS: TestToolLoop (0.16s)
+=== RUN   TestMCPToolsInLoop
+--- PASS: TestMCPToolsInLoop (0.13s)
+=== RUN   TestToolLoop
+2026/11/25 00:00:46 INFO approval requested workflow=calc-1 id=tool-c4 summary="run tool pay" answer="tenacity approve calc-1 -id tool-c4 [-reject]"
+--- PASS: TestToolLoop (0.14s)
+=== RUN   TestMCPToolsInLoop
+--- PASS: TestMCPToolsInLoop (0.14s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/test/integration	1.047s
+exit 0

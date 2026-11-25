@@ -481,8 +481,20 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] markers in the debugger timeline, the console event log and traces
   - Deferred: worker build IDs and routing old runs to old workers, `SideEffect` on
     the same markers.
-- [ ] **M15 Providers and tools**: native Anthropic and OpenAI providers next to
-  OpenRouter, tool-calling loops as a helper, MCP tools as activities.
+- [x] **M15 Providers and tools** (done 2026-11-25; ADR-0028, EVIDENCE E33): native
+  Anthropic and OpenAI providers next to OpenRouter, tool-calling loops as a helper,
+  MCP tools as activities.
+  - [x] `sdk/agent/anthropic` on the official Go SDK: streaming with stall detection,
+    thinking blocks sent back unchanged, refusal fallbacks on by default, SDK retries
+    off, error classes for the budget
+  - [x] `sdk/agent/openai` (the OpenAI-format client with `max_completion_tokens`)
+  - [x] `agent.RunTools`: model and tool calls as steps, concurrent tools per turn,
+    tool errors back to the model, `RequireApproval` tools wait for a human
+  - [x] `sdk/agent/mcp`: stdio and streamable-HTTP servers; tool list recorded in
+    history; idempotency key in `_meta`; dead stdio servers restarted
+  - [x] `examples/toolagent`; live run on a real model through OpenRouter
+  - Deferred: a live run against the Anthropic and OpenAI APIs (no keys here), MCP
+    resources and prompts, per-model prices for fallback attempts.
 - [ ] **M16 Operations**: Prometheus metrics, live OpenTelemetry export from the server,
   cancel and terminate, retention of closed runs.
 - [ ] **M17 Schedules and child workflows**: cron-like schedules, child workflows,

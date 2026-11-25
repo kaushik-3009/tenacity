@@ -1946,6 +1946,96 @@ errors and the event log renders a version marker as `change add-review → vers
 * Not tested on Postgres or in cluster mode; markers are ordinary events in both stores.
 * No benchmark: a marker is one extra event per change per run.
 
+## E33 — M15: Claude and OpenAI providers, a durable tool loop, MCP tools · checked
+
+* Date: 2026-11-24 23:45 – 2026-11-25 00:05 UTC · LAPTOP-A · Go 1.27.4 · branch
+  `m15/providers` (base `39e6b7b`) · ADR-0028.
+* Raw output in `docs/evidence/e33/`: `checks.txt`, `provider-tool-tests.txt`,
+  `live-openrouter.txt` (the machine name is replaced with LAPTOP-A; no key appears).
+
+This entry records functional checks, not measurements.
+
+**Anthropic provider** (`sdk/agent/anthropic`, 8 tests, fake Messages API).
+* A response with a thinking block, text and a tool call decodes to text, one tool call
+  and usage. Usage is 100 input + 5 cache-write + 50 cache-read = 155 input tokens.
+* On the next turn the assistant message goes back with the thinking block and its
+  signature unchanged, followed by the tool result.
+* Requests carry the refusal fallback opt-in:
+  * for `claude-opus-5-5`: `fallbacks: "default"` and the `server-side-fallback-2026-07-01`
+    beta;
+  * none for `claude-haiku-5-5` or with `NoRefusalFallback`.
+  * The tool schema's `required` and `additionalProperties` are kept, as is `effort`.
+* A mid-output fallback:
+  * the declined attempt's tool call is not returned;
+  * its thinking and tool_use blocks are not echoed (the echoed blocks are
+    `text,fallback,text,tool_use`);
+  * usage sums both attempts: 217 input, 42 output.
+* Error classes, each with exactly one HTTP call (SDK retries off):
+  * 429 and 529 are not billed and retried;
+  * 400, 401 and 404 are not billed and permanent;
+  * 500 is outcome-unknown.
+* Streaming gives the same result as the non-streamed call, including the signature and
+  the tool input assembled from JSON deltas.
+* A stream that goes quiet is aborted after the 200 ms stall timeout as outcome-unknown.
+* Error events in a stream:
+  * `overloaded_error` before output is not billed and retried;
+  * after output began, it is outcome-unknown.
+  * The SDK reports both with HTTP status 200. This was found by the test and fixed
+    by classifying on the error type.
+
+**OpenAI** (`sdk/agent/openai`, 1 test). The request goes to `/chat/completions` with the
+key as a bearer token and `max_completion_tokens` (no `max_tokens`).
+
+**MCP client** (`sdk/agent/mcp`, 3 tests, against `mcptest` over both transports).
+* The tool list arrives over two pages, with names prefixed.
+* Echo returns its text and an embedded resource.
+* An `isError` result and an unknown tool (JSON-RPC error) both come back as model-facing
+  errors, not activity failures.
+* On stdio, the server sends a progress notification and a ping mid-call; both are handled.
+* A crashed stdio server fails the call, and the next call starts a new process.
+* Over HTTP: one `initialize`, then the session ID and `MCP-Protocol-Version` on every
+  request, and an SSE response with a notification before the result.
+
+**End to end** (`TestToolLoop`, `TestMCPToolsInLoop`; real HTTP server; each run 3 times,
+all passed).
+* `TestToolLoop`: one turn asks for four tools.
+  * The results reach the model in order:
+    * `5`;
+    * `ok on retry` (the tool failed once and was retried);
+    * `unknown tool "nope"`;
+    * the payment tool's rejection by a human, with the note.
+  * The payment tool never ran. The model was called twice; the loop reports 2 turns,
+    4 tool calls and the summed usage.
+  * `replay -check` passes on the recorded history.
+* `TestMCPToolsInLoop`:
+  * A workflow lists an MCP server's 3 tools; the model calls two of them.
+  * Each call carries a distinct, non-empty idempotency key in `_meta`.
+  * The tool list is an activity in history. After the MCP server was shut down, the
+    run still replayed with no divergence.
+
+**Live, real model** (`live-openrouter.txt`).
+* Setup: `examples/toolagent` with `baidu/ernie-5.5-flash-preview:free` through
+  OpenRouter. The question was "What is 17.5% of 2,340, plus 3 to the power of 7?".
+* The model asked for `mul` and `pow` in one turn; both activities were scheduled in
+  the same workflow task.
+* It then asked for `add`, and answered "2,596.5". That is correct: 409.5 + 2,187.
+* Totals: 3 model calls, 3 tool calls, 861 + 252 tokens, 20 history events.
+* OpenRouter's `free_model_daily_requests` counter read `used: 0` both before and after
+  the run, so the counter is not used as evidence here.
+
+**Checks** (`checks.txt`). `gofmt -l .` prints nothing; `go vet ./...` and `staticcheck ./...`
+pass; `go test -count=1 ./...` passes in 25 packages.
+
+**Limitations**
+* The Anthropic and OpenAI providers were tested against fake servers only: there are no
+  Anthropic or OpenAI keys on this machine. Their request and response shapes come from
+  the official SDK (Anthropic) and the OpenAI-format client that runs live on OpenRouter.
+* No real MCP server was run: Node.js is not installed here. The fake implements the
+  2025-06-18 subset the client uses.
+* No crash was injected during a live tool loop. Resuming from history is the
+  general activity guarantee (shown for agent runs in E23), not re-measured for this loop.
+* The README and DESIGN edits were made after `checks.txt` ran (documentation only).
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -2096,6 +2186,10 @@ Only claims fully backed by an entry above:
   finish on the old branch, new runs take the new one, and the pre-deploy replay gate
   counts the runs on each version and blocks removing a branch still in use." (E32;
   functional checks.)
+* "Added Claude (official Go SDK) and OpenAI providers, a tool-calling loop in which every
+  model and tool call is a durable step, and MCP servers as tools whose list is recorded
+  for replay; a real model answered a multi-step arithmetic question through it." (E33;
+  functional checks, one live run on a free model.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,

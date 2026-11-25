@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M14 done, M15–M18 planned),
-[docs/ADR/](docs/ADR/) the 27 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M15 done, M16–M18 planned),
+[docs/ADR/](docs/ADR/) the 28 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -125,6 +125,7 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M12 | Ship it | API keys, TLS, `tenacity dev`, Docker image and compose, CI and releases |
 | M13 | Web console | runs, timelines, approvals and system views in the browser |
 | M14 | Workflow versioning | `GetVersion`: change workflow code while old runs are open |
+| M15 | Providers and tools | Claude and OpenAI providers, durable tool loop, MCP servers as tools |
 
 </details>
 
@@ -402,6 +403,32 @@ Model calls stream and heartbeat ([ADR-0022](docs/ADR/0022-streaming-and-llm-hea
 worker's call is retried after `-llm-heartbeat` (10 s), and a call whose stream goes quiet
 is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-stall`.
 
+### Models, tools and MCP (M15)
+
+Providers: `anthropic.Provider` (Claude, on the official Go SDK), `openai.New`, and
+`openrouter.Provider`. `agent.RunTools` is the tool-calling loop as durable steps. Each
+model call and each tool call is recorded, so a crash resumes the loop without repeating
+finished calls. Tools come from Go functions or from MCP servers
+([ADR-0028](docs/ADR/0028-providers-tool-loop-and-mcp.md)):
+
+```go
+// worker
+agent.RegisterLLM(w, &anthropic.Provider{Stream: true})          // ANTHROPIC_API_KEY
+agent.RegisterTool(w, "calculate", calculate)                     // func(ctx, In) (string, error)
+mcp.Register(w, &mcp.Server{Name: "files", Command: "npx", Args: []string{"-y", "@modelcontextprotocol/server-filesystem", "."}})
+
+// workflow
+tools, err := mcp.Tools(ctx, "files")                             // recorded: replay never calls the server
+tools = append(tools, agent.Tool{Spec: calculatorSpec}, agent.Tool{Spec: paySpec, RequireApproval: true})
+res, err := agent.RunTools(ctx, budget, agent.LLMRequest{Model: "claude-opus-5-5", MaxTokens: 4000,
+	Messages: []agent.Message{{Role: "user", Content: question}}}, tools, agent.LoopOptions{})
+```
+
+```bash
+go run ./examples/toolagent worker                        # or -provider openai|openrouter -model ID
+go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 7?"
+```
+
 ## Layout
 
 | Path | What |
@@ -415,7 +442,8 @@ is aborted after `-stall-timeout` (30 s). The gate injects such stalls with `-p-
 | `internal/effector/`, `internal/chaosapp/`, `cmd/chaos/` | mock side-effect ledger, chaos workflow, crash harness |
 | `cmd/fairbench/`, `cmd/timerbench/` | fairness and timer benchmarks |
 | `cmd/bench/` | engine benchmarks: starts/s, dispatch latency, end-to-end, shard scaling |
-| `sdk/agent/`, `sdk/agent/openrouter/` | LLM activities, budgets, approval, trace enrichment; OpenAI-compatible provider |
+| `sdk/agent/`, `sdk/agent/openrouter/` | LLM activities, budgets, approval, tool loop, trace enrichment; OpenAI-compatible provider |
+| `sdk/agent/anthropic/`, `sdk/agent/openai/`, `sdk/agent/mcp/` | Claude on the Messages API, OpenAI, MCP servers as tools |
 | `sdk/debugger/`, `sdk/tracing/` | replay debugger, OpenTelemetry traces from history |
 | `examples/research/`, `cmd/research-agent/` | research agent demo; `drill` fault drills |
 | `cmd/agentgate/` | 1,000-workflow agent acceptance gate |
