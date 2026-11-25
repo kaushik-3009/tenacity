@@ -191,6 +191,10 @@ These are the ones worth telling, each with its evidence entry:
 * **Cluster mode is one machine, shared storage.** It moves shard ownership between
   processes on SQLite files. Postgres puts the data on another machine (E29), but
   cluster mode does not run on it yet, and Postgres was only tested on the same laptop.
+* **Cancel is cooperative, and activities are not told.** `tenacity cancel` (M16, E34)
+  wakes the workflow with `ErrCanceled` so it can clean up; `terminate` closes the run at
+  once. A model call already in flight finishes and is billed, because activities only
+  stop when the run closes and their next heartbeat fails.
 * **Versioning is in the code, not the fleet.** `workflow.GetVersion` (M14, E32) keeps
   old runs on old branches while new runs take new code, and the replay gate counts the
   runs on each version. Old branches must stay in the code until the gate shows no

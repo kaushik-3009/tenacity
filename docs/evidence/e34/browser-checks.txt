@@ -1,0 +1,18 @@
+# Console check, 2026-11-25 ~01:19 UTC, LAPTOP-A, the app's built-in browser (Chromium),
+# against the live server in live-check.txt.
+
+1. Started `tenacity start -type Reminder -id r-ui -input '"Dee"'` (waits an hour on a timer).
+2. Opened http://127.0.0.1:7233/ui/#/run/r-ui. The run page shows a "Stop this run" panel:
+   heading "Stop this run", text "Cancel asks the workflow to stop and lets it clean up.
+   Terminate closes it at once.", a "Reason" text box, buttons "Cancel" and "Terminate".
+3. Typed the reason "no longer needed" and clicked Cancel. About 3 s later (one poll), the page
+   showed:
+   - badge CANCELED; a "Canceled" panel "The workflow stopped after a cancel request." with
+     {"message": "workflow canceled", "type": "Canceled"};
+   - event log (9): ... 4 WorkflowCancelRequested "reason: no longer needed",
+     6 ActivityScheduled "Greet #2 "Dee (reminder canceled: no longer needed)"",
+     7 ActivityCompleted, 9 WorkflowFailed "workflow canceled";
+   - the Stop panel is gone (the run is closed).
+4. Opened http://127.0.0.1:7233/ui/#/?status=TERMINATED. Page text:
+   "All Running Completed Failed Canceled Terminated1" and one row:
+   "r-term Reminder TERMINATED default 4 28 s ago 1.3 s".

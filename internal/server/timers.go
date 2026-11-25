@@ -86,6 +86,7 @@ func (s *Service) fireShard(ctx context.Context, shard int) (int, error) {
 		return 0, err
 	}
 	s.publish(ob)
+	s.m.timersFired.Add(int64(n))
 	return n, nil
 }
 

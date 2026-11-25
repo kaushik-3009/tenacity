@@ -168,16 +168,25 @@ func FromHistory(info Info, history []api.Event, now time.Time, enrich ...Enrich
 		case api.EventMarkerRecorded:
 			root.Events = append(root.Events, Event{Name: "marker " + ev.MarkerName, Time: ev.Time,
 				Attrs: []Attr{{"tenacity.marker.name", ev.MarkerName}, {"tenacity.marker.value", truncate(string(ev.Input), 512)}}})
+		case api.EventWorkflowCancelRequested:
+			root.Events = append(root.Events, Event{Name: "cancel requested", Time: ev.Time, Attrs: []Attr{{"tenacity.cancel.reason", reasonOf(ev)}}})
 		case api.EventWorkflowCompleted, api.EventWorkflowFailed:
 			root.End, open = ev.Time, false
 			status := "completed"
 			if ev.Type == api.EventWorkflowFailed {
 				status = "failed"
-				if ev.Failure != nil {
+				switch {
+				case ev.Failure != nil && ev.Failure.Type == api.FailureCanceled:
+					status = "canceled" // a requested stop, not an error
+				case ev.Failure != nil:
 					root.Error = ev.Failure.Message
 				}
 			}
 			root.Set("tenacity.workflow.status", status)
+		case api.EventWorkflowTerminated:
+			root.End, open = ev.Time, false
+			root.Error = "terminated: " + reasonOf(ev)
+			root.Set("tenacity.workflow.status", "terminated")
 		default:
 			if api.IsTerminal(ev.Type) {
 				root.End, open = ev.Time, false
@@ -205,6 +214,14 @@ func FromHistory(info Info, history []api.Event, now time.Time, enrich ...Enrich
 		e(t, history)
 	}
 	return t, nil
+}
+
+// reasonOf is the reason recorded with a cancel request or termination.
+func reasonOf(ev api.Event) string {
+	if ev.Failure == nil {
+		return ""
+	}
+	return truncate(ev.Failure.Message, 512)
 }
 
 func truncate(s string, n int) string {
@@ -284,9 +301,18 @@ func OTLP(service string, traces ...*Trace) ([]byte, error) {
 // Export posts an OTLP JSON payload to a collector's traces endpoint
 // (e.g. http://localhost:4318/v1/traces).
 func Export(ctx context.Context, endpoint string, payload []byte) error {
+	return ExportWithHeaders(ctx, endpoint, nil, payload)
+}
+
+// ExportWithHeaders is Export with extra request headers, such as a
+// collector's API key.
+func ExportWithHeaders(ctx context.Context, endpoint string, headers map[string]string, payload []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return err
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)

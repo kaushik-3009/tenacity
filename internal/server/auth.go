@@ -127,6 +127,8 @@ func allowed(role Role, method, path string) bool {
 	switch {
 	case role == RoleAdmin:
 		return true
+	case path == "/metrics":
+		return true // counts only, no workflow data: any valid key may scrape
 	case strings.HasPrefix(path, "/v1/admin/"):
 		return false
 	case strings.HasPrefix(path, "/v1/tasks/"):
@@ -135,7 +137,7 @@ func allowed(role Role, method, path string) bool {
 		if method == http.MethodGet {
 			return true // both roles read runs
 		}
-		return role == RoleClient // start and signal
+		return role == RoleClient // start, signal, cancel, terminate
 	}
 	return false
 }

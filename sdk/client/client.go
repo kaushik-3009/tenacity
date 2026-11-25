@@ -318,6 +318,21 @@ func (c *Client) SignalWorkflow(ctx context.Context, workflowID, name string, pa
 	return err
 }
 
+// CancelWorkflow asks the open run of a workflow to stop (ADR-0029). The
+// workflow sees the request in its next task; it closes as CANCELED if it
+// returns workflow.ErrCanceled. Asking twice is a no-op.
+func (c *Client) CancelWorkflow(ctx context.Context, workflowID, reason string) error {
+	_, err := c.do(ctx, http.MethodPost, "/v1/workflows/"+url.PathEscape(workflowID)+"/cancel", api.CancelRequest{Reason: reason}, nil)
+	return err
+}
+
+// TerminateWorkflow closes the open run of a workflow at once as TERMINATED,
+// without running workflow code (ADR-0029).
+func (c *Client) TerminateWorkflow(ctx context.Context, workflowID, reason string) error {
+	_, err := c.do(ctx, http.MethodPost, "/v1/workflows/"+url.PathEscape(workflowID)+"/terminate", api.TerminateRequest{Reason: reason}, nil)
+	return err
+}
+
 // QueueStats is the dispatch-index snapshot of one task queue.
 type QueueStats struct {
 	Added, Duplicates, Popped int

@@ -2036,6 +2036,118 @@ pass; `go test -count=1 ./...` passes in 25 packages.
   general activity guarantee (shown for agent runs in E23), not re-measured for this loop.
 * The README and DESIGN edits were made after `checks.txt` ran (documentation only).
 
+## E34 — M16: cancel and terminate, retention, Prometheus metrics, live trace export · checked
+
+* Date: 2026-11-25 01:03 – 01:25 UTC · LAPTOP-A · Go 1.27.4 · branch `m16/operations`
+  (base `f2d3155`) · ADR-0029.
+* Raw output in `docs/evidence/e34/`: `checks.txt`, `unit.txt`, `e2e.txt`, `postgres.txt`,
+  `live-check.txt`, `browser-checks.txt`. Temporary paths are replaced with `<tmp>`.
+
+This entry records functional checks, not measurements.
+
+**Cancel and terminate** (server and SDK unit tests, `unit.txt`).
+* A cancel request appends one `WorkflowCancelRequested` event with its reason and
+  schedules a workflow task. A second request adds nothing and is not counted.
+* A workflow task that tries to complete without having seen the request is refused
+  (`unhandled_events`) and re-dispatched.
+* Returning the `Canceled` failure after a request closes the run as `CANCELED`. Without
+  a request, it is `FAILED`.
+* Cancelling or terminating a closed run returns `not_running`.
+* Terminate:
+  * closes the run as `TERMINATED` with the reason, and deletes its tasks and timers;
+  * the in-flight activity's heartbeat and completion then get `stale_lease`;
+  * the workflow ID can be started again.
+* In the SDK, after the request:
+  * a blocked `Get`, `Receive`, `Await`, `AwaitWithTimeout` and `Sleep` each return
+    `ErrCanceled`;
+  * a new activity on a cancelable context is not scheduled;
+  * `WithoutCancel` clean-up runs and its activity is scheduled;
+  * a result that arrived in the same batch as the request is returned rather than the
+    error.
+* A terminated history replays as closed with no commands. The cached-execution
+  (sticky) path delivers the request too.
+
+**Retention** (`unit.txt`, `postgres.txt`).
+* With a 24 h retention:
+  * a run closed 25 h ago is deleted, with its history;
+  * a run closed 2 h ago and an open run started 25 h ago are kept.
+* 205 expired runs (more than one 200-run batch) are all deleted in one pass.
+* The store test runs on both backends:
+  * `ListRuns(ClosedBefore)` returns runs oldest-closed first;
+  * `DeleteRun` removes a run's history, tasks and timers;
+  * `DeleteRun` refuses an open run (`ErrConflict`), and a second delete returns
+    `ErrNotFound`.
+  * It passed on SQLite and on Postgres 17. The whole store package also passed against
+    Postgres with the new index.
+
+**Metrics** (`unit.txt`). After a scripted sequence (one activity failure and retry, a
+completion, a termination, a pending timer), `/metrics` shows exact values:
+* 3 runs started; closed 1 COMPLETED and 1 TERMINATED;
+* 3 workflow and 2 activity dispatches;
+* activity attempts: 1 completed, 1 retried;
+* the dispatch-latency histogram count is 2; 1 timer pending.
+* Content type is `text/plain; version=0.0.4`.
+* Histogram buckets are cumulative, and label values are escaped.
+
+**Trace export** (`unit.txt`).
+* The collector refused the first request with 503. The retry delivered both closed
+  runs in one batch:
+  * statuses `completed` and `terminated`;
+  * the configured header on every request;
+  * `tenacity_trace_exports_total{result="exported"} 2`.
+* With a 1-run queue and no collector, 2 of 3 closures were dropped and counted, without
+  blocking.
+
+**End to end** (`TestOperationsEndToEnd`; real HTTP server, 3 shards, a worker, a fake
+collector; 3 runs on SQLite and 1 on Postgres, all passed; `e2e.txt`).
+* Cancelled while its activity ran:
+  * the workflow's clean-up activity ran once, with the reason;
+  * the run closed as `CANCELED`;
+  * the blocked activity was stopped through its heartbeat.
+* Terminated: the run closed as `TERMINATED`, the activity was stopped, and the clean-up
+  did not run.
+* Both histories replay with no divergence.
+* `/metrics` showed both closures.
+* The collector received both traces, including the "cancel requested" span event.
+* Retention (3 s) then deleted both runs.
+
+**Live** (`live-check.txt`, `browser-checks.txt`). The built binaries were run with the
+example worker, `-retention 30s` and the `OTEL_EXPORTER_OTLP_*` variables.
+* `tenacity cancel` on a `Reminder` waiting an hour on a timer:
+  * the workflow woke;
+  * it ran its clean-up `Greet` with the reason;
+  * the run closed as `CANCELED`.
+* `tenacity terminate` closed another `Reminder` after 4 events.
+* A second cancel was refused with `not_running`.
+* The stand-in collector received 3 traces in 2 requests, with root statuses
+  `completed`, `canceled` and `terminated` and the header set. The header's value
+  does not appear in the server log.
+* `/metrics` matched what happened:
+  * 3 started; 1 completed, 1 canceled, 1 terminated;
+  * 7 workflow and 3 activity dispatches;
+  * 3 traces exported, 0 failed or dropped.
+* In the console, the Cancel button on a running `Reminder`:
+  * closed it as `CANCELED`;
+  * the reason showed in the event log;
+  * the Terminated filter listed the terminated run.
+  * `tenacity replay` of that run matched its history.
+* Retention's first pass after the 30 s window (01:19:37) deleted the 3 runs closed
+  before 01:19:07.7. It kept the run closed at 01:19:07.8.
+
+**Checks** (`checks.txt`). `gofmt -l .` prints nothing; `go vet ./...` and
+`staticcheck ./...` pass; `go test -count=1 ./...` passes in 25 packages.
+
+**Limitations**
+* Activities are not told about a cancel request; they stop when the run closes. A model
+  call in flight at a cancel completes and is billed.
+* The collector was a stand-in that parses OTLP/JSON, not an OpenTelemetry Collector or
+  a tracing backend. The payload encoder is the existing one (E21), whose JSON shape is
+  unit-tested but has still not been sent to a real backend.
+* Retention and export were not run under load. Retention's effect on a large database
+  (index use, transaction length) was not measured.
+* Trace export is off in cluster mode, and cluster-mode retention was not run.
+* GitHub Actions did not run (account billing). All checks above ran locally.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -2190,6 +2302,10 @@ Only claims fully backed by an entry above:
   model and tool call is a durable step, and MCP servers as tools whose list is recorded
   for replay; a real model answered a multi-step arithmetic question through it." (E33;
   functional checks, one live run on a free model.)
+* "Added the operations a team needs to run it: cancelling a run so the workflow can clean
+  up, terminating it at once, retention of closed runs, Prometheus metrics, and each
+  finished run's trace sent to an OpenTelemetry collector without ever blocking the
+  server." (E34; functional checks.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,

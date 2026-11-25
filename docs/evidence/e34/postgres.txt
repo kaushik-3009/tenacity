@@ -1,0 +1,15 @@
+$ TENACITY_TEST_POSTGRES=<local dev Postgres, scripts/pg-dev.sh> go test ./internal/store/ -run TestDeleteRunAndClosedBefore -count=1 -v
+--- PASS: TestDeleteRunAndClosedBefore (0.18s)
+    --- PASS: TestDeleteRunAndClosedBefore/sqlite (0.02s)
+    --- PASS: TestDeleteRunAndClosedBefore/postgres (0.16s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/internal/store	0.369s
+
+$ TENACITY_TEST_POSTGRES=<same> go test ./internal/store/ -count=1 -p 1   (whole store package, both backends)
+ok  	github.com/kaushik-3009/tenacity/internal/store	4.472s
+exit=0
+
+$ TENACITY_TEST_BACKEND=postgres TENACITY_TEST_POSTGRES=<same> go test ./test/integration/ -run TestOperationsEndToEnd -count=1 -v
+--- PASS: TestOperationsEndToEnd (3.39s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/test/integration	3.557s

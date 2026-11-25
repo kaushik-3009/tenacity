@@ -467,7 +467,7 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] pending approvals with Approve / Reject and a note; a generic signal form
   - [x] start form; System page (shards, sticky caches, leased tasks) for admin keys
   - [x] key prompt on 401 (key kept per tab), strict CSP, text-only rendering (tested)
-  - Deferred: cancel and terminate (no API yet, M16), a compressed time axis for runs
+  - Deferred: cancel and terminate (no API yet, done in M16), a compressed time axis for runs
     with long waits, streaming instead of polling, dollar budgets on the run page.
 - [x] **M14 Workflow versioning** (done 2026-11-24; ADR-0027, EVIDENCE E32):
   `workflow.GetVersion` markers so old runs keep replaying on old branches while new
@@ -495,8 +495,22 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] `examples/toolagent`; live run on a real model through OpenRouter
   - Deferred: a live run against the Anthropic and OpenAI APIs (no keys here), MCP
     resources and prompts, per-model prices for fallback attempts.
-- [ ] **M16 Operations**: Prometheus metrics, live OpenTelemetry export from the server,
-  cancel and terminate, retention of closed runs.
+- [x] **M16 Operations** (done 2026-11-25; ADR-0029, EVIDENCE E34): Prometheus metrics,
+  live OpenTelemetry export from the server, cancel and terminate, retention of closed
+  runs.
+  - [x] cancel: `WorkflowCancelRequested` result event; `workflow.ErrCanceled` from
+    blocking calls, `WithoutCancel` for clean-up, `CANCELED` status
+  - [x] terminate: `WorkflowTerminated`, run closed with its tasks and timers in one
+    transaction, `TERMINATED` status; heartbeating activities stop
+  - [x] retention: closed runs deleted with their history after `-retention`,
+    oldest first, 200 per transaction; open runs never
+  - [x] `GET /metrics` (Prometheus text format): runs, tasks, attempts, leases,
+    timers, store transactions, dispatch-latency histogram, trace exports
+  - [x] `-otlp-endpoint`: each closed run's trace posted to a collector, batched,
+    bounded queue, never blocking the server
+  - [x] CLI `cancel` and `terminate`, a "Stop this run" panel in the console
+  - Deferred: telling activities about a cancel (heartbeat reply), archiving
+    before deletion, trace export in cluster mode, streaming spans of open runs.
 - [ ] **M17 Schedules and child workflows**: cron-like schedules, child workflows,
   continue-as-new for long-lived agents.
 - [ ] **M18 TypeScript SDK**: workers and clients in TypeScript over the same HTTP API,

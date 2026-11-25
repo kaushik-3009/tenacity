@@ -275,6 +275,8 @@ func split(history []api.Event) (batches []batch, results []api.Event, closed bo
 			if api.IsTerminal(ev.Type) {
 				closed = true
 			}
+		case ev.Type == api.EventWorkflowTerminated:
+			closed = true
 		case api.IsResultEvent(ev.Type):
 			results = append(results, ev)
 		}

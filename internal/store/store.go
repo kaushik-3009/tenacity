@@ -101,6 +101,9 @@ type Timer struct {
 type ListFilter struct {
 	Status api.Status // "" = any
 	Limit  int
+	// ClosedBefore, if set, lists only closed runs with closed_at before it,
+	// oldest-closed first (retention, ADR-0029).
+	ClosedBefore time.Time
 }
 
 // Store is the persistence interface.
@@ -138,6 +141,9 @@ type Tx interface {
 	GetLatestRun(workflowID string) (Run, error)
 	CloseRun(runID string, status api.Status, result json.RawMessage, failure *api.Failure, now time.Time) error
 	SetLastTaskFailure(runID string, f *api.Failure, now time.Time) error
+	// DeleteRun deletes a closed run: its row, history, tasks and timers
+	// (retention, ADR-0029). ErrConflict if the run is still open.
+	DeleteRun(runID string) error
 
 	// AppendEvents assigns contiguous IDs starting at the run's next_event_id,
 	// stamps Time=now, persists the events and advances next_event_id with a

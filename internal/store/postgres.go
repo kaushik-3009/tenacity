@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS workflows (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflows_open_wfid ON workflows(workflow_id) WHERE status = 'RUNNING';
 CREATE INDEX IF NOT EXISTS workflows_wfid_created ON workflows(workflow_id, created_at);
+-- Retention (ADR-0029) deletes closed runs oldest-closed first.
+CREATE INDEX IF NOT EXISTS workflows_closed ON workflows(closed_at) WHERE closed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS events (
   run_id     TEXT NOT NULL,
@@ -519,7 +521,10 @@ func (p *Postgres) ListRuns(ctx context.Context, f ListFilter) ([]Run, error) {
 		f.Limit = 100
 	}
 	q, args := `SELECT `+runCols+` FROM workflows ORDER BY created_at DESC LIMIT $1`, []any{f.Limit}
-	if f.Status != "" {
+	switch {
+	case !f.ClosedBefore.IsZero():
+		q, args = `SELECT `+runCols+` FROM workflows WHERE closed_at IS NOT NULL AND closed_at < $1 ORDER BY closed_at LIMIT $2`, []any{f.ClosedBefore.UnixNano(), f.Limit}
+	case f.Status != "":
 		q, args = `SELECT `+runCols+` FROM workflows WHERE status = $1 ORDER BY created_at DESC LIMIT $2`, []any{string(f.Status), f.Limit}
 	}
 	rows, err := p.rpool.Query(ctx, q, args...)
@@ -826,6 +831,23 @@ func (t *pgTx) UpdateTask(task Task) error {
 func (t *pgTx) DeleteTask(id int64) error {
 	_, err := t.tx.Exec(bg, `DELETE FROM tasks WHERE task_id = $1`, id)
 	return err
+}
+
+func (t *pgTx) DeleteRun(runID string) error {
+	r, err := t.GetRun(runID)
+	if err != nil {
+		return err
+	}
+	if r.Status == api.StatusRunning {
+		return ErrConflict
+	}
+	for _, q := range []string{`DELETE FROM events WHERE run_id = $1`, `DELETE FROM tasks WHERE run_id = $1`,
+		`DELETE FROM timers WHERE run_id = $1`, `DELETE FROM workflows WHERE run_id = $1`} {
+		if _, err := t.tx.Exec(bg, q, runID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *pgTx) DeleteRunTasks(runID string) error {

@@ -1,0 +1,12 @@
+$ go test ./test/integration/ -run "TestOperationsEndToEnd|TestToolLoop|TestMCPToolsInLoop" -count=3 -v  (PASS/FAIL lines)
+--- PASS: TestOperationsEndToEnd (3.37s)
+--- PASS: TestToolLoop (0.13s)
+--- PASS: TestMCPToolsInLoop (0.12s)
+--- PASS: TestOperationsEndToEnd (3.35s)
+--- PASS: TestToolLoop (0.10s)
+--- PASS: TestMCPToolsInLoop (0.10s)
+--- PASS: TestOperationsEndToEnd (3.24s)
+--- PASS: TestToolLoop (0.10s)
+--- PASS: TestMCPToolsInLoop (0.08s)
+PASS
+ok  	github.com/kaushik-3009/tenacity/test/integration	10.737s

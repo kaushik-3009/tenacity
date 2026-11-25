@@ -45,6 +45,43 @@ type ActivityOptions struct {
 type wctx struct {
 	env  *env
 	opts ActivityOptions
+	// noCancel: blocking calls ignore a cancel request (WithoutCancel).
+	noCancel bool
+}
+
+// ErrCanceled is returned by blocking calls (Future.Get, Receive, Await,
+// Sleep) once the run has been asked to stop, and by ExecuteActivity and
+// NewTimer futures created after that (ADR-0029). A workflow that returns it
+// (or an error wrapping it) closes as CANCELED. Use WithoutCancel for
+// clean-up steps that must still run.
+var ErrCanceled = errors.New("workflow canceled")
+
+// IsCanceled reports whether the run has been asked to stop.
+func IsCanceled(ctx Context) bool { return ctx.impl().env.canceled }
+
+// CancelReason is the reason given with the cancel request, if any.
+func CancelReason(ctx Context) string { return ctx.impl().env.cancelReason }
+
+// WithoutCancel returns a derived context whose blocking calls and new
+// activities and timers ignore a cancel request, for clean-up after
+// ErrCanceled (release a hold, write a partial result).
+func WithoutCancel(ctx Context) Context {
+	c := *ctx.impl()
+	c.noCancel = true
+	return &c
+}
+
+// canceled reports whether calls on this context should stop.
+func (c *wctx) canceled() bool { return c.env.canceled && !c.noCancel }
+
+// wait blocks until ready() or, for a cancelable context, a cancel request.
+// It returns ErrCanceled if it stopped waiting because of the request.
+func (c *wctx) wait(ready func() bool) error {
+	c.env.disp.block(func() bool { return ready() || c.canceled() })
+	if !ready() {
+		return ErrCanceled
+	}
+	return nil
 }
 
 func (c *wctx) impl() *wctx { return c }
@@ -96,7 +133,9 @@ func (f *future) settle(raw json.RawMessage, err error) {
 }
 
 func (f *future) Get(ctx Context, valuePtr any) error {
-	ctx.impl().env.disp.block(f.IsReady)
+	if err := ctx.impl().wait(f.IsReady); err != nil {
+		return err
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -153,6 +192,10 @@ func ExecuteActivity(ctx Context, name string, input any) Future {
 	c := ctx.impl()
 	e := c.env
 	f := &future{}
+	if c.canceled() {
+		f.settle(nil, ErrCanceled)
+		return f
+	}
 	raw, err := marshalInput(input)
 	if err != nil {
 		f.settle(nil, fmt.Errorf("encode input of activity %s: %w", name, err))
@@ -173,8 +216,13 @@ func ExecuteActivity(ctx Context, name string, input any) Future {
 // when it fires. The timer survives worker and server restarts. A duration
 // <= 0 returns an already-ready future and records nothing.
 func NewTimer(ctx Context, d time.Duration) Future {
-	e := ctx.impl().env
+	c := ctx.impl()
+	e := c.env
 	f := &future{}
+	if c.canceled() {
+		f.settle(nil, ErrCanceled)
+		return f
+	}
 	if d <= 0 {
 		f.settle(nil, nil)
 		return f
@@ -203,6 +251,9 @@ func failureOf(err error) *api.Failure {
 	var f *api.Failure
 	if errors.As(err, &f) {
 		return f
+	}
+	if errors.Is(err, ErrCanceled) {
+		return &api.Failure{Type: api.FailureCanceled, Message: err.Error()}
 	}
 	return &api.Failure{Type: api.FailureApplication, Message: err.Error()}
 }
@@ -246,7 +297,9 @@ func (c *signalChan) ReceiveAsync(valuePtr any) (bool, error) {
 }
 
 func (c *signalChan) Receive(ctx Context, valuePtr any) error {
-	c.env.disp.block(func() bool { return c.Len() > 0 })
+	if err := ctx.impl().wait(func() bool { return c.Len() > 0 }); err != nil {
+		return err
+	}
 	_, err := c.ReceiveAsync(valuePtr)
 	return err
 }
@@ -254,8 +307,7 @@ func (c *signalChan) Receive(ctx Context, valuePtr any) error {
 // Await blocks until cond() is true. cond is re-evaluated whenever the
 // workflow makes progress (a result, timer or signal is delivered).
 func Await(ctx Context, cond func() bool) error {
-	ctx.impl().env.disp.block(cond)
-	return nil
+	return ctx.impl().wait(cond)
 }
 
 // AwaitWithTimeout blocks until cond() is true or d elapses (durable timer).
@@ -266,8 +318,13 @@ func AwaitWithTimeout(ctx Context, d time.Duration, cond func() bool) (bool, err
 	if cond() {
 		return true, nil
 	}
+	if ctx.impl().canceled() {
+		return false, ErrCanceled
+	}
 	timer := NewTimer(ctx, d)
-	ctx.impl().env.disp.block(func() bool { return cond() || timer.IsReady() })
+	if err := ctx.impl().wait(func() bool { return cond() || timer.IsReady() }); err != nil {
+		return false, err
+	}
 	return cond(), nil
 }
 

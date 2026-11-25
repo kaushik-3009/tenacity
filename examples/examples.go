@@ -3,6 +3,7 @@ package examples
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ func Register(w *worker.Worker) {
 
 	worker.RegisterWorkflow(w, "FanOut", FanOut)
 	worker.RegisterActivity(w, "Square", Square)
+
+	worker.RegisterWorkflow(w, "Reminder", Reminder)
 }
 
 // Greeting runs two activities in sequence.
@@ -93,3 +96,27 @@ func FanOut(ctx workflow.Context, n int) (int, error) {
 }
 
 func Square(_ context.Context, x int) (int, error) { return x * x, nil }
+
+// Reminder waits an hour on a durable timer, then greets name. It shows
+// cancellation (ADR-0029): `tenacity cancel ID` wakes the wait with
+// workflow.ErrCanceled, the workflow records a note on a context that ignores
+// the request, and the run closes as CANCELED. `tenacity terminate ID` closes
+// it at once instead, without running this code.
+func Reminder(ctx workflow.Context, name string) (string, error) {
+	err := workflow.Sleep(ctx, time.Hour)
+	if errors.Is(err, workflow.ErrCanceled) {
+		clean := workflow.WithoutCancel(ctx)
+		var note string
+		if err := workflow.ExecuteActivity(clean, "Greet", name+" (reminder canceled: "+workflow.CancelReason(ctx)+")").Get(clean, &note); err != nil {
+			return "", err
+		}
+		workflow.Log(ctx, "reminder canceled", "note", note)
+		return "", err
+	}
+	if err != nil {
+		return "", err
+	}
+	var g string
+	err = workflow.ExecuteActivity(ctx, "Greet", name).Get(ctx, &g)
+	return g, err
+}

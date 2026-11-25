@@ -203,11 +203,15 @@ const (
 	opSignal
 	opReap
 	opFireTimers
+	opCancel
+	opTerminate
+	opRetention
 	numOps
 )
 
 var opNames = [numOps]string{"start", "lease_workflow_task", "lease_activity_task", "complete_workflow_task",
-	"fail_workflow_task", "complete_activity_task", "fail_activity_task", "heartbeat", "signal", "reap", "fire_timers"}
+	"fail_workflow_task", "complete_activity_task", "fail_activity_task", "heartbeat", "signal", "reap", "fire_timers",
+	"cancel", "terminate", "retention"}
 
 func (o txOp) String() string { return opNames[o] }
 

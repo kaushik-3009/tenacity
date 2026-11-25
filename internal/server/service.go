@@ -51,6 +51,11 @@ type Config struct {
 	// ScanInterval is how often shards are scanned to repair the in-memory
 	// dispatch index (it is also scanned once at startup).
 	ScanInterval time.Duration
+	// Retention: closed runs older than this are deleted with their history
+	// (ADR-0029). 0 keeps them forever.
+	Retention time.Duration
+	// RetentionInterval is how often expired runs are looked for (default 1m).
+	RetentionInterval time.Duration
 	// Seed seeds backoff jitter so tests are reproducible.
 	Seed   int64
 	Logger *slog.Logger
@@ -89,6 +94,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ScanInterval == 0 {
 		c.ScanInterval = 5 * time.Second
+	}
+	if c.RetentionInterval == 0 {
+		c.RetentionInterval = time.Minute
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
@@ -166,6 +174,9 @@ type Service struct {
 	ops [numOps]atomic.Int64 // transactions per operation (StoreStats)
 
 	sticky stickyRuns // which worker caches which run (ADR-0023)
+
+	m   metrics   // Prometheus counters (metrics.go, ADR-0029)
+	exp *exporter // live trace export, nil if off (export.go)
 }
 
 // New builds a Service over shards (shard i = shards[i]).
@@ -304,6 +315,7 @@ func (s *Service) StartWorkflow(ctx context.Context, req api.StartWorkflowReques
 		return api.StartWorkflowResponse{}, mapErr(err)
 	}
 	s.publish(ob)
+	s.m.started.Add(1)
 	return api.StartWorkflowResponse{RunID: run.RunID}, nil
 }
 
@@ -366,6 +378,9 @@ func (s *Service) PollWorkflowTask(ctx context.Context, req api.PollRequest) (*a
 		out = wt
 		return wt != nil, err
 	})
+	if out != nil {
+		s.m.dispatched[0].Add(1)
+	}
 	return out, mapErr(err)
 }
 
@@ -407,6 +422,10 @@ func (s *Service) PollActivityTask(ctx context.Context, req api.PollRequest) (*a
 		out = at
 		return at != nil, err
 	})
+	if out != nil {
+		s.m.dispatched[1].Add(1)
+		s.m.dispatchLatency.observe(out.DispatchedAt.Sub(out.VisibleAt))
+	}
 	return out, mapErr(err)
 }
 
@@ -534,9 +553,11 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	var ob outbox
 	var startedTimer, rejected, recorded, closed bool
 	var runID string
+	var closedRun store.Run // set when this task closed the run
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, opCompleteWorkflow, func(tx store.Tx, localID int64) error {
 		ob, startedTimer, rejected, recorded, closed, runID = nil, false, false, false, false, ""
+		closedRun = store.Run{}
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -643,7 +664,20 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 			status := api.StatusCompleted
 			if terminal.Type == api.CommandFailWorkflow {
 				status = api.StatusFailed
+				// A workflow that stops with ErrCanceled after a cancel request
+				// is canceled, not failed (ADR-0029).
+				if terminal.Failure != nil && terminal.Failure.Type == api.FailureCanceled {
+					asked, err := tx.HasEventsAfter(run.RunID, 0, []api.EventType{api.EventWorkflowCancelRequested})
+					if err != nil {
+						return err
+					}
+					if asked {
+						status = api.StatusCanceled
+					}
+				}
 			}
+			closedRun = run
+			closedRun.Status = status
 			if err := tx.CloseRun(run.RunID, status, terminal.Result, terminal.Failure, now); err != nil {
 				return err
 			}
@@ -695,6 +729,9 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	if err != nil {
 		return mapErr(err)
 	}
+	if closedRun.RunID != "" {
+		s.runClosed(shard, closedRun)
+	}
 	switch {
 	case closed || rejected:
 		s.sticky.drop(runID)
@@ -743,6 +780,7 @@ func (s *Service) SignalWorkflow(ctx context.Context, workflowID string, req api
 		return mapErr(err)
 	}
 	s.publish(ob)
+	s.m.signals.Add(1)
 	return nil
 }
 
@@ -773,6 +811,7 @@ func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTask
 		return mapErr(err)
 	}
 	s.publish(ob)
+	s.m.wfTaskFailures.Add(1)
 	return nil
 }
 
@@ -780,9 +819,11 @@ func (s *Service) FailWorkflowTask(ctx context.Context, req api.FailWorkflowTask
 func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActivityTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
+	var recorded bool
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, opCompleteActivity, func(tx store.Tx, localID int64) error {
 		ob = nil
+		recorded = false
 		task, err := leasedTask(tx, store.KindActivity, localID, req.LeaseToken)
 		if err != nil {
 			return err
@@ -804,6 +845,7 @@ func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActi
 		}}); err != nil {
 			return err
 		}
+		recorded = true
 		if err := tx.DeleteTask(task.ID); err != nil {
 			return err
 		}
@@ -815,6 +857,9 @@ func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActi
 		return mapErr(err)
 	}
 	s.publish(ob)
+	if recorded {
+		s.m.actCompleted.Add(1)
+	}
 	return nil
 }
 
@@ -822,6 +867,7 @@ func (s *Service) CompleteActivityTask(ctx context.Context, req api.CompleteActi
 func (s *Service) FailActivityTask(ctx context.Context, req api.FailActivityTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
+	var out failOutcome
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, opFailActivity, func(tx store.Tx, localID int64) error {
 		ob = nil
@@ -829,28 +875,30 @@ func (s *Service) FailActivityTask(ctx context.Context, req api.FailActivityTask
 		if err != nil {
 			return err
 		}
-		return s.applyActivityFailure(tx, shard, task, req.Failure, now, &ob)
+		out, err = s.applyActivityFailure(tx, shard, task, req.Failure, now, &ob)
+		return err
 	})
 	if err != nil {
 		return mapErr(err)
 	}
 	s.publish(ob)
+	s.m.countFailure(out)
 	return nil
 }
 
 // applyActivityFailure is shared by explicit failures and lease expiry.
 // Tasks it makes visible are added to ob.
-func (s *Service) applyActivityFailure(tx store.Tx, shard int, task store.Task, f api.Failure, now time.Time, ob *outbox) error {
+func (s *Service) applyActivityFailure(tx store.Tx, shard int, task store.Task, f api.Failure, now time.Time, ob *outbox) (failOutcome, error) {
 	run, err := tx.GetRun(task.RunID)
 	if err != nil {
-		return err
+		return failNone, err
 	}
 	if run.Status != api.StatusRunning {
-		return tx.DeleteTask(task.ID)
+		return failNone, tx.DeleteTask(task.ID)
 	}
 	var sch activitySchedule
 	if err := json.Unmarshal(task.Payload, &sch); err != nil {
-		return err
+		return failNone, err
 	}
 	p := sch.RetryPolicy
 	canRetry := !f.NonRetryable && (p.MaximumAttempts < 0 || task.Attempt < p.MaximumAttempts)
@@ -861,26 +909,26 @@ func (s *Service) applyActivityFailure(tx store.Tx, shard int, task store.Task, 
 			Type: api.EventActivityAttemptFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
 			Attempt: task.Attempt, Failure: &f,
 		}}); err != nil {
-			return err
+			return failNone, err
 		}
 		delay := Backoff(p, task.Attempt, s.jitter())
 		task.Attempt++
 		task.LeaseOwner, task.LeaseExpiresAt, task.VisibleAt = "", time.Time{}, now.Add(delay)
 		ob.add(shard, task)
-		return tx.UpdateTask(task)
+		return failRetried, tx.UpdateTask(task)
 	}
 	if _, err := tx.AppendEvents(run.RunID, now, []api.Event{{
 		Type: api.EventActivityFailed, Seq: sch.Seq, ActivityName: sch.ActivityName,
 		Attempt: task.Attempt, Failure: &f,
 	}}); err != nil {
-		return err
+		return failNone, err
 	}
 	if err := tx.DeleteTask(task.ID); err != nil {
-		return err
+		return failNone, err
 	}
 	id, created, err := tx.EnsureWorkflowTask(run, now)
 	ob.addNewWorkflowTask(shard, run, id, created, now)
-	return err
+	return failFinal, err
 }
 
 // RecordActivityHeartbeat extends an activity lease by one heartbeat
@@ -959,8 +1007,10 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 	now := s.clk.Now()
 	var ob outbox
 	var n int
+	var outs []failOutcome
 	err := s.tx(ctx, shard, opReap, func(tx store.Tx) error {
 		ob = nil
+		outs = outs[:0]
 		expired, err := tx.ExpiredLeases(now, 256)
 		if err != nil {
 			return err
@@ -984,9 +1034,11 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 				if err := json.Unmarshal(t.Payload, &sch); err == nil && !now.Before(t.StartedAt.Add(sch.StartToCloseTimeout)) {
 					f = api.Failure{Type: api.FailureTimeout, Message: fmt.Sprintf("attempt by %q exceeded start-to-close %v", t.LeaseOwner, sch.StartToCloseTimeout)}
 				}
-				if err := s.applyActivityFailure(tx, shard, t, f, now, &ob); err != nil {
+				out, err := s.applyActivityFailure(tx, shard, t, f, now, &ob)
+				if err != nil {
 					return err
 				}
+				outs = append(outs, out)
 			}
 		}
 		return nil
@@ -995,6 +1047,10 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 		return 0, err
 	}
 	s.publish(ob)
+	for _, o := range outs {
+		s.m.countFailure(o)
+	}
+	s.m.leasesExpired.Add(int64(n))
 	return n, nil
 }
 
