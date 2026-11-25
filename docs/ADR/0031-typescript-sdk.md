@@ -109,9 +109,10 @@ explicitly. JavaScript has no threads to park, but it has `async`/`await`.
   CPU on long histories (E28 measured up to 3.5× for Go). The worker polls
   without `sticky`, so the server sends full histories, and a tail is handled by
   fetching the rest.
-* Type checking (`tsc`) is wired into `npm run typecheck` and CI but was not run
-  here: no TypeScript compiler was installed. Node's type stripping checks syntax
-  only.
+* Node's type stripping checks syntax only, so types are checked separately:
+  `npm run typecheck` (TypeScript 5.9 with `@types/node` 24) runs in CI and passes
+  with strict settings (E36). It is a development dependency only; using the SDK
+  still needs no install.
 
 ## Alternatives
 * **Run workflow code in a separate isolate (`vm` or worker threads) with patched

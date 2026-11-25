@@ -2236,7 +2236,7 @@ and `staticcheck ./...` pass; `go test -count=1 ./...` passed twice in 26 packag
 * Date: 2026-11-25 05:00 – 05:40 UTC · LAPTOP-A · Go 1.27.4 · Node v26.13.1 · branch
   `m18/typescript-sdk` (base `48a60da`) · ADR-0031.
 * Raw output in `docs/evidence/e36/`: `checks.txt`, `go-test-1.txt`, `go-test-2.txt`,
-  `ts-test.txt`, `go-conformance.txt`, `fixtures.txt`, `live.txt`. The recorded
+  `ts-test.txt`, `tsc.txt`, `go-conformance.txt`, `fixtures.txt`, `live.txt`. The recorded
   histories themselves are `sdk-ts/test/fixtures/go.json` and `ts.json`. Worker IDs in
   them were replaced by `go-worker` and `ts-worker`, because the default ID contains the
   host name.
@@ -2303,15 +2303,21 @@ failed.
 * The live `-check` output does not print run IDs, so the live run does not show the fix
   by itself.
 
-**Checks** (`checks.txt`, `go-test-*.txt`).
+**Checks** (`checks.txt`, `go-test-*.txt`, `tsc.txt`).
 * `gofmt -l .` prints nothing; `go vet ./...` and `staticcheck ./...` pass.
 * `go test -count=1 ./...` passed twice, with 27 packages ok.
 * `examples` now includes `TestConformanceFixtures`.
+* **Type check.** `tsc --noEmit -p .` (TypeScript 5.9.3, `@types/node` 24, strict,
+  `noUncheckedIndexedAccess`) reports 0 errors on the first run.
+  * It covers all 14 files: `src/`, `examples/` and `test/`.
+  * Negative control: a test file that assigns a `Promise<RunInfo>` to a `number`
+    fails with TS2322 (exit 2), and was then deleted.
+  * The packages were installed with `--no-save` into the git-ignored
+    `node_modules/` and removed afterwards.
 
 **Limitations**
-* **`tsc` was not run**, because no TypeScript compiler is installed here. Node's type
-  stripping checks syntax only, so type errors would not show. The CI job that
-  type-checks has not run either (account billing).
+* The CI job that runs the TypeScript tests and the type check has not run on
+  GitHub (account billing).
 * **Conformance covers the example workflows only.** It does not cover:
   * a "first of several" race whose results land in one task, which resolves
     differently in each SDK (ADR-0031);

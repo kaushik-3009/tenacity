@@ -1,0 +1,24 @@
+$ npm install --no-save --no-package-lock --ignore-scripts typescript@5.9 @types/node@24
+$ tsc --version
+Version 5.9.3
+$ tsc --noEmit -p .
+(exit 0)
+$ tsc --noEmit -p . --listFilesOnly   (project files only)
+sdk-ts/src/api.ts
+sdk-ts/src/workflow.ts
+sdk-ts/src/activity.ts
+sdk-ts/src/client.ts
+sdk-ts/src/replay.ts
+sdk-ts/src/worker.ts
+sdk-ts/src/index.ts
+sdk-ts/examples/examples.ts
+sdk-ts/test/conformance/record.ts
+sdk-ts/test/conformance.test.ts
+sdk-ts/test/hb.ts
+sdk-ts/test/replay.test.ts
+sdk-ts/test/worker.test.ts
+sdk-ts/examples/worker.ts
+
+# Negative control: test/zz-control.ts assigning client.describe() (a Promise<RunInfo>) to a number
+test/zz-control.ts(2,7): error TS2322: Type 'Promise<RunInfo>' is not assignable to type 'number'.
+(exit 2)
