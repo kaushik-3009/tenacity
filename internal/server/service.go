@@ -56,6 +56,9 @@ type Config struct {
 	Retention time.Duration
 	// RetentionInterval is how often expired runs are looked for (default 1m).
 	RetentionInterval time.Duration
+	// ScheduleInterval is how often each shard looks for due schedules
+	// (ADR-0030, default 1s). Fires land within about this much of their time.
+	ScheduleInterval time.Duration
 	// Seed seeds backoff jitter so tests are reproducible.
 	Seed   int64
 	Logger *slog.Logger
@@ -94,6 +97,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ScanInterval == 0 {
 		c.ScanInterval = 5 * time.Second
+	}
+	if c.ScheduleInterval == 0 {
+		c.ScheduleInterval = time.Second
 	}
 	if c.RetentionInterval == 0 {
 		c.RetentionInterval = time.Minute
@@ -165,6 +171,8 @@ type Service struct {
 	// timerWake[i] is poked when shard i gets a new timer, so its timer loop
 	// re-reads the earliest fire_at instead of sleeping past it.
 	timerWake []chan struct{}
+	// transferWake[i] is poked when shard i gets a transfer task (ADR-0030).
+	transferWake []chan struct{}
 
 	// Cluster mode (cluster.go): owned[i] = this node serves shard i.
 	// nil = single-node mode, every shard served.
@@ -185,15 +193,15 @@ func New(shards []store.Store, clk clock.Clock, cfg Config) *Service {
 		panic(fmt.Sprintf("server.New: %d shards (want 1..%d)", len(shards), store.MaxShards))
 	}
 	cfg = cfg.withDefaults()
-	wake := make([]chan struct{}, len(shards))
+	wake, twake := make([]chan struct{}, len(shards)), make([]chan struct{}, len(shards))
 	for i := range wake {
-		wake[i] = make(chan struct{}, 1)
+		wake[i], twake[i] = make(chan struct{}, 1), make(chan struct{}, 1)
 	}
 	return &Service{
 		shards: shards, clk: clk, cfg: cfg, log: cfg.Logger,
 		rng:       mrand.New(mrand.NewSource(cfg.Seed)),
 		match:     matching.New(cfg.Scheduling, cfg.TenantWeights, clk.Now),
-		timerWake: wake,
+		timerWake: wake, transferWake: twake,
 	}
 }
 
@@ -551,12 +559,12 @@ func (s *Service) onTaskShard(ctx context.Context, globalID int64, op txOp, fn f
 func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWorkflowTaskRequest) error {
 	now := s.clk.Now()
 	var ob outbox
-	var startedTimer, rejected, recorded, closed bool
+	var startedTimer, rejected, recorded, closed, transfers, continued bool
 	var runID string
 	var closedRun store.Run // set when this task closed the run
 	shard, _, _ := s.splitTaskID(req.TaskID)
 	err := s.onTaskShard(ctx, req.TaskID, opCompleteWorkflow, func(tx store.Tx, localID int64) error {
-		ob, startedTimer, rejected, recorded, closed, runID = nil, false, false, false, false, ""
+		ob, startedTimer, rejected, recorded, closed, transfers, continued, runID = nil, false, false, false, false, false, false, ""
 		closedRun = store.Run{}
 		task, err := leasedTask(tx, store.KindWorkflow, localID, req.LeaseToken)
 		if err != nil {
@@ -578,7 +586,9 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 		events := []api.Event{{Type: api.EventWorkflowTaskCompleted, SeenEventID: req.SeenEventID, WorkerID: req.WorkerID}}
 		var schedules []activitySchedule
 		var timers []store.Timer
+		var children []api.Event // ChildWorkflowScheduled events (ADR-0030)
 		var terminal *api.Command
+		var next *store.Run // the run a ContinueAsNew command starts
 		for i, cmd := range req.Commands {
 			if terminal != nil {
 				return api.Errorf(api.CodeBadRequest, "command %d follows a terminal command", i)
@@ -625,6 +635,35 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 					return api.Errorf(api.CodeBadRequest, "command %d: marker value is not JSON", i)
 				}
 				events = append(events, api.Event{Type: api.EventMarkerRecorded, MarkerName: cmd.MarkerName, Input: cmd.Input})
+			case api.CommandStartChildWorkflow:
+				if cmd.Seq < 1 || cmd.ChildWorkflowID == "" || cmd.WorkflowType == "" {
+					return api.Errorf(api.CodeBadRequest, "command %d: child workflow needs seq >= 1, a workflow ID and a type", i)
+				}
+				if len(cmd.Input) > 0 && !json.Valid(cmd.Input) {
+					return api.Errorf(api.CodeBadRequest, "command %d: child input is not JSON", i)
+				}
+				ev := api.Event{Type: api.EventChildWorkflowScheduled, Seq: cmd.Seq, ChildWorkflowID: cmd.ChildWorkflowID,
+					WorkflowType: cmd.WorkflowType, TaskQueue: cmd.TaskQueue, Input: cmd.Input}
+				if ev.TaskQueue == "" {
+					ev.TaskQueue = run.TaskQueue
+				}
+				children = append(children, ev)
+				events = append(events, ev)
+			case api.CommandContinueAsNew:
+				if len(cmd.Input) > 0 && !json.Valid(cmd.Input) {
+					return api.Errorf(api.CodeBadRequest, "command %d: continue-as-new input is not JSON", i)
+				}
+				terminal = &req.Commands[i]
+				next = &store.Run{RunID: newRunID(), WorkflowID: run.WorkflowID, Tenant: run.Tenant, WorkflowType: cmd.WorkflowType,
+					TaskQueue: cmd.TaskQueue, Status: api.StatusRunning, NextEventID: 1, CreatedAt: after(run.CreatedAt, now), Parent: run.Parent}
+				if next.WorkflowType == "" {
+					next.WorkflowType = run.WorkflowType
+				}
+				if next.TaskQueue == "" {
+					next.TaskQueue = run.TaskQueue
+				}
+				events = append(events, api.Event{Type: api.EventWorkflowContinuedAsNew, NewRunID: next.RunID,
+					WorkflowType: next.WorkflowType, TaskQueue: next.TaskQueue, Input: cmd.Input})
 			case api.CommandCompleteWorkflow:
 				terminal = &req.Commands[i]
 				events = append(events, api.Event{Type: api.EventWorkflowCompleted, Result: cmd.Result})
@@ -660,6 +699,61 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 			return err
 		}
 
+		// Child workflows start on their own shards, through transfer tasks
+		// (ADR-0030); a child whose start was recorded is started even if
+		// this task also closes the run. Cluster mode cannot reach other
+		// nodes' shards yet, so there the start fails at once.
+		var refused []api.Event
+		for _, ch := range children {
+			if s.owned != nil {
+				refused = append(refused, api.Event{Type: api.EventChildWorkflowFailed, Seq: ch.Seq, ChildWorkflowID: ch.ChildWorkflowID,
+					WorkflowType: ch.WorkflowType, Failure: &api.Failure{Type: api.FailureChildStart,
+						Message: "child workflows are not supported in cluster mode yet", NonRetryable: true}})
+				continue
+			}
+			start := api.StartWorkflowRequest{WorkflowID: ch.ChildWorkflowID, WorkflowType: ch.WorkflowType,
+				TaskQueue: ch.TaskQueue, Tenant: run.Tenant, Input: ch.Input}
+			if err := addTransfer(tx, run.Tenant, transfer{Kind: xStartChild, Start: &start,
+				Parent: &api.ParentRef{WorkflowID: run.WorkflowID, RunID: run.RunID, Seq: ch.Seq}}, now); err != nil {
+				return err
+			}
+			transfers = true
+		}
+		if len(refused) > 0 && terminal == nil {
+			if _, err := tx.AppendEvents(run.RunID, now, refused); err != nil {
+				return err
+			}
+			newResults = true
+		}
+
+		if next != nil {
+			// Continue-as-new: close this run and start the next one in the
+			// same transaction (same workflow ID, so the same shard).
+			continued = true
+			closedRun = run
+			closedRun.Status = api.StatusContinuedAsNew
+			if err := tx.CloseRun(run.RunID, api.StatusContinuedAsNew, nil, nil, now); err != nil {
+				return err
+			}
+			if err := tx.DeleteRunTimers(run.RunID); err != nil {
+				return err
+			}
+			if err := tx.DeleteRunTasks(run.RunID); err != nil {
+				return err
+			}
+			if err := tx.InsertRun(*next); err != nil {
+				return err
+			}
+			if _, err := tx.AppendEvents(next.RunID, now, []api.Event{{Type: api.EventWorkflowStarted,
+				WorkflowType: next.WorkflowType, TaskQueue: next.TaskQueue, Input: terminal.Input,
+				ContinuedFromRunID: run.RunID, Parent: next.Parent}}); err != nil {
+				return err
+			}
+			id, created, err := tx.EnsureWorkflowTask(*next, now)
+			ob.addNewWorkflowTask(shard, *next, id, created, now)
+			return err
+		}
+
 		if terminal != nil {
 			status := api.StatusCompleted
 			if terminal.Type == api.CommandFailWorkflow {
@@ -681,6 +775,11 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 			if err := tx.CloseRun(run.RunID, status, terminal.Result, terminal.Failure, now); err != nil {
 				return err
 			}
+			notified, err := notifyParent(tx, run, status, terminal.Result, terminal.Failure, now)
+			if err != nil {
+				return err
+			}
+			transfers = transfers || notified
 			// Outstanding activities and timers of a closed run are abandoned (I2).
 			if err := tx.DeleteRunTimers(run.RunID); err != nil {
 				return err
@@ -744,6 +843,12 @@ func (s *Service) CompleteWorkflowTask(ctx context.Context, req api.CompleteWork
 	}
 	if startedTimer {
 		s.wakeTimers(shard)
+	}
+	if transfers {
+		s.wakeTransfers(shard)
+	}
+	if continued {
+		s.m.started.Add(1)
 	}
 	return nil
 }
@@ -1028,6 +1133,13 @@ func (s *Service) reapShard(ctx context.Context, shard int) (int, error) {
 					return err
 				}
 				ob.add(shard, t)
+			case store.KindTransfer:
+				// The transfer loop died mid-step (ADR-0030); the step is
+				// idempotent, so make it due again.
+				t.LeaseOwner, t.LeaseExpiresAt = "", time.Time{}
+				if err := tx.UpdateTask(t); err != nil {
+					return err
+				}
 			case store.KindActivity:
 				f := api.Failure{Type: api.FailureHeartbeat, Message: fmt.Sprintf("no heartbeat from %q within heartbeat timeout", t.LeaseOwner)}
 				var sch activitySchedule

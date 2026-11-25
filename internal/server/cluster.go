@@ -89,6 +89,9 @@ func (s *Service) scanShard(ctx context.Context, shard int) (int, error) {
 	}
 	added := 0
 	for _, t := range tasks {
+		if t.Kind == store.KindTransfer {
+			continue // done by the transfer loop, never polled
+		}
 		if s.match.Add(string(t.Kind), t.TaskQueue, matching.Ref{Shard: shard, TaskID: t.ID, Tenant: t.Tenant, VisibleAt: t.VisibleAt}) {
 			added++
 		}
@@ -206,12 +209,14 @@ const (
 	opCancel
 	opTerminate
 	opRetention
+	opTransfer
+	opSchedule
 	numOps
 )
 
 var opNames = [numOps]string{"start", "lease_workflow_task", "lease_activity_task", "complete_workflow_task",
 	"fail_workflow_task", "complete_activity_task", "fail_activity_task", "heartbeat", "signal", "reap", "fire_timers",
-	"cancel", "terminate", "retention"}
+	"cancel", "terminate", "retention", "transfer", "schedule"}
 
 func (o txOp) String() string { return opNames[o] }
 

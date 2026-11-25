@@ -25,10 +25,12 @@ type metrics struct {
 	wfTaskFailures                                 atomic.Int64
 	actCompleted, actRetried, actFailed            atomic.Int64
 	leasesExpired, timersFired, runsDeleted        atomic.Int64
+	childrenStarted, childResults, transferErrors  atomic.Int64
+	scheduleFires, scheduleSkips                   atomic.Int64
 	dispatchLatency                                histogram
 }
 
-var closedStatuses = [...]api.Status{api.StatusCompleted, api.StatusFailed, api.StatusCanceled, api.StatusTerminated}
+var closedStatuses = [...]api.Status{api.StatusCompleted, api.StatusFailed, api.StatusCanceled, api.StatusTerminated, api.StatusContinuedAsNew}
 
 func (m *metrics) countClosed(st api.Status) {
 	for i, s := range closedStatuses {
@@ -152,6 +154,12 @@ func (s *Service) WriteMetrics(ctx context.Context, w io.Writer) error {
 	p.one("tenacity_leases_expired_total", "counter", "Task leases that expired (dead or slow workers).", float64(m.leasesExpired.Load()))
 	p.one("tenacity_timers_fired_total", "counter", "Durable timers fired.", float64(m.timersFired.Load()))
 	p.one("tenacity_runs_deleted_total", "counter", "Closed runs deleted by retention.", float64(m.runsDeleted.Load()))
+	p.one("tenacity_child_workflows_started_total", "counter", "Child workflows started for parent runs.", float64(m.childrenStarted.Load()))
+	p.one("tenacity_child_results_delivered_total", "counter", "Child workflow results and start failures delivered to parent runs.", float64(m.childResults.Load()))
+	p.one("tenacity_transfer_errors_total", "counter", "Cross-shard steps that failed and will be retried.", float64(m.transferErrors.Load()))
+	p.family("tenacity_schedule_fires_total", "counter", "Schedule fires, by outcome (skipped = the previous run was still open).")
+	p.sample("tenacity_schedule_fires_total", []string{"outcome", "started"}, float64(m.scheduleFires.Load()))
+	p.sample("tenacity_schedule_fires_total", []string{"outcome", "skipped"}, float64(m.scheduleSkips.Load()))
 
 	h := &m.dispatchLatency
 	const hn = "tenacity_activity_dispatch_latency_seconds"

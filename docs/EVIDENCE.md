@@ -2148,6 +2148,86 @@ example worker, `-retention 30s` and the `OTEL_EXPORTER_OTLP_*` variables.
 * Trace export is off in cluster mode, and cluster-mode retention was not run.
 * GitHub Actions did not run (account billing). All checks above ran locally.
 
+## E35 — M17: child workflows, continue-as-new, schedules · checked
+
+* Date: 2026-11-25 04:35 – 04:55 UTC · LAPTOP-A · Go 1.27.4 · branch `m17/composition`
+  (base `04d9d2e`) · ADR-0030.
+* Raw output in `docs/evidence/e35/`: `checks.txt`, `unit.txt`, `go-test-1.txt`,
+  `go-test-2.txt`, `store-postgres.txt`, `integration-postgres.txt`, `live-cli.txt`,
+  `live-schedule.txt`, `live-replay-metrics.txt`, `browser-checks.txt`.
+
+This entry records functional checks, not measurements.
+
+**Server** (unit tests on 4 SQLite shards with a fake clock, `unit.txt`).
+* A child whose ID hashes to another shard than its parent starts through a transfer
+  task; the parent records `ChildWorkflowStarted`, then `ChildWorkflowCompleted` with the
+  result, and gets a workflow task. Each transfer task is deleted after its step.
+* A child ID held by an open run fails the start with `ChildWorkflowStartFailed`; the
+  parent gets `ChildWorkflowFailed` and a workflow task.
+* A parent that closes before its child's start is delivered: the child still starts,
+  and its result is dropped without error.
+* Terminating a child delivers `ChildWorkflowFailed` with status `TERMINATED`.
+* Continue-as-new closes the run as `CONTINUED_AS_NEW`, starts the next run under the
+  same ID in the same transaction (`ContinuedFromRunID`, input carried), and the next
+  run is what `Describe` returns.
+* A continue-as-new command with an unseen signal in history is refused
+  (`unhandled_events`), and the run stays open on the same run ID.
+* Schedules: an `every` schedule fires once per due tick; while its last run is open
+  the fire counts as a skip, and missed fires collapse into one; pause stops fires;
+  after unpause, trigger starts a run at once; a cron schedule with `allow` starts
+  overlapping runs.
+* Cluster mode: a child start fails at once with `ChildWorkflowFailed`, schedule calls
+  return `bad_request`. (Continue-as-new stays within one shard; it was not run in
+  cluster mode.)
+* The reaper releases an expired transfer lease.
+
+**SDK** (`unit.txt`). Child command and result, child failure as `ChildWorkflowError`, a
+non-determinism error when replayed code starts a different child, continue-as-new,
+`HistoryLength` and the new `Info` fields, and child spans plus the continue-as-new
+root status in traces. The cron parser's next-fire cases and rejected expressions.
+
+**Store.** The parent column, `EventsOfType`, transfer tasks and the schedules table pass
+on SQLite and Postgres (`store-postgres.txt`; all 34 store tests, Postgres subtests
+included). The v1-migration test now also drops the `parent` column.
+
+**End to end** (`TestCompositionEndToEnd`; real HTTP server, 4 shards, a worker; passed
+on SQLite in `go-test-*.txt` and on Postgres in `integration-postgres.txt`).
+* `GreetAll` of 3 names returned the 3 greetings; each child has the parent reference;
+  parent and children replay through the debugger.
+* `Countdown 4` ended `COMPLETED` "liftoff" after one `CONTINUED_AS_NEW` run, which the
+  list endpoint returns under that status; the final run replays.
+* An `every 1s` schedule started at least 2 runs, each with the schedule ID in
+  `WorkflowStarted` and an ID `hello-<fire time>`.
+* `/metrics` counted 3 children started, 3 results delivered and 1 continued run.
+
+**Live** (`live-cli.txt`, `live-schedule.txt`, `live-replay-metrics.txt`,
+`browser-checks.txt`). The built binary ran as `tenacity dev` (4 shards, example worker).
+* `GreetAll ["Ada","Bob","Cy"]`: 14 events, closed 16 ms after its start, with 3
+  children each on its own run.
+* `Countdown 7` ran as 3 runs (inputs 7, 4, 1); `start -wait` followed the chain to the
+  final run's "liftoff".
+* A cron schedule (`0 * * * *`) showed the next fire at 05:00 UTC; `trigger` started
+  `hourly-hello-20261125T045029Z`. An `every 2s` schedule fired 6 times before it was
+  paused from the console; 7 starts and 0 skips in `/metrics`.
+* `tenacity replay -check` replayed all 14 runs with 0 divergences.
+* The console showed the Schedules page, the Continued filter, child bars in the
+  timeline, and Related-runs links (children, parent, previous run), with no console
+  errors.
+* Idle cost: the schedule and transfer loops each run one store transaction per shard
+  per second, like the timer loop (266 `fire_timers` vs 266 `schedule` transactions in
+  the same window).
+
+**Checks** (`checks.txt`, `go-test-*.txt`). `gofmt -l .` prints nothing; `go vet ./...`
+and `staticcheck ./...` pass; `go test -count=1 ./...` passed twice in 26 packages.
+
+**Limitations**
+* Cluster mode refuses child workflows and schedules.
+* A parent that closes first abandons its children; cancelling a parent does not cancel
+  them.
+* Missed schedule fires collapse into one; cron is UTC only, with no seconds field.
+* Transfers were not run under load, and their latency was not measured.
+* GitHub Actions did not run (account billing). All checks above ran locally.
+
 ## Resume-ready claims so far
 
 Only claims fully backed by an entry above:
@@ -2306,6 +2386,10 @@ Only claims fully backed by an entry above:
   up, terminating it at once, retention of closed runs, Prometheus metrics, and each
   finished run's trace sent to an OpenTelemetry collector without ever blocking the
   server." (E34; functional checks.)
+* "Added workflow composition: child workflows whose start and result cross shards
+  through a durable transfer outbox with idempotent steps, continue-as-new so
+  long-lived agents keep a bounded history without losing signals, and cron and
+  interval schedules with an overlap policy." (E35; functional checks.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,

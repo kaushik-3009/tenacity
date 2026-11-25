@@ -125,6 +125,16 @@ func FromHistory(info Info, history []api.Event, now time.Time, enrich ...Enrich
 		{"tenacity.workflow.id", info.WorkflowID}, {"tenacity.workflow.run_id", info.RunID},
 		{"tenacity.workflow.type", start.WorkflowType}, {"tenacity.task_queue", start.TaskQueue},
 	}
+	if p := start.Parent; p != nil {
+		root.Set("tenacity.parent.workflow_id", p.WorkflowID)
+		root.Set("tenacity.parent.run_id", p.RunID)
+	}
+	if start.ContinuedFromRunID != "" {
+		root.Set("tenacity.workflow.continued_from_run_id", start.ContinuedFromRunID)
+	}
+	if start.ScheduleID != "" {
+		root.Set("tenacity.schedule.id", start.ScheduleID)
+	}
 	t.Spans = []*Span{root}
 	t.byKey = map[string]*Span{"root": root}
 	open := true
@@ -187,6 +197,37 @@ func FromHistory(info Info, history []api.Event, now time.Time, enrich ...Enrich
 			root.End, open = ev.Time, false
 			root.Error = "terminated: " + reasonOf(ev)
 			root.Set("tenacity.workflow.status", "terminated")
+		case api.EventChildWorkflowScheduled:
+			// The child has its own trace (its run ID); this span covers the
+			// parent's wait for it (ADR-0030).
+			s := t.Add(fmt.Sprintf("child/%d", ev.Seq), "child "+ev.WorkflowType, ev.Time, now)
+			s.Attrs = []Attr{{"tenacity.child.workflow_id", ev.ChildWorkflowID}, {"tenacity.child.type", ev.WorkflowType},
+				{"tenacity.child.seq", ev.Seq}, {"tenacity.open", true}}
+		case api.EventChildWorkflowStarted:
+			if s := t.Find(fmt.Sprintf("child/%d", ev.Seq)); s != nil {
+				s.Set("tenacity.child.run_id", ev.ChildRunID)
+			}
+		case api.EventChildWorkflowCompleted, api.EventChildWorkflowFailed:
+			s := t.Find(fmt.Sprintf("child/%d", ev.Seq))
+			if s == nil {
+				continue
+			}
+			s.End = ev.Time
+			s.Set("tenacity.open", false)
+			if ev.ChildRunID != "" {
+				s.Set("tenacity.child.run_id", ev.ChildRunID)
+			}
+			if ev.Type == api.EventChildWorkflowFailed && ev.Failure != nil {
+				s.Error = ev.Failure.Message
+				s.Set("error.type", ev.Failure.Type)
+				if ev.ChildStatus != "" {
+					s.Set("tenacity.child.status", string(ev.ChildStatus))
+				}
+			}
+		case api.EventWorkflowContinuedAsNew:
+			root.End, open = ev.Time, false
+			root.Set("tenacity.workflow.status", "continued_as_new")
+			root.Set("tenacity.workflow.next_run_id", ev.NewRunID)
 		default:
 			if api.IsTerminal(ev.Type) {
 				root.End, open = ev.Time, false

@@ -151,6 +151,14 @@ func (p printer) event(ev api.Event) string {
 		if ev.Failure != nil {
 			return fmt.Sprintf("%s reason=%q", ev.Type, ev.Failure.Message)
 		}
+	case api.EventChildWorkflowCompleted:
+		return fmt.Sprintf("%s seq=%d %s -> %s", ev.Type, ev.Seq, ev.ChildWorkflowID, p.payload(ev.Result))
+	case api.EventChildWorkflowFailed:
+		f := api.Failure{}
+		if ev.Failure != nil {
+			f = *ev.Failure
+		}
+		return fmt.Sprintf("%s seq=%d %s status=%s type=%s: %s", ev.Type, ev.Seq, ev.ChildWorkflowID, ev.ChildStatus, f.Type, f.Message)
 	}
 	return string(ev.Type)
 }
@@ -167,6 +175,10 @@ func (p printer) command(c api.Command) string {
 		return "fail workflow: " + c.Failure.Error()
 	case api.CommandRecordMarker:
 		return fmt.Sprintf("record marker %s %s", c.MarkerName, p.payload(c.Input))
+	case api.CommandStartChildWorkflow:
+		return fmt.Sprintf("start child workflow seq=%d %s id=%s %s", c.Seq, c.WorkflowType, c.ChildWorkflowID, p.payload(c.Input))
+	case api.CommandContinueAsNew:
+		return "continue as new " + p.payload(c.Input)
 	}
 	return string(c.Type)
 }

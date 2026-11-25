@@ -1,0 +1,8 @@
+$ tenacity schedule create -id hourly-hello -type Greeting -input '"Ops"' -cron "0 * * * *"
+created schedule hourly-hello; next fire 2026-11-25T05:00:00Z
+
+$ tenacity schedule create -id tick -type Greeting -input '"Tick"' -every 2s
+created schedule tick; next fire 2026-11-25T04:50:30Z
+
+$ tenacity schedule trigger hourly-hello
+triggered schedule hourly-hello: workflow_id=hourly-hello-20261125T045029Z

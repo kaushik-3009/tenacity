@@ -74,6 +74,9 @@ func (s *Service) TerminateWorkflow(ctx context.Context, workflowID string, req 
 		if err := tx.CloseRun(run.RunID, api.StatusTerminated, nil, f, now); err != nil {
 			return err
 		}
+		if _, err := notifyParent(tx, run, api.StatusTerminated, nil, f, now); err != nil {
+			return err
+		}
 		if err := tx.DeleteRunTimers(run.RunID); err != nil {
 			return err
 		}
@@ -88,6 +91,7 @@ func (s *Service) TerminateWorkflow(ctx context.Context, workflowID string, req 
 		return mapErr(err)
 	}
 	s.sticky.drop(closed.RunID)
+	s.wakeTransfers(shard)
 	s.m.terminations.Add(1)
 	s.runClosed(shard, closed)
 	return nil

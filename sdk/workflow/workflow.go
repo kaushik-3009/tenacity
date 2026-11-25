@@ -25,6 +25,12 @@ type Info struct {
 	RunID        string
 	WorkflowType string
 	TaskQueue    string
+	// Parent is set when the run is (a continuation of) a child workflow.
+	Parent *api.ParentRef
+	// ContinuedFromRunID is the run this one continues (continue-as-new).
+	ContinuedFromRunID string
+	// ScheduleID is the schedule that started the run, if any.
+	ScheduleID string
 }
 
 // Context is passed to workflow code. It is not a context.Context.

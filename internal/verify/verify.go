@@ -146,6 +146,7 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task, timers []stor
 	scheduled := map[int64]int64{} // seq -> event id
 	outcome := map[int64]int64{}   // seq -> event id
 	var terminal *api.Event
+	cancelAsked := false
 	prevWasCmdOrWTC := false
 	for i := range hist {
 		ev := &hist[i]
@@ -163,12 +164,13 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task, timers []stor
 			if ev.SeenEventID < 1 || ev.SeenEventID >= ev.ID {
 				bad("I4", ev.ID, "seen_event_id=%d out of range", ev.SeenEventID)
 			}
-		case api.EventActivityScheduled, api.EventTimerStarted:
+		case api.EventActivityScheduled, api.EventTimerStarted, api.EventChildWorkflowScheduled:
 			if prev, ok := scheduled[ev.Seq]; ok {
 				bad("I3", ev.ID, "seq %d already scheduled at event %d", ev.Seq, prev)
 			}
 			scheduled[ev.Seq] = ev.ID
-		case api.EventActivityCompleted, api.EventActivityFailed, api.EventActivityAttemptFailed, api.EventTimerFired:
+		case api.EventActivityCompleted, api.EventActivityFailed, api.EventActivityAttemptFailed, api.EventTimerFired,
+			api.EventChildWorkflowCompleted, api.EventChildWorkflowFailed:
 			if _, ok := scheduled[ev.Seq]; !ok {
 				bad("I3", ev.ID, "%s for unscheduled seq %d", ev.Type, ev.Seq)
 			}
@@ -178,7 +180,13 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task, timers []stor
 			if ev.Type != api.EventActivityAttemptFailed {
 				outcome[ev.Seq] = ev.ID
 			}
-		case api.EventWorkflowCompleted, api.EventWorkflowFailed:
+		case api.EventChildWorkflowStarted:
+			if _, ok := scheduled[ev.Seq]; !ok {
+				bad("I3", ev.ID, "%s for unscheduled seq %d", ev.Type, ev.Seq)
+			}
+		case api.EventWorkflowCancelRequested:
+			cancelAsked = true
+		case api.EventWorkflowCompleted, api.EventWorkflowFailed, api.EventWorkflowTerminated, api.EventWorkflowContinuedAsNew:
 			terminal = ev
 		}
 		prevWasCmdOrWTC = ev.Type == api.EventWorkflowTaskCompleted || api.IsCommandEvent(ev.Type)
@@ -186,9 +194,18 @@ func checkRun(run store.Run, hist []api.Event, tasks []store.Task, timers []stor
 
 	want := api.StatusRunning
 	if terminal != nil {
-		want = api.StatusCompleted
-		if terminal.Type == api.EventWorkflowFailed {
+		switch terminal.Type {
+		case api.EventWorkflowCompleted:
+			want = api.StatusCompleted
+		case api.EventWorkflowFailed:
 			want = api.StatusFailed
+			if cancelAsked && terminal.Failure != nil && terminal.Failure.Type == api.FailureCanceled {
+				want = api.StatusCanceled
+			}
+		case api.EventWorkflowTerminated:
+			want = api.StatusTerminated
+		case api.EventWorkflowContinuedAsNew:
+			want = api.StatusContinuedAsNew
 		}
 	}
 	if run.Status != want {

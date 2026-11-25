@@ -188,7 +188,8 @@ func TestLeaseTokensAndExclusivity(t *testing.T) {
 	})
 }
 
-// A database created before tasks.started_at existed is upgraded in place.
+// A database created before tasks.started_at and workflows.parent existed is
+// upgraded in place.
 func TestMigratesV1Database(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := OpenSQLite(path, SQLiteOptions{Synchronous: "OFF"})
@@ -196,7 +197,7 @@ func TestMigratesV1Database(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Downgrade to the M1 shape: drop the column and reset the version.
-	if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN started_at; PRAGMA user_version = 0`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN started_at; ALTER TABLE workflows DROP COLUMN parent; PRAGMA user_version = 0`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -209,6 +210,9 @@ func TestMigratesV1Database(t *testing.T) {
 		t.Fatalf("user_version = %s", v)
 	}
 	if _, err := s.ListTasks(context.Background(), TaskFilter{}); err != nil {
+		t.Fatalf("query after migration: %v", err)
+	}
+	if _, err := s.ListRuns(context.Background(), ListFilter{}); err != nil {
 		t.Fatalf("query after migration: %v", err)
 	}
 }

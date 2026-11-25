@@ -21,6 +21,9 @@ const (
 	StatusCanceled Status = "CANCELED"
 	// StatusTerminated: an operator closed the run; no workflow code ran.
 	StatusTerminated Status = "TERMINATED"
+	// StatusContinuedAsNew: the run closed by starting a new run of the same
+	// workflow ID with fresh history (ADR-0030).
+	StatusContinuedAsNew Status = "CONTINUED_AS_NEW"
 )
 
 // EventType enumerates history events. History is append-only (invariant I1).
@@ -48,13 +51,28 @@ const (
 	// EventWorkflowTerminated closes the run without running workflow code.
 	// The reason is in Failure.Message.
 	EventWorkflowTerminated EventType = "WorkflowTerminated"
+	// EventWorkflowContinuedAsNew closes the run and names the run that
+	// continues it (NewRunID), started in the same transaction (ADR-0030).
+	EventWorkflowContinuedAsNew EventType = "WorkflowContinuedAsNew"
+	// EventChildWorkflowScheduled records the decision to start a child
+	// workflow (ChildWorkflowID, WorkflowType, TaskQueue, Input).
+	EventChildWorkflowScheduled EventType = "ChildWorkflowScheduled"
+	// EventChildWorkflowStarted is informational: the child's first run
+	// (ChildRunID) exists. It does not wake the workflow.
+	EventChildWorkflowStarted EventType = "ChildWorkflowStarted"
+	// EventChildWorkflowCompleted delivers the child's result.
+	EventChildWorkflowCompleted EventType = "ChildWorkflowCompleted"
+	// EventChildWorkflowFailed delivers the child's failure (ChildStatus says
+	// how it closed), or a failure to start it.
+	EventChildWorkflowFailed EventType = "ChildWorkflowFailed"
 )
 
 // IsCommandEvent reports whether an event was produced by a workflow command
 // (and therefore must be reproduced exactly on replay).
 func IsCommandEvent(t EventType) bool {
 	switch t {
-	case EventActivityScheduled, EventTimerStarted, EventWorkflowCompleted, EventWorkflowFailed, EventMarkerRecorded:
+	case EventActivityScheduled, EventTimerStarted, EventWorkflowCompleted, EventWorkflowFailed, EventMarkerRecorded,
+		EventChildWorkflowScheduled, EventWorkflowContinuedAsNew:
 		return true
 	}
 	return false
@@ -64,18 +82,20 @@ func IsCommandEvent(t EventType) bool {
 // and therefore requires a new workflow task.
 func IsResultEvent(t EventType) bool {
 	switch t {
-	case EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived, EventWorkflowCancelRequested:
+	case EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived, EventWorkflowCancelRequested,
+		EventChildWorkflowCompleted, EventChildWorkflowFailed:
 		return true
 	}
 	return false
 }
 
 // ResultEventTypes lists every result event type.
-var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived, EventWorkflowCancelRequested}
+var ResultEventTypes = []EventType{EventActivityCompleted, EventActivityFailed, EventTimerFired, EventSignalReceived,
+	EventWorkflowCancelRequested, EventChildWorkflowCompleted, EventChildWorkflowFailed}
 
 // IsTerminal reports whether the event closes the run.
 func IsTerminal(t EventType) bool {
-	return t == EventWorkflowCompleted || t == EventWorkflowFailed || t == EventWorkflowTerminated
+	return t == EventWorkflowCompleted || t == EventWorkflowFailed || t == EventWorkflowTerminated || t == EventWorkflowContinuedAsNew
 }
 
 // IsClosed reports whether a run with this status is closed.
@@ -124,6 +144,9 @@ const (
 	// FailureTerminated: an operator terminated the run.
 	FailureTerminated = "Terminated"
 	FailureInternal   = "Internal"
+	// FailureChildStart: a child workflow could not be started (its
+	// workflow ID already has an open run, or the server refused it).
+	FailureChildStart = "ChildWorkflowStartFailed"
 )
 
 // Event is one entry in a run's history. It is a flat struct; which fields are
@@ -165,6 +188,30 @@ type Event struct {
 
 	// MarkerRecorded: the marker's name; its value is in Input.
 	MarkerName string `json:"marker_name,omitempty"`
+
+	// WorkflowStarted of a run that continues another (ADR-0030), of a child
+	// workflow's run, or of a run a schedule started.
+	ContinuedFromRunID string     `json:"continued_from_run_id,omitempty"`
+	Parent             *ParentRef `json:"parent,omitempty"`
+	ScheduleID         string     `json:"schedule_id,omitempty"`
+
+	// WorkflowContinuedAsNew: the run that continues this one. Its type,
+	// queue and input are in WorkflowType, TaskQueue and Input.
+	NewRunID string `json:"new_run_id,omitempty"`
+
+	// ChildWorkflow* events. Seq is the command's sequence number; the
+	// child's type, queue and input are in WorkflowType, TaskQueue, Input.
+	ChildWorkflowID string `json:"child_workflow_id,omitempty"`
+	ChildRunID      string `json:"child_run_id,omitempty"`
+	ChildStatus     Status `json:"child_status,omitempty"`
+}
+
+// ParentRef points from a child workflow's runs to the parent run and the
+// command that started the child.
+type ParentRef struct {
+	WorkflowID string `json:"workflow_id"`
+	RunID      string `json:"run_id"`
+	Seq        int64  `json:"seq"`
 }
 
 // CommandType enumerates what workflow code can ask the server to do.
@@ -177,6 +224,13 @@ const (
 	CommandFailWorkflow     CommandType = "FailWorkflow"
 	// CommandRecordMarker records MarkerName with Input (ADR-0027).
 	CommandRecordMarker CommandType = "RecordMarker"
+	// CommandStartChildWorkflow starts ChildWorkflowID running WorkflowType
+	// on TaskQueue with Input; its result is delivered at Seq (ADR-0030).
+	CommandStartChildWorkflow CommandType = "StartChildWorkflow"
+	// CommandContinueAsNew closes the run and starts a new run of the same
+	// workflow ID with Input. WorkflowType and TaskQueue default to the
+	// current run's.
+	CommandContinueAsNew CommandType = "ContinueAsNew"
 )
 
 // EventTypeFor returns the history event a command is recorded as.
@@ -192,6 +246,10 @@ func (c CommandType) EventTypeFor() EventType {
 		return EventWorkflowFailed
 	case CommandRecordMarker:
 		return EventMarkerRecorded
+	case CommandStartChildWorkflow:
+		return EventChildWorkflowScheduled
+	case CommandContinueAsNew:
+		return EventWorkflowContinuedAsNew
 	}
 	return ""
 }
@@ -210,6 +268,10 @@ type Command struct {
 	Failure             *Failure        `json:"failure,omitempty"`
 	// RecordMarker: the marker's name; its value is in Input.
 	MarkerName string `json:"marker_name,omitempty"`
+	// StartChildWorkflow and ContinueAsNew.
+	ChildWorkflowID string `json:"child_workflow_id,omitempty"`
+	WorkflowType    string `json:"workflow_type,omitempty"`
+	TaskQueue       string `json:"task_queue,omitempty"`
 }
 
 // IdempotencyKey derives the stable key for an activity. It is a pure function
@@ -353,6 +415,8 @@ type RunInfo struct {
 	LastTaskFailure *Failure        `json:"last_task_failure,omitempty"`
 	CreatedAt       time.Time       `json:"created_at"`
 	ClosedAt        *time.Time      `json:"closed_at,omitempty"`
+	// Parent is set on a child workflow's runs (ADR-0030).
+	Parent *ParentRef `json:"parent,omitempty"`
 }
 
 type ListRunsResponse struct {
@@ -373,6 +437,55 @@ type CancelRequest struct {
 // TerminateRequest closes a workflow's open run at once (ADR-0029).
 type TerminateRequest struct {
 	Reason string `json:"reason,omitempty"`
+}
+
+// OverlapPolicy says what a schedule does when it is due while the run it
+// started last is still open (ADR-0030).
+type OverlapPolicy string
+
+const (
+	// OverlapSkip (the default) skips the fire and counts it.
+	OverlapSkip OverlapPolicy = "skip"
+	// OverlapAllow starts the new run anyway.
+	OverlapAllow OverlapPolicy = "allow"
+)
+
+// ScheduleSpec says when a schedule fires: a five-field cron expression
+// (minute hour day-of-month month day-of-week, in UTC) or a fixed interval.
+// Exactly one is set.
+type ScheduleSpec struct {
+	Cron  string        `json:"cron,omitempty"`
+	Every time.Duration `json:"every,omitempty"`
+}
+
+// Schedule starts a workflow on a spec (ADR-0030). The fire due at t starts
+// the workflow ID ScheduleWorkflowID(ScheduleID, t).
+type Schedule struct {
+	ScheduleID   string          `json:"schedule_id"`
+	Spec         ScheduleSpec    `json:"spec"`
+	WorkflowType string          `json:"workflow_type"`
+	TaskQueue    string          `json:"task_queue"`
+	Tenant       string          `json:"tenant,omitempty"`
+	Input        json.RawMessage `json:"input,omitempty"`
+	Overlap      OverlapPolicy   `json:"overlap,omitempty"`
+	Paused       bool            `json:"paused,omitempty"`
+
+	// Set by the server.
+	NextFireAt     *time.Time `json:"next_fire_at,omitempty"`
+	LastFireAt     *time.Time `json:"last_fire_at,omitempty"`
+	LastWorkflowID string     `json:"last_workflow_id,omitempty"`
+	Fires          int64      `json:"fires"`
+	Skips          int64      `json:"skips"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+// ScheduleWorkflowID is the workflow ID a schedule's fire due at t starts.
+func ScheduleWorkflowID(scheduleID string, t time.Time) string {
+	return scheduleID + "-" + t.UTC().Format("20060102T150405Z")
+}
+
+type ListSchedulesResponse struct {
+	Schedules []Schedule `json:"schedules"`
 }
 
 type HistoryResponse struct {

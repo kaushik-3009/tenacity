@@ -88,7 +88,7 @@ function brief(raw, max = 120) {
 }
 
 function badge(status) {
-  const known = ["RUNNING", "COMPLETED", "FAILED", "CANCELED", "TERMINATED"].includes(status);
+  const known = ["RUNNING", "COMPLETED", "FAILED", "CANCELED", "TERMINATED", "CONTINUED_AS_NEW"].includes(status);
   return h("span", { class: "badge " + (known ? "s-" + status : "s-other") }, status);
 }
 
@@ -166,6 +166,7 @@ function route() {
   }
   app.replaceChildren();
   if (page === "run" && rest.length) stopView = runView(decodeURIComponent(rest.join("/")));
+  else if (page === "schedules") stopView = schedulesView();
   else if (page === "start") startView();
   else if (page === "system") stopView = systemView();
   else stopView = runsView(new URLSearchParams(hash.split("?")[1] || ""));
@@ -191,7 +192,7 @@ function runsView(params) {
   function chips() {
     const by = { "": runs.length };
     for (const r of runs) by[r.status] = (by[r.status] || 0) + 1;
-    counts.replaceChildren(...[["", "All"], ["RUNNING", "Running"], ["COMPLETED", "Completed"], ["FAILED", "Failed"], ["CANCELED", "Canceled"], ["TERMINATED", "Terminated"]]
+    counts.replaceChildren(...[["", "All"], ["RUNNING", "Running"], ["COMPLETED", "Completed"], ["FAILED", "Failed"], ["CANCELED", "Canceled"], ["TERMINATED", "Terminated"], ["CONTINUED_AS_NEW", "Continued"]]
       .map(([s, label]) => h("button", {
         class: "chip" + (s === status ? " on" : ""), type: "button",
         onclick: () => { status = s; location.hash = s ? "#/?status=" + s : "#/"; },
@@ -241,7 +242,7 @@ function runsView(params) {
 // summarize turns a history into activities, timers, signals, approvals and
 // LLM usage for the views below.
 function summarize(events, run) {
-  const acts = new Map(), timers = new Map(), signals = [], approvals = [], answered = new Map();
+  const acts = new Map(), timers = new Map(), children = new Map(), signals = [], approvals = [], answered = new Map();
   const llm = { calls: 0, input: 0, output: 0, unknown: 0 };
   const t0 = events.length ? new Date(events[0].time).getTime() : Date.now();
   for (const ev of events) {
@@ -276,6 +277,20 @@ function summarize(events, run) {
         signals.push({ t, name: ev.signal_name, payload: ev.input });
         if ((ev.signal_name || "").startsWith(APPROVAL_PREFIX)) answered.set(ev.signal_name.slice(APPROVAL_PREFIX.length), ev.input || {});
         break;
+      case "ChildWorkflowScheduled":
+        children.set(ev.seq, { seq: ev.seq, id: ev.child_workflow_id, type: ev.workflow_type, start: t, end: null, state: "starting", run: "" });
+        break;
+      case "ChildWorkflowStarted": { const c = children.get(ev.seq); if (c && c.state === "starting") { c.state = "open"; c.run = ev.child_run_id; } break; }
+      case "ChildWorkflowCompleted":
+      case "ChildWorkflowFailed": {
+        const c = children.get(ev.seq);
+        if (c) {
+          c.end = t; c.run = ev.child_run_id || c.run;
+          c.state = ev.type === "ChildWorkflowCompleted" ? "done" : (ev.child_status || "not started").toLowerCase().replace(/_/g, " ");
+          c.failed = ev.type === "ChildWorkflowFailed";
+        }
+        break;
+      }
     }
   }
   const closed = run && run.status !== "RUNNING";
@@ -285,7 +300,11 @@ function summarize(events, run) {
     const timeout = nsToMs(a.req.timeout);
     return !timeout || a.at + timeout > now;
   });
-  return { acts: [...acts.values()], timers: [...timers.values()], signals, approvals, answered, pending, llm, t0, now };
+  const first = events[0] || {}, last = events[events.length - 1] || {};
+  const lineage = { parent: first.parent || null, from: first.continued_from_run_id || "", schedule: first.schedule_id || "",
+    next: last.type === "WorkflowContinuedAsNew" ? last.new_run_id : "" };
+  return { acts: [...acts.values()], timers: [...timers.values()], children: [...children.values()], lineage,
+    signals, approvals, answered, pending, llm, t0, now };
 }
 
 function runView(id) {
@@ -311,6 +330,7 @@ function runView(id) {
       sidePanels = [
         s.pending.length ? approvalsPanel(id, s.pending) : null,
         outcomePanel(run),
+        relatedPanel(s),
         s.llm.calls ? llmPanel(s.llm) : null,
         run.status === "RUNNING" ? signalPanel(id) : null,
         run.status === "RUNNING" ? stopPanel(id, events) : null,
@@ -377,6 +397,14 @@ function runView(id) {
         h("div", { class: "tl-track", title: "timer " + fmtDur(tm.dur) + (tm.end == null ? " (pending)" : "") },
           h("div", { class: "tl-bar timer" + (tm.end == null ? " open" : ""), style: { left: pct(tm.start), width: pct(end - tm.start) } }))));
     }
+    for (const c of s.children) {
+      const end = c.end == null ? s.now : c.end;
+      const title = `child ${c.type} ${c.id}: ${c.state}, ${fmtDur(end - c.start)}`;
+      rows.push(h("div", { class: "tl-row" },
+        h("div", { class: "tl-label", title }, h("a", { href: "#/run/" + encodeURIComponent(c.id) }, c.type), h("span", { class: "faint" }, " #" + c.seq)),
+        h("div", { class: "tl-track", title },
+          h("div", { class: "tl-bar child" + (c.failed ? " failed" : c.end == null ? " open" : ""), style: { left: pct(c.start), width: pct(end - c.start) } }))));
+    }
     if (s.signals.length) {
       rows.push(h("div", { class: "tl-row" }, h("div", { class: "tl-label" }, "signals"),
         h("div", { class: "tl-track" }, s.signals.map((sg) =>
@@ -387,6 +415,7 @@ function runView(id) {
         h("div", { class: "legend" },
           h("span", {}, h("i", { style: { background: "var(--ok)" } }), "activity"),
           h("span", {}, h("i", { style: { background: "var(--accent)" } }), "model call"),
+          s.children.length ? h("span", {}, h("i", { style: { background: "var(--run)" } }), "child workflow") : null,
           h("span", {}, h("i", { style: { background: "var(--bad)" } }), "failed attempt"),
           h("span", {}, h("i", { style: { background: "var(--warn)" } }), "timer, signal"))),
       rows.length ? h("div", { class: "tl" }, rows,
@@ -442,8 +471,30 @@ function eventDetail(ev) {
     case "WorkflowFailed": return ev.failure ? ev.failure.message : "";
     case "WorkflowCancelRequested": return "reason: " + (ev.failure ? ev.failure.message : "");
     case "WorkflowTerminated": return "reason: " + (ev.failure ? ev.failure.message : "");
+    case "WorkflowContinuedAsNew": return `next run ${(ev.new_run_id || "").slice(0, 8)}…, input ${brief(ev.input, 80)}`;
+    case "ChildWorkflowScheduled": return `${ev.workflow_type} #${ev.seq} as ${ev.child_workflow_id} ${brief(ev.input, 60)}`;
+    case "ChildWorkflowStarted": return `#${ev.seq} ${ev.child_workflow_id} started`;
+    case "ChildWorkflowCompleted": return `#${ev.seq} ${ev.child_workflow_id} → ${brief(ev.result, 80)}`;
+    case "ChildWorkflowFailed": return `#${ev.seq} ${ev.child_workflow_id} ${ev.child_status || "did not start"}: ${ev.failure ? ev.failure.message : ""}`;
   }
   return "";
+}
+
+// relatedPanel links the run's parent, the runs it continues and was
+// continued by, its schedule and its children (ADR-0030).
+function relatedPanel(s) {
+  const L = s.lineage, rows = [];
+  const runLink = (id) => h("a", { class: "mono", href: "#/run/" + encodeURIComponent(id) }, id);
+  if (L.parent) rows.push(h("dt", {}, "Parent"), h("dd", {}, runLink(L.parent.workflow_id), h("span", { class: "faint" }, " step #" + L.parent.seq)));
+  if (L.schedule) rows.push(h("dt", {}, "Schedule"), h("dd", {}, h("a", { class: "mono", href: "#/schedules" }, L.schedule)));
+  if (L.from) rows.push(h("dt", {}, "Continues run"), h("dd", { class: "mono" }, L.from));
+  if (L.next) rows.push(h("dt", {}, "Continued by run"), h("dd", { class: "mono" }, L.next));
+  for (const c of s.children) {
+    rows.push(h("dt", {}, "Child #" + c.seq), h("dd", {}, runLink(c.id), " ",
+      h("span", { class: c.failed ? "err" : "faint" }, c.type + ", " + c.state)));
+  }
+  if (!rows.length) return null;
+  return h("section", { class: "panel" }, h("h2", {}, "Related runs"), h("dl", { class: "kv" }, rows));
 }
 
 function approvalsPanel(id, pending) {
@@ -480,6 +531,9 @@ function outcomePanel(run) {
     h("h2", {}, run.status === "CANCELED" ? "Canceled" : "Terminated"),
     h("p", { class: "muted" }, run.status === "CANCELED" ? "The workflow stopped after a cancel request." : "An operator closed the run; no workflow code ran after that."),
     h("pre", { class: "json" }, pretty(run.failure)));
+  if (run.status === "CONTINUED_AS_NEW") return h("section", { class: "panel" }, h("h2", {}, "Continued as new"),
+    h("p", { class: "muted", style: { marginBottom: 0 } }, "This run closed and handed over to a new run of the same workflow ID with fresh history. ",
+      "Opening ", h("a", { href: "#/run/" + encodeURIComponent(run.workflow_id) }, run.workflow_id), " shows the latest run."));
   if (run.last_task_failure) return h("section", { class: "panel" }, h("h2", { class: "err" }, "Last workflow task failed"),
     h("p", { class: "muted" }, "The workflow code failed on its last attempt (often a determinism error after a deploy). It is retried."),
     h("pre", { class: "json" }, pretty(run.last_task_failure)));
@@ -578,8 +632,101 @@ function startView() {
     h("div", { class: "row end" }, h("button", { class: "btn", type: "submit" }, "Start")), msg);
   app.append(h("h1", { style: { marginBottom: "16px" } }, "Start a workflow"), form,
     h("p", { class: "muted", style: { maxWidth: "560px" } }, "A worker on the queue must host the type. ",
-      h("code", {}, "tenacity dev"), " runs Greeting, Flaky and FanOut."));
+      h("code", {}, "tenacity dev"), " runs Greeting, Flaky, FanOut, Reminder, GreetAll (child workflows) and Countdown (continue-as-new)."));
   type.focus();
+}
+
+// ---------- schedules (ADR-0030) ----------
+
+function specText(spec) {
+  if (spec.cron) return "cron " + spec.cron;
+  return "every " + fmtDur(nsToMs(spec.every));
+}
+
+// parseEvery turns "90s", "15m", "2h" or "1h30m" into nanoseconds.
+function parseEvery(s) {
+  const m = s.trim().match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (!s.trim() || !m) return null;
+  const sec = (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
+  return sec > 0 ? sec * 1e9 : null;
+}
+
+function schedulesView() {
+  const body = h("div", { class: "panel", style: { padding: "0" } });
+  const id = h("input", { type: "text", placeholder: "nightly-report", required: true });
+  const type = h("input", { type: "text", placeholder: "Greeting", required: true });
+  const when = h("input", { type: "text", placeholder: "0 9 * * 1-5   or   every 15m", required: true });
+  const queue = h("input", { type: "text", value: "default" });
+  const input = h("textarea", { placeholder: '"Ada"' });
+  const overlap = h("select", {}, h("option", { value: "skip" }, "skip if the last run is still open"), h("option", { value: "allow" }, "start anyway"));
+  const msg = h("div", {});
+  const form = h("form", { class: "panel stack", onsubmit: async (e) => {
+    e.preventDefault();
+    let inp;
+    try { inp = input.value.trim() ? JSON.parse(input.value) : null; }
+    catch { msg.replaceChildren(h("div", { class: "notice bad" }, "Input is not valid JSON (a string needs quotes).")); return; }
+    const w = when.value.trim();
+    const spec = {};
+    if (/^every\s+/i.test(w)) {
+      const ns = parseEvery(w.replace(/^every\s+/i, ""));
+      if (!ns) { msg.replaceChildren(h("div", { class: "notice bad" }, "Write an interval like every 90s, every 15m or every 1h30m.")); return; }
+      spec.every = ns;
+    } else spec.cron = w;
+    try {
+      await api("/v1/schedules", { method: "POST", body: { schedule_id: id.value.trim(), workflow_type: type.value.trim(),
+        task_queue: queue.value.trim() || "default", input: inp, overlap: overlap.value, spec } });
+      msg.replaceChildren(h("div", { class: "notice" }, "Created " + id.value.trim() + "."));
+      id.value = "";
+      refresh();
+    } catch (err) { msg.replaceChildren(errorView(err, () => {})); }
+  } },
+    h("h2", {}, "New schedule"),
+    h("label", { class: "field" }, "Schedule ID", id),
+    h("label", { class: "field" }, "Workflow type", type),
+    h("label", { class: "field" }, "When (cron in UTC, or every …)", when),
+    h("label", { class: "field" }, "Task queue", queue),
+    h("label", { class: "field" }, "Input (JSON)", input),
+    h("label", { class: "field" }, "If the last run is still open", overlap),
+    h("div", { class: "row end" }, h("button", { class: "btn", type: "submit" }, "Create")), msg);
+  app.append(h("h1", { style: { marginBottom: "16px" } }, "Schedules"),
+    h("div", { class: "grid2" }, body, form));
+
+  async function act(sc, what, btn) {
+    if (what === "delete" && !confirm("Delete schedule " + sc.schedule_id + "? Runs it started are kept.")) return;
+    btn.disabled = true;
+    try {
+      const r = await api("/v1/schedules/" + encodeURIComponent(sc.schedule_id) + (what === "delete" ? "" : "/" + what),
+        { method: what === "delete" ? "DELETE" : "POST" });
+      if (what === "trigger" && r && r.workflow_id) { location.hash = "#/run/" + encodeURIComponent(r.workflow_id); return; }
+    } catch (err) { alert(err.message); }
+    refresh();
+  }
+
+  let list = [], err = null;
+  function render() {
+    if (err) { body.replaceChildren(h("div", { style: { padding: "16px" } }, errorView(err, route))); return; }
+    if (!list.length) { body.replaceChildren(h("div", { class: "empty" }, "No schedules yet.")); return; }
+    body.replaceChildren(h("div", { class: "table-wrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Schedule"), h("th", {}, "When"), h("th", {}, "Next fire"),
+        h("th", { class: "num" }, "Fires"), h("th", { class: "num" }, "Skipped"), h("th", {}, "Last run"), h("th", {}, ""))),
+      h("tbody", {}, list.map((sc) => h("tr", {},
+        h("td", {}, h("div", { class: "mono" }, sc.schedule_id), h("div", { class: "faint" }, sc.workflow_type + " on " + sc.task_queue)),
+        h("td", { class: "mono" }, specText(sc.spec)),
+        h("td", {}, sc.paused ? h("span", { class: "badge s-other" }, "PAUSED")
+          : sc.next_fire_at ? h("span", { title: fmtTime(sc.next_fire_at) }, fmtTime(sc.next_fire_at)) : "–"),
+        h("td", { class: "num" }, fmtNum(sc.fires)), h("td", { class: "num" }, fmtNum(sc.skips)),
+        h("td", {}, sc.last_workflow_id ? h("a", { class: "mono", href: "#/run/" + encodeURIComponent(sc.last_workflow_id) }, sc.last_workflow_id) : "–"),
+        h("td", {}, h("div", { class: "row end" },
+          h("button", { class: "btn ghost small", type: "button", onclick: (e) => act(sc, sc.paused ? "unpause" : "pause", e.target) }, sc.paused ? "Resume" : "Pause"),
+          h("button", { class: "btn ghost small", type: "button", onclick: (e) => act(sc, "trigger", e.target) }, "Run now"),
+          h("button", { class: "btn danger small", type: "button", onclick: (e) => act(sc, "delete", e.target) }, "Delete")))))))));
+  }
+  async function refresh() {
+    try { list = (await api("/v1/schedules")).schedules || []; err = null; } catch (e) { err = e; }
+    render();
+    return needsKey(err) ? STOP : undefined;
+  }
+  return every(refresh, 5000);
 }
 
 // ---------- system ----------

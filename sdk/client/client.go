@@ -333,6 +333,53 @@ func (c *Client) TerminateWorkflow(ctx context.Context, workflowID, reason strin
 	return err
 }
 
+// CreateSchedule stores a schedule (ADR-0030) and returns it with the
+// server's fields (next fire time) filled in.
+func (c *Client) CreateSchedule(ctx context.Context, s api.Schedule) (api.Schedule, error) {
+	var out api.Schedule
+	_, err := c.do(ctx, http.MethodPost, "/v1/schedules", s, &out)
+	return out, err
+}
+
+// GetSchedule returns a schedule.
+func (c *Client) GetSchedule(ctx context.Context, id string) (api.Schedule, error) {
+	var out api.Schedule
+	_, err := c.do(ctx, http.MethodGet, "/v1/schedules/"+url.PathEscape(id), nil, &out)
+	return out, err
+}
+
+// ListSchedules lists every schedule.
+func (c *Client) ListSchedules(ctx context.Context) ([]api.Schedule, error) {
+	var out api.ListSchedulesResponse
+	_, err := c.do(ctx, http.MethodGet, "/v1/schedules", nil, &out)
+	return out.Schedules, err
+}
+
+// DeleteSchedule deletes a schedule; the runs it started are not touched.
+func (c *Client) DeleteSchedule(ctx context.Context, id string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/v1/schedules/"+url.PathEscape(id), nil, nil)
+	return err
+}
+
+// PauseSchedule pauses (true) or resumes (false) a schedule.
+func (c *Client) PauseSchedule(ctx context.Context, id string, paused bool) error {
+	verb := "/unpause"
+	if paused {
+		verb = "/pause"
+	}
+	_, err := c.do(ctx, http.MethodPost, "/v1/schedules/"+url.PathEscape(id)+verb, nil, nil)
+	return err
+}
+
+// TriggerSchedule fires a schedule now and returns the workflow ID it starts.
+func (c *Client) TriggerSchedule(ctx context.Context, id string) (string, error) {
+	var out struct {
+		WorkflowID string `json:"workflow_id"`
+	}
+	_, err := c.do(ctx, http.MethodPost, "/v1/schedules/"+url.PathEscape(id)+"/trigger", nil, &out)
+	return out.WorkflowID, err
+}
+
 // QueueStats is the dispatch-index snapshot of one task queue.
 type QueueStats struct {
 	Added, Duplicates, Popped int

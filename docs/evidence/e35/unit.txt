@@ -1,0 +1,30 @@
+--- PASS: TestParseKeys (0.00s)
+--- PASS: TestContinueAsNew (0.09s)
+--- PASS: TestContinueAsNewWaitsForUnseenSignals (0.06s)
+--- PASS: TestSchedules (0.07s)
+--- PASS: TestCronScheduleAllowOverlap (0.06s)
+--- PASS: TestCompositionInClusterMode (0.06s)
+--- PASS: TestReaperReleasesTransfer (0.06s)
+--- PASS: TestChildWorkflowAcrossShards (0.06s)
+--- PASS: TestChildStartConflict (0.06s)
+--- PASS: TestClosedParentAbandonsChild (0.07s)
+--- PASS: TestTerminatedChildFailsParentFuture (0.24s)
+ok  	github.com/kaushik-3009/tenacity/internal/server	1.012s
+--- PASS: TestCronNext (0.00s)
+--- PASS: TestCronRejects (0.00s)
+ok  	github.com/kaushik-3009/tenacity/internal/schedule	0.379s
+--- PASS: TestStepsAfterCancelAreNotScheduled (0.00s)
+--- PASS: TestChildWorkflowCommandAndResult (0.00s)
+--- PASS: TestChildWorkflowFailure (0.00s)
+--- PASS: TestChildWorkflowNonDeterminism (0.00s)
+--- PASS: TestContinueAsNew (0.00s)
+--- PASS: TestHistoryLengthAndInfo (0.00s)
+--- PASS: TestChildAfterCancel (0.00s)
+--- PASS: TestContinueMatchesFullReplay (0.06s)
+--- PASS: TestContinueRejectsStaleHistory (0.00s)
+--- PASS: TestContinueReportsEachNewTask (0.00s)
+--- PASS: TestReplayFreshSchedulesFirstActivity (0.00s)
+ok  	github.com/kaushik-3009/tenacity/sdk/workflow	0.513s
+--- PASS: TestChildSpansAndContinueAsNew (0.00s)
+ok  	github.com/kaushik-3009/tenacity/sdk/tracing	0.750s
+exit=0

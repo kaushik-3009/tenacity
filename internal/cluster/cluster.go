@@ -135,7 +135,7 @@ func Start(cfg Config) (*Node, error) {
 	mux.Handle("/", server.ClusterHandler(svc.Handler(), ownerURL))
 	n.Handler = mux
 
-	for _, run := range []func(context.Context){svc.RunReaper, svc.RunTaskScanner, svc.RunTimers, svc.RunRetention, n.Ctrl.Run} {
+	for _, run := range []func(context.Context){svc.RunReaper, svc.RunTaskScanner, svc.RunTimers, svc.RunRetention, svc.RunTransfers, n.Ctrl.Run} {
 		n.wg.Add(1)
 		go func(run func(context.Context)) {
 			defer n.wg.Done()
