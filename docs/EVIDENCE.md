@@ -2209,7 +2209,10 @@ on SQLite in `go-test-*.txt` and on Postgres in `integration-postgres.txt`).
 * A cron schedule (`0 * * * *`) showed the next fire at 05:00 UTC; `trigger` started
   `hourly-hello-20261125T045029Z`. An `every 2s` schedule fired 6 times before it was
   paused from the console; 7 starts and 0 skips in `/metrics`.
-* `tenacity replay -check` replayed all 14 runs with 0 divergences.
+* `tenacity replay -check` reported 14 runs with 0 divergences.
+  *Correction (E36):* `-check` then fetched each run's history by workflow ID, which
+  serves the latest run. So the two earlier runs of the `Countdown` chain were not
+  replayed themselves; the final run was replayed in their place. Fixed in M18.
 * The console showed the Schedules page, the Continued filter, child bars in the
   timeline, and Related-runs links (children, parent, previous run), with no console
   errors.
@@ -2227,6 +2230,94 @@ and `staticcheck ./...` pass; `go test -count=1 ./...` passed twice in 26 packag
 * Missed schedule fires collapse into one; cron is UTC only, with no seconds field.
 * Transfers were not run under load, and their latency was not measured.
 * GitHub Actions did not run (account billing). All checks above ran locally.
+
+## E36 — M18: TypeScript SDK, cross-SDK conformance on recorded histories · checked
+
+* Date: 2026-11-25 05:00 – 05:40 UTC · LAPTOP-A · Go 1.27.4 · Node v26.13.1 · branch
+  `m18/typescript-sdk` (base `48a60da`) · ADR-0031.
+* Raw output in `docs/evidence/e36/`: `checks.txt`, `go-test-1.txt`, `go-test-2.txt`,
+  `ts-test.txt`, `go-conformance.txt`, `fixtures.txt`, `live.txt`. The recorded
+  histories themselves are `sdk-ts/test/fixtures/go.json` and `ts.json`. Worker IDs in
+  them were replaced by `go-worker` and `ts-worker`, because the default ID contains the
+  host name.
+
+This entry records functional checks, not measurements.
+
+**TypeScript unit tests** (`ts-test.txt`; `node --test "test/**/*.test.ts"`): 49 tests,
+49 pass, 0 fail.
+* **38 ports of the Go SDK's replay, cancel, child and version tests.** One pins the
+  divergence message to be byte-identical to Go's output for the same history
+  (`input_sha=1b0ed536deb3`).
+* **8 worker and client tests against a fake server.** They cover:
+  * the API key header, error decoding and 204 polls;
+  * failover;
+  * activity failure fields, including non-retryable;
+  * heartbeats until a stale lease aborts the activity;
+  * the start-to-close abort;
+  * a workflow task's commands, non-determinism and unknown types;
+  * fetching the full history when the server sends a tail;
+  * shutdown.
+* **3 conformance tests**, described below.
+
+**Cross-SDK conformance** (`ts-test.txt`, `go-conformance.txt`, `fixtures.txt`).
+
+`test/conformance/record.ts` ran 8 scenarios against a live server, once with the Go
+example worker and once with the TypeScript one:
+* sequence;
+* fan-out;
+* retries (2 failures);
+* a non-retryable failure;
+* 3 children;
+* `Countdown 4` (continue-as-new);
+* cancel;
+* terminate.
+
+It wrote every run of each workflow: 12 runs per origin, of which 8 COMPLETED, 1
+CONTINUED_AS_NEW, 1 FAILED, 1 CANCELED and 1 TERMINATED. Both SDKs replayed both files:
+* every whole history replays and is closed;
+* each recorded workflow task, replayed from exactly the events it saw, issues the
+  commands history recorded after it. That makes 32 tasks from the Go worker and 31
+  from the TypeScript worker, identical under both SDKs. The comparison covers type, seq,
+  name, input, timer duration, child type and ID, marker, result, and failure type and
+  message.
+* **Negative control.** A Greeting changed to pass `g + "?"` to its second step is
+  caught on every recorded Greeting run, in both SDKs, as "activity input differs".
+
+**Live** (`live.txt`). The example TypeScript worker served a `tenacity dev -no-worker`
+server:
+* `Countdown 4` ended COMPLETED "liftoff" after one CONTINUED_AS_NEW run;
+* `GreetAll ["Ada","Bob","Cy"]` returned the 3 greetings through 3 child runs;
+* `FanOut 5` returned 55.
+
+`tenacity replay -check` then replayed all 7 runs with the Go code: 0 diverged or
+failed.
+
+**Bug fixed: `replay -check` and continue-as-new chains.**
+* The bug: `-check` listed runs, then fetched each history by workflow ID, which serves
+  the latest run.
+* The fix: the server now serves any run with
+  `GET /v1/workflows/{id}/history?run_id=…`, refusing a run of another workflow with
+  `not_found`. `client.RunHistory` and `-check` use it.
+* `TestRunHistoryServesEachRunOfAChain` (in `go-test-*.txt`) checks that each run of a
+  chain gets its own history.
+* The live `-check` output does not print run IDs, so the live run does not show the fix
+  by itself.
+
+**Checks** (`checks.txt`, `go-test-*.txt`).
+* `gofmt -l .` prints nothing; `go vet ./...` and `staticcheck ./...` pass.
+* `go test -count=1 ./...` passed twice, with 27 packages ok.
+* `examples` now includes `TestConformanceFixtures`.
+
+**Limitations**
+* **`tsc` was not run**, because no TypeScript compiler is installed here. Node's type
+  stripping checks syntax only, so type errors would not show. The CI job that
+  type-checks has not run either (account billing).
+* **Conformance covers the example workflows only.** It does not cover:
+  * a "first of several" race whose results land in one task, which resolves
+    differently in each SDK (ADR-0031);
+  * signals and `condition`, which are covered only by the ported unit tests.
+* No sticky cache in TypeScript. Its replay cost was not measured.
+* One live run per origin, on one machine.
 
 ## Resume-ready claims so far
 
@@ -2390,6 +2481,12 @@ Only claims fully backed by an entry above:
   through a durable transfer outbox with idempotent steps, continue-as-new so
   long-lived agents keep a bounded history without losing signals, and cron and
   interval schedules with an overlap policy." (E35; functional checks.)
+* "Wrote a zero-dependency TypeScript SDK whose async/await workflow runtime replays the
+  same histories as the Go SDK. Histories recorded from live runs of each SDK's worker
+  (12 runs each: retries, failures, children, continue-as-new, cancel, terminate) replay
+  task by task under both SDKs with identical commands. Recording them exposed and fixed
+  a bug where the replay gate skipped earlier runs of continue-as-new chains." (E36;
+  functional checks; example workflows only.)
 
 
 Not yet claimable: multi-machine deployment (Postgres ran on the same laptop), timer *lag* figures,

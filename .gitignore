@@ -7,3 +7,4 @@ testdata/rapid/
 /reports/
 .env
 .env.*
+node_modules/

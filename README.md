@@ -103,8 +103,8 @@ hardware, command and raw output. All of them come from one Windows laptop.
 | **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
 
 Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
-[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M17 done, M18 planned),
-[docs/ADR/](docs/ADR/) the 30 design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the plan and milestones (M1–M18 done),
+[docs/ADR/](docs/ADR/) the 31 design decisions.
 
 <details>
 <summary><b>Milestones</b></summary>
@@ -128,6 +128,7 @@ Start with **[docs/WRITEUP.md](docs/WRITEUP.md)** for the story.
 | M15 | Providers and tools | Claude and OpenAI providers, durable tool loop, MCP servers as tools |
 | M16 | Operations | cancel and terminate, retention, Prometheus metrics, live OpenTelemetry export |
 | M17 | Composition | child workflows across shards, continue-as-new, cron and interval schedules |
+| M18 | TypeScript SDK | workers, clients and workflows in TypeScript; histories interchangeable with Go, checked on recorded runs |
 
 </details>
 
@@ -378,6 +379,33 @@ retried fire never starts two runs. The console has a Schedules page, and each r
 links its parent, children and continued runs. Cluster mode does not support children or
 schedules yet.
 
+### TypeScript SDK (M18)
+
+[`sdk-ts/`](sdk-ts/README.md) brings workers, clients and workflows to TypeScript, over
+the same HTTP API. It has no dependencies and needs no build step; it runs on Node 23.6
+or newer. A TypeScript worker and a Go worker can serve the same queue: each SDK replays
+the other's histories (ADR-0031).
+
+```ts
+const Greeting: WorkflowFn<string, string> = async (ctx, name) => {
+  const g = await ctx.executeActivity<string>("Greet", name);
+  return ctx.executeActivity<string>("Shout", g);
+};
+```
+
+```bash
+node sdk-ts/examples/worker.ts           # serves the example workflows, like the Go worker
+node --test "sdk-ts/test/**/*.test.ts"   # replay ports, worker, cross-SDK conformance
+```
+
+The conformance fixtures are 12 recorded runs from each SDK's worker. They cover
+sequence, fan-out, retries, failure, children, continue-as-new, cancel and terminate.
+Both SDKs replay both sets, task by task (`examples/conformance_test.go` on the Go side).
+
+Any run of a workflow, including the earlier runs of a continue-as-new chain, can be
+fetched with `GET /v1/workflows/{id}/history?run_id=…`. `tenacity replay -check` now
+replays each listed run's own history.
+
 ## Checks (run separately)
 
 ```bash
@@ -389,6 +417,7 @@ go test -count=1 ./test/integration/...                    # HTTP end-to-end
 go test -count=1 ./test/property/ -rapid.checks=2000 -rapid.seed=20261117   # property, ~70s
 go test -count=1 ./test/chaos/                             # crash harness + negative control, ~30s
 go test -run '^$' -bench . -benchmem -count=5 ./sdk/workflow/ ./internal/server/
+(cd sdk-ts && node --test "test/**/*.test.ts")              # TypeScript SDK, Node >= 23.6
 ```
 
 ## Timers, signals, human approval
@@ -547,7 +576,8 @@ go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 
 | `internal/ownership/`, `internal/meta/`, `internal/cluster/` | shard ownership (CAS + fencing epochs) and its controller; real Raft node over HTTP; one cluster node wired together |
 | `sdk/workflow/` | coroutine dispatcher, replay engine, non-determinism detection |
 | `sdk/worker/`, `sdk/activity/`, `sdk/client/` | worker runtime, activity API, HTTP client |
+| `sdk-ts/` | TypeScript SDK: client, worker, workflow replay, example twins, conformance fixtures (`sdk-ts/test/fixtures/`) |
 | `cmd/tenacity/` | CLI |
-| `examples/`, `examples/starter/` | demo workflows; the smallest program to copy |
+| `examples/`, `examples/starter/` | demo workflows; the smallest program to copy; `conformance_test.go` replays the TypeScript-recorded histories |
 | `Dockerfile`, `docker-compose.yml`, `.github/workflows/` | image, local stack with Postgres, CI and releases |
 | `test/integration/`, `test/property/`, `test/chaos/` | end-to-end, property-based and crash tests |

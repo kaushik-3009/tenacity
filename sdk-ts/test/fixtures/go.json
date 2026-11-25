@@ -1,0 +1,1131 @@
+[
+ {
+  "origin": "go",
+  "workflow_id": "go-countdown",
+  "run_id": "8477be2ca795212c34a088e387928183",
+  "workflow_type": "Countdown",
+  "task_queue": "default",
+  "status": "CONTINUED_AS_NEW",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3254526Z",
+    "workflow_type": "Countdown",
+    "task_queue": "default",
+    "input": 4
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.325984Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:16.325984Z",
+    "seq": 1,
+    "timer_duration": 1000000000,
+    "fire_at": "2026-11-25T05:28:17.325984Z"
+   },
+   {
+    "id": 4,
+    "type": "TimerFired",
+    "time": "2026-11-25T05:28:17.3267567Z",
+    "seq": 1
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:17.3281371Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:17.3281371Z",
+    "seq": 2,
+    "timer_duration": 1000000000,
+    "fire_at": "2026-11-25T05:28:18.3281371Z"
+   },
+   {
+    "id": 7,
+    "type": "TimerFired",
+    "time": "2026-11-25T05:28:18.3288188Z",
+    "seq": 2
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:18.3300915Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:18.3300915Z",
+    "seq": 3,
+    "timer_duration": 1000000000,
+    "fire_at": "2026-11-25T05:28:19.3300915Z"
+   },
+   {
+    "id": 10,
+    "type": "TimerFired",
+    "time": "2026-11-25T05:28:19.330455Z",
+    "seq": 3
+   },
+   {
+    "id": 11,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:19.330455Z",
+    "seen_event_id": 10,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 12,
+    "type": "WorkflowContinuedAsNew",
+    "time": "2026-11-25T05:28:19.330455Z",
+    "workflow_type": "Countdown",
+    "task_queue": "default",
+    "input": 1,
+    "new_run_id": "e828024c194d7c3955e6a160191feac8"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-countdown",
+  "run_id": "e828024c194d7c3955e6a160191feac8",
+  "workflow_type": "Countdown",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:19.330455Z",
+    "workflow_type": "Countdown",
+    "task_queue": "default",
+    "input": 1,
+    "continued_from_run_id": "8477be2ca795212c34a088e387928183"
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:19.3330073Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:19.3330073Z",
+    "seq": 1,
+    "timer_duration": 1000000000,
+    "fire_at": "2026-11-25T05:28:20.3330073Z"
+   },
+   {
+    "id": 4,
+    "type": "TimerFired",
+    "time": "2026-11-25T05:28:20.3333884Z",
+    "seq": 1
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:20.3350614Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:20.3350614Z",
+    "result": "liftoff"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-fanout",
+  "run_id": "c4be27b2ef55190a5973b0a41c3a8947",
+  "workflow_type": "FanOut",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.31743Z",
+    "workflow_type": "FanOut",
+    "task_queue": "default",
+    "input": 4
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3184816Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3184816Z",
+    "input": 1,
+    "seq": 1,
+    "activity_name": "Square",
+    "idempotency_key": "go-fanout/c4be27b2ef55190a5973b0a41c3a8947/1",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3184816Z",
+    "input": 2,
+    "seq": 2,
+    "activity_name": "Square",
+    "idempotency_key": "go-fanout/c4be27b2ef55190a5973b0a41c3a8947/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 5,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3184816Z",
+    "input": 3,
+    "seq": 3,
+    "activity_name": "Square",
+    "idempotency_key": "go-fanout/c4be27b2ef55190a5973b0a41c3a8947/3",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3184816Z",
+    "input": 4,
+    "seq": 4,
+    "activity_name": "Square",
+    "idempotency_key": "go-fanout/c4be27b2ef55190a5973b0a41c3a8947/4",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3195401Z",
+    "seq": 2,
+    "activity_name": "Square",
+    "attempt": 1,
+    "result": 4
+   },
+   {
+    "id": 8,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3200727Z",
+    "seq": 4,
+    "activity_name": "Square",
+    "attempt": 1,
+    "result": 16
+   },
+   {
+    "id": 9,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3200727Z",
+    "seq": 1,
+    "activity_name": "Square",
+    "attempt": 1,
+    "result": 1
+   },
+   {
+    "id": 10,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3200727Z",
+    "seq": 3,
+    "activity_name": "Square",
+    "attempt": 1,
+    "result": 9
+   },
+   {
+    "id": 11,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3227629Z",
+    "seen_event_id": 10,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 12,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3227629Z",
+    "result": 30
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-flaky-fatal",
+  "run_id": "38d4ddb6490d6533e28d3bc1aeb0a9fc",
+  "workflow_type": "Flaky",
+  "task_queue": "default",
+  "status": "FAILED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.321158Z",
+    "workflow_type": "Flaky",
+    "task_queue": "default",
+    "input": {
+     "fail_times": 0,
+     "non_retrying": true
+    }
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3227629Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3227629Z",
+    "input": {
+     "fail_times": 0,
+     "non_retrying": true
+    },
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "idempotency_key": "go-flaky-fatal/38d4ddb6490d6533e28d3bc1aeb0a9fc/1",
+    "retry_policy": {
+     "initial_interval": 100000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 1000000000,
+     "maximum_attempts": 5
+    },
+    "start_to_close_timeout": 10000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityFailed",
+    "time": "2026-11-25T05:28:16.3243888Z",
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "attempt": 1,
+    "failure": {
+     "message": "permanent failure",
+     "type": "ApplicationError",
+     "non_retryable": true
+    }
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3254526Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "WorkflowFailed",
+    "time": "2026-11-25T05:28:16.3254526Z",
+    "failure": {
+     "message": "activity FlakyOp (seq 1) failed after 1 attempt(s): ApplicationError: permanent failure",
+     "type": "ApplicationError"
+    }
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-flaky",
+  "run_id": "52e272d36db34873c6192c3cfa7fc563",
+  "workflow_type": "Flaky",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3190117Z",
+    "workflow_type": "Flaky",
+    "task_queue": "default",
+    "input": {
+     "fail_times": 2
+    }
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3206245Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3206245Z",
+    "input": {
+     "fail_times": 2
+    },
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "idempotency_key": "go-flaky/52e272d36db34873c6192c3cfa7fc563/1",
+    "retry_policy": {
+     "initial_interval": 100000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 1000000000,
+     "maximum_attempts": 5
+    },
+    "start_to_close_timeout": 10000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityAttemptFailed",
+    "time": "2026-11-25T05:28:16.3222308Z",
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "attempt": 1,
+    "failure": {
+     "message": "transient failure on attempt 1 (key go-flaky/52e272d36db34873c6192c3cfa7fc563/1)",
+     "type": "ApplicationError"
+    }
+   },
+   {
+    "id": 5,
+    "type": "ActivityAttemptFailed",
+    "time": "2026-11-25T05:28:16.4411946Z",
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "attempt": 2,
+    "failure": {
+     "message": "transient failure on attempt 2 (key go-flaky/52e272d36db34873c6192c3cfa7fc563/1)",
+     "type": "ApplicationError"
+    }
+   },
+   {
+    "id": 6,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.6807565Z",
+    "seq": 1,
+    "activity_name": "FlakyOp",
+    "attempt": 3,
+    "result": 3
+   },
+   {
+    "id": 7,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.6825032Z",
+    "seen_event_id": 6,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.6825032Z",
+    "result": "succeeded on attempt 3"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-greetall-child1-bea32d97",
+  "run_id": "5eb41b06aa1266b2a5c6ac5c3bb0f950",
+  "workflow_type": "Greeting",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.325984Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Ada",
+    "parent": {
+     "workflow_id": "go-greetall",
+     "run_id": "bea32d97ac69248c08ffdda446390145",
+     "seq": 1
+    }
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3270221Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3270221Z",
+    "input": "Ada",
+    "seq": 1,
+    "activity_name": "Greet",
+    "idempotency_key": "go-greetall-child1-bea32d97/5eb41b06aa1266b2a5c6ac5c3bb0f950/1",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3285843Z",
+    "seq": 1,
+    "activity_name": "Greet",
+    "attempt": 1,
+    "result": "Hello, Ada"
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3308304Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3308304Z",
+    "input": "Hello, Ada",
+    "seq": 2,
+    "activity_name": "Shout",
+    "idempotency_key": "go-greetall-child1-bea32d97/5eb41b06aa1266b2a5c6ac5c3bb0f950/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3325909Z",
+    "seq": 2,
+    "activity_name": "Shout",
+    "attempt": 1,
+    "result": "HELLO, ADA!"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3349233Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3349233Z",
+    "result": "HELLO, ADA!"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-greetall-child2-bea32d97",
+  "run_id": "1bc941cd7323c981c9887a1071d49eaf",
+  "workflow_type": "Greeting",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3270221Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Bob",
+    "parent": {
+     "workflow_id": "go-greetall",
+     "run_id": "bea32d97ac69248c08ffdda446390145",
+     "seq": 2
+    }
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3280706Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3280706Z",
+    "input": "Bob",
+    "seq": 1,
+    "activity_name": "Greet",
+    "idempotency_key": "go-greetall-child2-bea32d97/1bc941cd7323c981c9887a1071d49eaf/1",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3297911Z",
+    "seq": 1,
+    "activity_name": "Greet",
+    "attempt": 1,
+    "result": "Hello, Bob"
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3331998Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3331998Z",
+    "input": "Hello, Bob",
+    "seq": 2,
+    "activity_name": "Shout",
+    "idempotency_key": "go-greetall-child2-bea32d97/1bc941cd7323c981c9887a1071d49eaf/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3343994Z",
+    "seq": 2,
+    "activity_name": "Shout",
+    "attempt": 1,
+    "result": "HELLO, BOB!"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.335998Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.335998Z",
+    "result": "HELLO, BOB!"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-greetall-child3-bea32d97",
+  "run_id": "e2391d963d3cabb934617cdeaf395556",
+  "workflow_type": "Greeting",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3280706Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Cy",
+    "parent": {
+     "workflow_id": "go-greetall",
+     "run_id": "bea32d97ac69248c08ffdda446390145",
+     "seq": 3
+    }
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.330317Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.330317Z",
+    "input": "Cy",
+    "seq": 1,
+    "activity_name": "Greet",
+    "idempotency_key": "go-greetall-child3-bea32d97/e2391d963d3cabb934617cdeaf395556/1",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3325909Z",
+    "seq": 1,
+    "activity_name": "Greet",
+    "attempt": 1,
+    "result": "Hello, Cy"
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3349233Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3349233Z",
+    "input": "Hello, Cy",
+    "seq": 2,
+    "activity_name": "Shout",
+    "idempotency_key": "go-greetall-child3-bea32d97/e2391d963d3cabb934617cdeaf395556/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.335998Z",
+    "seq": 2,
+    "activity_name": "Shout",
+    "attempt": 1,
+    "result": "HELLO, CY!"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3390886Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3390886Z",
+    "result": "HELLO, CY!"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-greetall",
+  "run_id": "bea32d97ac69248c08ffdda446390145",
+  "workflow_type": "GreetAll",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3232911Z",
+    "workflow_type": "GreetAll",
+    "task_queue": "default",
+    "input": [
+     "Ada",
+     "Bob",
+     "Cy"
+    ]
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3249131Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ChildWorkflowScheduled",
+    "time": "2026-11-25T05:28:16.3249131Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Ada",
+    "seq": 1,
+    "child_workflow_id": "go-greetall-child1-bea32d97"
+   },
+   {
+    "id": 4,
+    "type": "ChildWorkflowScheduled",
+    "time": "2026-11-25T05:28:16.3249131Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Bob",
+    "seq": 2,
+    "child_workflow_id": "go-greetall-child2-bea32d97"
+   },
+   {
+    "id": 5,
+    "type": "ChildWorkflowScheduled",
+    "time": "2026-11-25T05:28:16.3249131Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Cy",
+    "seq": 3,
+    "child_workflow_id": "go-greetall-child3-bea32d97"
+   },
+   {
+    "id": 6,
+    "type": "ChildWorkflowStarted",
+    "time": "2026-11-25T05:28:16.3265042Z",
+    "workflow_type": "Greeting",
+    "seq": 1,
+    "child_workflow_id": "go-greetall-child1-bea32d97",
+    "child_run_id": "5eb41b06aa1266b2a5c6ac5c3bb0f950"
+   },
+   {
+    "id": 7,
+    "type": "ChildWorkflowStarted",
+    "time": "2026-11-25T05:28:16.327542Z",
+    "workflow_type": "Greeting",
+    "seq": 2,
+    "child_workflow_id": "go-greetall-child2-bea32d97",
+    "child_run_id": "1bc941cd7323c981c9887a1071d49eaf"
+   },
+   {
+    "id": 8,
+    "type": "ChildWorkflowStarted",
+    "time": "2026-11-25T05:28:16.3292621Z",
+    "workflow_type": "Greeting",
+    "seq": 3,
+    "child_workflow_id": "go-greetall-child3-bea32d97",
+    "child_run_id": "e2391d963d3cabb934617cdeaf395556"
+   },
+   {
+    "id": 9,
+    "type": "ChildWorkflowCompleted",
+    "time": "2026-11-25T05:28:16.335998Z",
+    "seq": 1,
+    "result": "HELLO, ADA!",
+    "child_workflow_id": "go-greetall-child1-bea32d97",
+    "child_run_id": "5eb41b06aa1266b2a5c6ac5c3bb0f950",
+    "child_status": "COMPLETED"
+   },
+   {
+    "id": 10,
+    "type": "ChildWorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3375515Z",
+    "seq": 2,
+    "result": "HELLO, BOB!",
+    "child_workflow_id": "go-greetall-child2-bea32d97",
+    "child_run_id": "1bc941cd7323c981c9887a1071d49eaf",
+    "child_status": "COMPLETED"
+   },
+   {
+    "id": 11,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3375515Z",
+    "seen_event_id": 9,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 12,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3390886Z",
+    "seen_event_id": 11,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 13,
+    "type": "ChildWorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3421074Z",
+    "seq": 3,
+    "result": "HELLO, CY!",
+    "child_workflow_id": "go-greetall-child3-bea32d97",
+    "child_run_id": "e2391d963d3cabb934617cdeaf395556",
+    "child_status": "COMPLETED"
+   },
+   {
+    "id": 14,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3442232Z",
+    "seen_event_id": 13,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 15,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3442232Z",
+    "result": [
+     "HELLO, ADA!",
+     "HELLO, BOB!",
+     "HELLO, CY!"
+    ]
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-greeting",
+  "run_id": "4204bc98b27272a18dac71038b95bbc8",
+  "workflow_type": "Greeting",
+  "task_queue": "default",
+  "status": "COMPLETED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3068652Z",
+    "workflow_type": "Greeting",
+    "task_queue": "default",
+    "input": "Ada"
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3087065Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3087065Z",
+    "input": "Ada",
+    "seq": 1,
+    "activity_name": "Greet",
+    "idempotency_key": "go-greeting/4204bc98b27272a18dac71038b95bbc8/1",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 4,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3102941Z",
+    "seq": 1,
+    "activity_name": "Greet",
+    "attempt": 1,
+    "result": "Hello, Ada"
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3130173Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3130173Z",
+    "input": "Hello, Ada",
+    "seq": 2,
+    "activity_name": "Shout",
+    "idempotency_key": "go-greeting/4204bc98b27272a18dac71038b95bbc8/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3142027Z",
+    "seq": 2,
+    "activity_name": "Shout",
+    "attempt": 1,
+    "result": "HELLO, ADA!"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3158039Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "WorkflowCompleted",
+    "time": "2026-11-25T05:28:16.3158039Z",
+    "result": "HELLO, ADA!"
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-reminder-canceled",
+  "run_id": "28f0e3767c251bf0697ad4b905976fae",
+  "workflow_type": "Reminder",
+  "task_queue": "default",
+  "status": "CANCELED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3270221Z",
+    "workflow_type": "Reminder",
+    "task_queue": "default",
+    "input": "Ada"
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3292621Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:16.3292621Z",
+    "seq": 1,
+    "timer_duration": 3600000000000,
+    "fire_at": "2026-11-25T06:28:16.3292621Z"
+   },
+   {
+    "id": 4,
+    "type": "WorkflowCancelRequested",
+    "time": "2026-11-25T05:28:16.3354563Z",
+    "failure": {
+     "message": "conformance",
+     "type": "Canceled"
+    }
+   },
+   {
+    "id": 5,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3365267Z",
+    "seen_event_id": 4,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 6,
+    "type": "ActivityScheduled",
+    "time": "2026-11-25T05:28:16.3365267Z",
+    "input": "Ada (reminder canceled: conformance)",
+    "seq": 2,
+    "activity_name": "Greet",
+    "idempotency_key": "go-reminder-canceled/28f0e3767c251bf0697ad4b905976fae/2",
+    "retry_policy": {
+     "initial_interval": 1000000000,
+     "backoff_coefficient": 2,
+     "maximum_interval": 100000000000,
+     "maximum_attempts": 10
+    },
+    "start_to_close_timeout": 30000000000
+   },
+   {
+    "id": 7,
+    "type": "ActivityCompleted",
+    "time": "2026-11-25T05:28:16.3390886Z",
+    "seq": 2,
+    "activity_name": "Greet",
+    "attempt": 1,
+    "result": "Hello, Ada (reminder canceled: conformance)"
+   },
+   {
+    "id": 8,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3421074Z",
+    "seen_event_id": 7,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 9,
+    "type": "WorkflowFailed",
+    "time": "2026-11-25T05:28:16.3421074Z",
+    "failure": {
+     "message": "workflow canceled",
+     "type": "Canceled"
+    }
+   }
+  ]
+ },
+ {
+  "origin": "go",
+  "workflow_id": "go-reminder-terminated",
+  "run_id": "e997e4d21c94efbb1664c8beb54a04f3",
+  "workflow_type": "Reminder",
+  "task_queue": "default",
+  "status": "TERMINATED",
+  "events": [
+   {
+    "id": 1,
+    "type": "WorkflowStarted",
+    "time": "2026-11-25T05:28:16.3297911Z",
+    "workflow_type": "Reminder",
+    "task_queue": "default",
+    "input": "Bob"
+   },
+   {
+    "id": 2,
+    "type": "WorkflowTaskCompleted",
+    "time": "2026-11-25T05:28:16.3331998Z",
+    "seen_event_id": 1,
+    "worker_id": "go-worker"
+   },
+   {
+    "id": 3,
+    "type": "TimerStarted",
+    "time": "2026-11-25T05:28:16.3331998Z",
+    "seq": 1,
+    "timer_duration": 3600000000000,
+    "fire_at": "2026-11-25T06:28:16.3331998Z"
+   },
+   {
+    "id": 4,
+    "type": "WorkflowTerminated",
+    "time": "2026-11-25T05:28:16.3390886Z",
+    "failure": {
+     "message": "conformance",
+     "type": "Terminated"
+    }
+   }
+  ]
+ }
+]

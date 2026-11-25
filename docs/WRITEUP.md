@@ -48,6 +48,11 @@ silently repeated.
   * OpenTelemetry GenAI traces are computed from history.
   * A research agent (plan → parallel Wikipedia tool loops → cited report → approval →
     publish) runs on a real model through OpenRouter.
+* **A TypeScript SDK** (`sdk-ts/`, M18, ADR-0031) with no dependencies.
+  * Workflows are `async` functions. The runtime settles each promise in history order,
+    so replay is deterministic without threads.
+  * Histories recorded from live runs of the Go and TypeScript workers are replayed task
+    by task by both SDKs, so either worker can serve the same queue. (E36)
 
 ## How I tested it
 
@@ -185,6 +190,10 @@ These are the ones worth telling, each with its evidence entry:
   do not retry. Lost connections are now "unavailable" and retried. (E29)
 * **A `#` in a data path truncated SQLite's file URI**, so two test databases shared
   one file. (E29)
+* **The replay gate skipped earlier runs of continue-as-new chains.** `replay -check`
+  fetched each listed run's history by workflow ID, which serves the latest run. So it
+  replayed the last run of a chain once per run in it and never the earlier ones.
+  Recording conformance fixtures for the TypeScript SDK exposed this. (E36)
 
 ## What it does not do
 
@@ -211,6 +220,11 @@ These are the ones worth telling, each with its evidence entry:
 * **A stalled provider is detected only by the stall timeout** (30 s by default, E27).
   A killed worker is caught by its heartbeats (8–9 s after the kill in E27). Before M9
   model calls had no heartbeat timeout, and recovery took about 60 s (E24).
+* **The TypeScript SDK has no sticky cache and no sandbox.** Every workflow task
+  replays the full history, and nothing stops workflow code from awaiting `fetch` or
+  calling `Date.now()`. When several results land in one task, TypeScript resumes them
+  in history order and Go in coroutine order, so a "first of several" race should be
+  served by one SDK only. (ADR-0031, E36)
 * The benchmarks are one laptop's numbers, not a capacity plan.
 
 ## Reproduce

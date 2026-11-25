@@ -1,0 +1,63 @@
+$ node --version
+v26.13.1
+$ node --test "test/**/*.test.ts"
+✔ fixtures from the go worker replay under the TypeScript SDK (25.8927ms)
+ℹ go: 12 runs, 32 recorded workflow tasks re-issued identically
+✔ fixtures from the ts worker replay under the TypeScript SDK (9.0343ms)
+ℹ ts: 12 runs, 31 recorded workflow tasks re-issued identically
+✔ a changed workflow is caught by the conformance check (4.4448ms)
+✔ fresh run schedules the first activity (11.9694ms)
+✔ replay uses recorded results (3.1823ms)
+✔ activity failure surfaces to the workflow (1.3477ms)
+✔ closed history replays as closed; a changed result is detected (2.1792ms)
+✔ activity name diff is reported like Go (1.5846ms)
+✔ activity input diff (3.598ms)
+✔ missing and extra commands (1.3017ms)
+✔ result for an unscheduled activity (0.836ms)
+✔ replay respects workflow-task batches (1.8518ms)
+✔ a programming error fails the task, not the workflow (1.4364ms)
+✔ malformed history is rejected (0.4718ms)
+✔ timers (1.4442ms)
+✔ zero timer is immediate and unrecorded (0.5978ms)
+✔ approval: signal path (0.9276ms)
+✔ approval: timeout path (0.6391ms)
+✔ signals are buffered per name, in order (0.7165ms)
+✔ two receivers on one channel each get their own signal (1.4255ms)
+✔ onTask reports each task, logs and divergence (1.0746ms)
+✔ cancel wakes a blocked await and clean-up runs (1.0717ms)
+✔ a result in the same batch as the cancel request wins (0.7309ms)
+✔ blocking calls after cancel (0.9616ms)
+✔ steps after cancel are not scheduled (1.925ms)
+✔ terminated history is closed (0.5936ms)
+✔ child workflow command and result (1.0484ms)
+✔ child workflow failure (0.6267ms)
+✔ child workflow non-determinism (0.8461ms)
+✔ continue as new (1.7505ms)
+✔ history length and info (0.8199ms)
+✔ child after cancel is not started (0.5793ms)
+✔ getVersion: an old run keeps the old branch (0.9972ms)
+✔ getVersion: a new run records max (0.5634ms)
+✔ getVersion: replays the recorded version (0.7726ms)
+✔ getVersion: an unsupported version fails the task (0.9003ms)
+✔ getVersion: a version error fails the task even if the code catches it (0.4632ms)
+✔ getVersion: removed call is non-determinism (0.6683ms)
+✔ getVersion: moved call is non-determinism (0.5107ms)
+✔ getVersion: the same change twice records once (0.6643ms)
+✔ versionOf (0.257ms)
+✔ client sends the API key, decodes server errors and 204 polls (32.2589ms)
+✔ client fails over to the next server when one is unavailable (1.0816ms)
+✔ activity results and failures are reported with the right failure fields (9.3087ms)
+✔ heartbeats keep running and a stale lease aborts the activity (90.572ms)
+✔ start-to-close timeout aborts the activity's signal (31.5689ms)
+✔ workflow tasks: commands, divergence and unknown types are reported (3.4284ms)
+✔ a workflow task sent as a tail fetches the full history (1.369ms)
+✔ the worker stops polling when its signal aborts (58.7292ms)
+ℹ tests 49
+ℹ suites 0
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 469.5141
+exit=0
