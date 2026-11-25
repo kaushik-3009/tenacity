@@ -4,16 +4,18 @@
 
 ### Your agent will crash. Its work won't.
 
-A durable execution engine for long-running AI-agent workflows, written from scratch in Go.
+A durable execution engine for long-running AI-agent workflows, written from scratch in Go,
+with Go and TypeScript SDKs.
 
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![SDKs](https://img.shields.io/badge/SDKs-Go%20%7C%20TypeScript-3178C6)
 ![Release v0.11.0](https://img.shields.io/badge/release-v0.11.0-2747D9)
 ![Storage](https://img.shields.io/badge/storage-SQLite%20%7C%20Postgres-4B5563)
 ![Crash tests](https://img.shields.io/badge/crash%20tests-0%20duplicate%20effects-11804C)
 
 <img src="docs/img/site-demo.png" alt="The Tenacity product page: a live console where the worker has just been killed while the agent writes its report; the event log shows the crash and the ledger compares Tenacity with a plain script" width="920">
 
-<sub>The product page's live demo: kill the worker, the server or the database and watch the run recover. Source in the private <code>tenacity-site</code> repo.</sub>
+<sub>The product page's live demo: kill the worker, the server or the database and watch the run recover. Source in <a href="site/"><code>site/</code></a>.</sub>
 
 </div>
 
@@ -24,7 +26,7 @@ money, tools behind rate limits, a human who takes hours to approve. If the proc
 halfway, you either pay for every model call again or resume blindly and send the email
 twice.
 
-Tenacity fixes that. **Workflow code is ordinary Go.** Every decision it makes is recorded
+Tenacity fixes that. **Workflow code is ordinary Go or TypeScript.** Every decision it makes is recorded
 in an append-only event log, and a crashed workflow resumes on any worker by
 deterministically replaying that log. Finished steps return their recorded results, side
 effects carry idempotency keys, and leases with fencing tokens stop a late worker from
@@ -580,4 +582,5 @@ go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 
 | `cmd/tenacity/` | CLI |
 | `examples/`, `examples/starter/` | demo workflows; the smallest program to copy; `conformance_test.go` replays the TypeScript-recorded histories |
 | `Dockerfile`, `docker-compose.yml`, `.github/workflows/` | image, local stack with Postgres, CI and releases |
+| `site/` | the product page with the live crash demo (static HTML, deployed by Vercel from `site/public/`) |
 | `test/integration/`, `test/property/`, `test/chaos/` | end-to-end, property-based and crash tests |

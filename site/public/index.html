@@ -264,7 +264,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
       <a href="#proof">Proof</a>
       <a href="#start">Get started</a>
     </div>
-    <span class="tag">v0.11.0 · Go</span>
+    <span class="tag">Go · TypeScript</span>
   </div>
 </nav>
 
@@ -378,16 +378,17 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Developer experience</b></div>
-      <h2>It’s just Go</h2>
-      <p>No YAML, no state machine to draw. Loops, branches and goroutine-style concurrency in plain functions, made crash-proof by the engine.</p>
+      <h2>It’s just Go, or TypeScript</h2>
+      <p>No YAML, no state machine to draw. Loops, branches and concurrency in plain functions, made crash-proof by the engine. Go and TypeScript workers replay each other’s histories, so both can serve the same queue.</p>
     </div>
     <div class="code">
       <div class="rules">
         <ul>
-          <li><strong>Workflows</strong> decide what happens next. They are replayed, so they use <span class="mono">workflow.Go</span>, <span class="mono">workflow.Now</span> and futures instead of goroutines and the clock.</li>
+          <li><strong>Workflows</strong> decide what happens next. They are replayed, so they use the engine’s futures, timers and clock (<span class="mono">workflow.Go</span>, <span class="mono">ctx.sleep</span>, <span class="mono">ctx.now()</span>) instead of goroutines, <span class="mono">setTimeout</span> and the system clock.</li>
           <li><strong>Activities</strong> do the I/O: model calls, tools, payments. They run under leases with heartbeats and retries.</li>
           <li><strong>Waiting is free.</strong> A run can wait three days for a human. The wait is a durable timer and survives every restart.</li>
           <li><strong>Budgets survive crashes.</strong> Token and dollar limits reserve before each model call and settle after it, so a crash never lets an agent overspend.</li>
+          <li><strong>Agents compose.</strong> Sub-agents run as child workflows with their own history; long-lived agents continue as new to keep it short; schedules start runs on a cron.</li>
         </ul>
       </div>
       <div>
@@ -396,6 +397,7 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
           <button role="tab" id="tab-1" aria-selected="false" type="button">activity.go</button>
           <button role="tab" id="tab-2" aria-selected="false" type="button">approval.go</button>
           <button role="tab" id="tab-3" aria-selected="false" type="button">budget.go</button>
+          <button role="tab" id="tab-4" aria-selected="false" type="button">workflow.ts</button>
         </div>
         <div class="editor">
           <div class="bar"><span id="fname">workflow.go</span></div>
@@ -415,13 +417,13 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
       <p>Workers hold no state that matters. The server holds the log in shards. The store is SQLite files or Postgres. Any of them can die mid-step.</p>
     </div>
     <div class="arch">
-      <div class="box"><b>Workers</b><span>your Go code · sticky cache of running workflows · poll for tasks</span></div>
+      <div class="box"><b>Workers</b><span>your Go or TypeScript code · poll for tasks · Go keeps a sticky cache of running workflows</span></div>
       <div class="arrow"><i></i>HTTP/JSON</div>
-      <div class="box core"><b>Tenacity server</b><span>shards · event log · leases with fencing tokens · fair dispatch across tenants · durable timers and signals · group commit</span></div>
+      <div class="box core"><b>Tenacity server</b><span>shards · event log · leases with fencing tokens · fair dispatch across tenants · durable timers and signals · child workflows and schedules · group commit · metrics and traces · web console</span></div>
       <div class="arrow"><i></i>one writer per shard</div>
       <div class="arch-stores">
         <div class="box"><b>SQLite</b><span>one file per shard, pure Go</span></div>
-        <div class="box"><b>Postgres</b><span>one schema per shard · new in v0.11</span></div>
+        <div class="box"><b>Postgres</b><span>one schema per shard</span></div>
       </div>
     </div>
     <p class="fine">Cluster mode runs several servers over shared storage. Shard ownership is decided by a Raft implementation written for this project, and every write is fenced by an ownership epoch.</p>
@@ -467,7 +469,7 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
 <section id="milestones">
   <div class="wrap">
     <div class="sec-head">
-      <div class="eyebrow"><b>Built in eleven milestones</b></div>
+      <div class="eyebrow"><b>Built in eighteen milestones</b></div>
       <h2>From a single node to a crash-tested engine</h2>
     </div>
     <ol class="miles">
@@ -481,7 +483,14 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
       <li><span class="m">M8</span><b>Fewer fsyncs</b><span>Leases commit without fsync, tokens never repeat.</span></li>
       <li><span class="m">M9</span><b>Streaming and heartbeats</b><span>Killed model calls recover in 8–9 s, not 60.</span></li>
       <li><span class="m">M10</span><b>Sticky caches</b><span>3 events per task instead of up to 300.</span></li>
-      <li class="latest"><span class="m">M11 · LATEST</span><b>Postgres backend</b><span>Crash-tested with the database killed 29 times.</span></li>
+      <li><span class="m">M11</span><b>Postgres backend</b><span>Crash-tested with the database killed 29 times.</span></li>
+      <li><span class="m">M12</span><b>Ship it</b><span>API keys, TLS, one-command dev, a 30 MB image.</span></li>
+      <li><span class="m">M13</span><b>Web console</b><span>Runs, timelines and approvals in the browser.</span></li>
+      <li><span class="m">M14</span><b>Workflow versioning</b><span>Change code while old runs are still open.</span></li>
+      <li><span class="m">M15</span><b>Providers and tools</b><span>Claude, OpenAI, a durable tool loop, MCP servers.</span></li>
+      <li><span class="m">M16</span><b>Operations</b><span>Cancel, terminate, retention, metrics, live traces.</span></li>
+      <li><span class="m">M17</span><b>Composition</b><span>Child workflows, continue-as-new, schedules.</span></li>
+      <li class="latest"><span class="m">M18 · LATEST</span><b>TypeScript SDK</b><span>Histories replay identically under Go and TypeScript.</span></li>
     </ol>
   </div>
 </section>
@@ -491,19 +500,20 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Get started</b></div>
-      <h2>Three terminals, one minute</h2>
-      <p>Go 1.27 and nothing else. SQLite is built in and pure Go.</p>
+      <h2>Two terminals, one minute</h2>
+      <p>Go 1.27 and nothing else. SQLite is built in and pure Go. Or <span class="mono">docker compose up</span>, Postgres included.</p>
     </div>
     <div class="start">
-      <div class="cmd"><h3>1 · Start the server</h3><p>Four shards; the count is fixed when the data directory is created.</p>
+      <div class="cmd"><h3>1 · Start Tenacity</h3><p>A local server and a worker with the demo workflows, in one process.</p>
 <div class="snip">go build -o bin/tenacity ./cmd/tenacity
-./bin/tenacity server -data-dir data -shards 4<button class="copy" type="button">Copy</button></div></div>
-      <div class="cmd"><h3>2 · Start a worker</h3><p>Runs the demo workflows. Kill it whenever you like.</p>
-<div class="snip">./bin/tenacity worker<button class="copy" type="button">Copy</button></div></div>
-      <div class="cmd"><h3>3 · Start a workflow</h3><p>Then read its history, event by event.</p>
+./bin/tenacity dev<button class="copy" type="button">Copy</button></div></div>
+      <div class="cmd"><h3>2 · Start a workflow</h3><p>It fails twice and is retried. Then read its history, event by event, or open the console at <span class="mono">127.0.0.1:7233</span>.</p>
 <div class="snip">./bin/tenacity start -type Flaky -id f1 \
   -input '{"fail_times":2}' -wait
 ./bin/tenacity history f1<button class="copy" type="button">Copy</button></div></div>
+      <div class="cmd"><h3>Or a TypeScript worker</h3><p>Node 23.6 or newer; serves the same demo workflows.</p>
+<div class="snip">./bin/tenacity dev -no-worker
+node sdk-ts/examples/worker.ts<button class="copy" type="button">Copy</button></div></div>
     </div>
     <div class="start" style="margin-top:12px">
       <div class="cmd" style="grid-column:1/-1"><h3>Or break it on purpose</h3><p>500 agent workflows, a worker killed every second, the server killed every five, then every side effect checked against an external ledger.</p>
@@ -516,8 +526,8 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
 
 <footer>
   <div class="wrap">
-    <span>Tenacity · a durable execution engine for AI agents, built from scratch in Go</span>
-    <span class="mono">v0.11.0 · 11 milestones · 24 ADRs · evidence E1–E29</span>
+    <span>Tenacity · a durable execution engine for AI agents, built from scratch in Go, with Go and TypeScript SDKs</span>
+    <span class="mono">18 milestones · 31 ADRs · evidence E1–E36</span>
   </div>
 </footer>
 
@@ -531,7 +541,7 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 function hl(src){
   const out = [];
-  const re = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|`[^`]*`)|\b(func|return|if|err|nil|var|for|range|go|defer|type|struct|string|error|bool|int|time)\b|\b([A-Z][A-Za-z]+)(?=\()/g;
+  const re = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|`[^`]*`)|\b(func|return|if|err|nil|var|for|range|go|defer|type|struct|string|error|bool|int|time|const|async|await|new|import|from)\b|\b([A-Z][A-Za-z]+)(?=\()/g;
   let last = 0, m;
   while ((m = re.exec(src))) {
     out.push(esc(src.slice(last, m.index)));
@@ -581,7 +591,22 @@ resp, err := agent.CallLLM(ctx, budget, req, opts)
 var be *agent.BudgetExceededError
 if errors.As(err, &be) {
 	// ask a human for a top-up, durably, then try again
-}`]];
+}`],
+["workflow.ts", `// The same workflow in TypeScript. Node runs the .ts file directly:
+// no build step, no dependencies. Its histories replay under Go too.
+import { Client, Worker } from "@tenacity/sdk";
+import type { WorkflowFn } from "@tenacity/sdk";
+
+const Greeting: WorkflowFn<string, string> = async (ctx, name) => {
+  const g = await ctx.executeActivity<string>("Greet", name);
+  return ctx.executeActivity<string>("Shout", g);
+};
+
+const worker = new Worker(new Client("http://127.0.0.1:7233"))
+  .registerWorkflow("Greeting", Greeting)
+  .registerActivity("Greet", (_ctx, name: string) => "Hello, " + name)
+  .registerActivity("Shout", (_ctx, s: string) => s.toUpperCase() + "!");
+await worker.run(signal);`]];
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function showTab(i){
   tabs.forEach((t,j)=>t.setAttribute("aria-selected", String(i===j)));
