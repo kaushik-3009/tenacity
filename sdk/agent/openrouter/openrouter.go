@@ -23,7 +23,7 @@ import (
 )
 
 // IdempotencyHeader carries the activity's idempotency key.
-const IdempotencyHeader = "X-Tenacity-Idempotency-Key"
+const IdempotencyHeader = agent.IdempotencyHeader
 
 // DefaultBaseURL is OpenRouter's OpenAI-compatible API.
 const DefaultBaseURL = "https://openrouter.ai/api/v1"
@@ -45,6 +45,9 @@ type Provider struct {
 	// activity is retried (ADR-0022).
 	Stream       bool
 	StallTimeout time.Duration
+	// MaxCompletionTokens sends the output limit as max_completion_tokens
+	// (OpenAI's current name; its reasoning models reject max_tokens).
+	MaxCompletionTokens bool
 }
 
 type fn struct {
@@ -76,8 +79,10 @@ type request struct {
 	Model     string    `json:"model"`
 	Models    []string  `json:"models,omitempty"`
 	Messages  []message `json:"messages"`
-	MaxTokens int       `json:"max_tokens"`
-	Tools     []tool    `json:"tools,omitempty"`
+	MaxTokens int       `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens replaces max_tokens for OpenAI models that reject it.
+	MaxCompletionTokens int    `json:"max_completion_tokens,omitempty"`
+	Tools               []tool `json:"tools,omitempty"`
 
 	Stream        bool           `json:"stream,omitempty"`
 	StreamOptions *streamOptions `json:"stream_options,omitempty"`
@@ -164,6 +169,9 @@ func (p *Provider) Complete(ctx context.Context, req agent.LLMRequest) (agent.LL
 	wire := Encode(req, p.Fallbacks)
 	if p.Stream {
 		wire.Stream, wire.StreamOptions = true, &streamOptions{IncludeUsage: true}
+	}
+	if p.MaxCompletionTokens {
+		wire.MaxCompletionTokens, wire.MaxTokens = wire.MaxTokens, 0
 	}
 	body, err := json.Marshal(wire)
 	if err != nil {

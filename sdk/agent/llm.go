@@ -21,6 +21,10 @@ const ActivityLLM = "agent.llm"
 // is released instead of kept.
 const FailureNotBilled = "agent.NotBilled"
 
+// IdempotencyHeader carries the activity's idempotency key on provider
+// requests. Providers ignore it; test servers use it to count calls.
+const IdempotencyHeader = "X-Tenacity-Idempotency-Key"
+
 // ToolSpec describes a tool the model may call.
 type ToolSpec struct {
 	Name        string          `json:"name"`
@@ -49,6 +53,16 @@ type Message struct {
 	Content     string       `json:"content,omitempty"`
 	ToolCalls   []ToolCall   `json:"tool_calls,omitempty"`
 	ToolResults []ToolResult `json:"tool_results,omitempty"`
+	// Native is the provider's own form of an assistant turn, sent back
+	// unchanged by a provider that recognizes it (thinking blocks must be
+	// returned as they came). Others use Content and ToolCalls.
+	Native *Native `json:"native,omitempty"`
+}
+
+// Native is opaque, provider-specific content of an assistant turn.
+type Native struct {
+	Provider string          `json:"provider"`
+	Content  json.RawMessage `json:"content"`
 }
 
 // LLMRequest is the provider-neutral input of one model call.
@@ -68,6 +82,14 @@ type LLMResponse struct {
 	Usage      Usage      `json:"usage"`
 	// Model is the model that answered (a router may pick a fallback).
 	Model string `json:"model,omitempty"`
+	// Native is the provider's form of this turn (see Message.Native).
+	Native *Native `json:"native,omitempty"`
+}
+
+// Message returns the response as the assistant turn to append to the
+// conversation before the tool results.
+func (r LLMResponse) Message() Message {
+	return Message{Role: "assistant", Content: r.Text, ToolCalls: r.ToolCalls, Native: r.Native}
 }
 
 // Per-request and per-message overhead added to the byte count when
@@ -88,6 +110,9 @@ func EstimateInputTokens(req LLMRequest) int64 {
 	}
 	for _, m := range req.Messages {
 		n += int64(messageOverheadTokens + len(m.Content))
+		if m.Native != nil {
+			n += int64(len(m.Native.Content))
+		}
 		for _, c := range m.ToolCalls {
 			n += int64(messageOverheadTokens + len(c.ID) + len(c.Name) + len(c.Input))
 		}
