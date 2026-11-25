@@ -31,7 +31,7 @@ func (s *Service) Handler() http.Handler {
 		reply(w, resp, err)
 	})
 	mux.HandleFunc("GET /v1/workflows/{id}/history", func(w http.ResponseWriter, r *http.Request) {
-		resp, err := s.History(r.Context(), r.PathValue("id"))
+		resp, err := s.RunHistory(r.Context(), r.PathValue("id"), r.URL.Query().Get("run_id"))
 		reply(w, resp, err)
 	})
 	mux.HandleFunc("POST /v1/workflows/{id}/signal", func(w http.ResponseWriter, r *http.Request) {

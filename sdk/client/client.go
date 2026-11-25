@@ -213,6 +213,14 @@ func (c *Client) History(ctx context.Context, workflowID string) (api.HistoryRes
 	return out, err
 }
 
+// RunHistory returns the history of one run of a workflow (any run, not only
+// the latest, e.g. the earlier runs of a continue-as-new chain).
+func (c *Client) RunHistory(ctx context.Context, workflowID, runID string) (api.HistoryResponse, error) {
+	var out api.HistoryResponse
+	_, err := c.do(ctx, http.MethodGet, "/v1/workflows/"+url.PathEscape(workflowID)+"/history?run_id="+url.QueryEscape(runID), nil, &out)
+	return out, err
+}
+
 func (c *Client) List(ctx context.Context, status api.Status, limit int) (api.ListRunsResponse, error) {
 	q := url.Values{}
 	if status != "" {

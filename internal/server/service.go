@@ -351,6 +351,32 @@ func (s *Service) History(ctx context.Context, workflowID string) (api.HistoryRe
 	return api.HistoryResponse{RunID: r.RunID, Events: evs}, nil
 }
 
+// RunHistory returns the full history of one run of a workflow ID, which
+// need not be the latest: replay checks of continue-as-new chains read each
+// run (ADR-0031). An empty runID means the latest run, as History.
+func (s *Service) RunHistory(ctx context.Context, workflowID, runID string) (api.HistoryResponse, error) {
+	if runID == "" {
+		return s.History(ctx, workflowID)
+	}
+	_, st := s.shardFor(workflowID)
+	var r store.Run
+	if err := st.Tx(ctx, func(tx store.Tx) error {
+		var err error
+		r, err = tx.GetRun(runID)
+		return err
+	}); err != nil {
+		return api.HistoryResponse{}, mapErr(err)
+	}
+	if r.WorkflowID != workflowID {
+		return api.HistoryResponse{}, api.Errorf(api.CodeNotFound, "run %s is not a run of workflow %s", runID, workflowID)
+	}
+	evs, err := st.ReadHistory(ctx, runID)
+	if err != nil {
+		return api.HistoryResponse{}, mapErr(err)
+	}
+	return api.HistoryResponse{RunID: runID, Events: evs}, nil
+}
+
 // List lists runs across all shards, newest first.
 func (s *Service) List(ctx context.Context, status api.Status, limit int) (api.ListRunsResponse, error) {
 	if limit <= 0 {

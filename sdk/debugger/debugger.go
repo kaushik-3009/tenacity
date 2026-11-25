@@ -293,7 +293,9 @@ func Main(args []string, register func(*worker.Worker), annotate func(api.Event)
 		bad := 0
 		vc := versionCounts{}
 		for _, run := range list.Runs {
-			h, err := c.History(ctx, run.WorkflowID)
+			// Each listed run's own history: the latest run's would replay
+			// the end of a continue-as-new chain once per run in it.
+			h, err := c.RunHistory(ctx, run.WorkflowID, run.RunID)
 			var r CheckResult
 			if err != nil {
 				r = CheckResult{WorkflowID: run.WorkflowID, RunID: run.RunID, WorkflowType: run.WorkflowType, Status: "ERROR", Detail: err.Error()}

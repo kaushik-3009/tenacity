@@ -524,8 +524,19 @@ another team can install, operate and build on, in order of what blocks adoption
   - [x] CLI `schedule`, console Schedules page and related-runs panel, metrics, traces
   - Deferred: children and schedules in cluster mode, parent-close policies,
     back-filling missed fires, time zones in cron.
-- [ ] **M18 TypeScript SDK**: workers and clients in TypeScript over the same HTTP API,
-  checked against the Go SDK's replay tests.
+- [x] **M18 TypeScript SDK** (done 2026-11-25; ADR-0031, EVIDENCE E36): workers and
+  clients in TypeScript over the same HTTP API, checked against the Go SDK's replay tests.
+  - [x] `sdk-ts/`: client (failover, API keys, schedules), worker (pollers, heartbeats,
+    start-to-close, stale leases), workflow runtime on `async`/`await` with history-order
+    delivery, the Go SDK's matching and divergence messages, cancel, versions, children,
+    continue-as-new
+  - [x] the Go SDK's replay tests ported; worker tests against a fake server
+  - [x] cross-SDK conformance: live histories recorded from both workers, each replayed
+    task by task by both SDKs, with negative controls
+  - [x] `GET /v1/workflows/{id}/history?run_id=`; `replay -check` replays every run of a
+    continue-as-new chain (it re-read the latest run before)
+  - Deferred: sticky caches, a sandbox for workflow code, an npm build with declaration
+    files, the agent layer (`sdk/agent`) in TypeScript.
 
 ## 11. Open questions
 

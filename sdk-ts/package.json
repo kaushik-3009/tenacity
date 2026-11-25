@@ -1,0 +1,21 @@
+{
+  "name": "@tenacity/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for Tenacity: durable workflows and activities over the server's HTTP API.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "conformance": "node --test test/conformance.test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

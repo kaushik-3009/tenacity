@@ -28,6 +28,22 @@ jobs:
       - name: test
         run: go test -count=1 ./...
 
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdk-ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: test (includes the cross-SDK conformance fixtures)
+        run: node --test "test/**/*.test.ts"
+      - name: typecheck
+        run: npx --yes -p typescript@5.9 -p @types/node@24 tsc --noEmit -p .
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
