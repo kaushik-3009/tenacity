@@ -13,7 +13,7 @@ with Go and TypeScript SDKs.
 ![Storage](https://img.shields.io/badge/storage-SQLite%20%7C%20Postgres-4B5563)
 ![Crash tests](https://img.shields.io/badge/crash%20tests-0%20duplicate%20effects-11804C)
 
-[Live demo](https://tenacity-rust.vercel.app) · [Write-up](docs/WRITEUP.md) · [Evidence](docs/EVIDENCE.md) · [Guide](docs/GUIDE.md) · [Contributing](CONTRIBUTING.md)
+[Live demo](https://tenacity-rust.vercel.app) · [TypeScript SDK](sdk-ts/README.md) · [Contributing](CONTRIBUTING.md)
 
 <img src="docs/img/site-demo.png" alt="The Tenacity product page: a live console where the worker has just been killed while the agent writes its report; the event log shows the crash and the ledger compares Tenacity with a plain script" width="820">
 
@@ -36,19 +36,19 @@ overwriting a newer one.
 
 ## Results
 
-Every number is recorded in [docs/EVIDENCE.md](docs/EVIDENCE.md) with its date, commit,
-hardware, command and raw output. All of them come from one Windows laptop.
+All numbers come from one Windows laptop (8 logical CPUs), each recorded with its date,
+commit, command and raw output.
 
-| | Result | Evidence |
-|---|---|---|
-| **Crash tests on Postgres** | 396 server kills and 29 SIGKILLs of Postgres itself mid-run: **0 duplicate or missing effects out of 18,000** | E29 |
-| **1,000-agent acceptance gate**, 3 seeds | Workers killed every second: 34,308 model calls, **each billed exactly once**; every run completed | E23 |
-| **Recovery of a killed model call** | ~60 s → **8–9 s** with streamed calls and heartbeats | E24, E27 |
-| **History sent per workflow task** | up to 298 events → **3** with sticky caches (200-step run) | E28 |
-| **Starts per second, 64 clients, full durability** | 389 → **2,299** with group commit | E25 |
-| **Postgres next to SQLite** (same VM, same disk) | starts from 16 clients: **1,076/s** vs 620/s | E29 |
-| **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught | E12–E20 |
-| **Go and TypeScript SDKs** | 24 recorded runs (12 from each SDK's worker) replay task by task in both SDKs | E36 |
+| | Result |
+|---|---|
+| **Crash tests on Postgres** | 396 server kills and 29 SIGKILLs of Postgres itself mid-run: **0 duplicate or missing effects out of 18,000** |
+| **1,000-agent acceptance gate**, 3 seeds | Workers killed every second: 34,308 model calls, **each billed exactly once**; every run completed |
+| **Recovery of a killed model call** | ~60 s → **8–9 s** with streamed calls and heartbeats |
+| **History sent per workflow task** | up to 298 events → **3** with sticky caches (200-step run) |
+| **Starts per second, 64 clients, full durability** | 389 → **2,299** with group commit |
+| **Postgres next to SQLite** (same VM, same disk) | starts from 16 clients: **1,076/s** vs 620/s |
+| **Raft and ownership simulation** | 10,000 seeds per profile, 0 safety violations; 9 of 9 planted bugs caught |
+| **Go and TypeScript SDKs** | 24 recorded runs (12 from each SDK's worker) replay task by task in both SDKs |
 
 ## What it does
 
@@ -63,7 +63,7 @@ Each step is committed to the run's event log before anything acts on it.
 <td width="33%" valign="top">
 
 **Replay from the log**<br>
-A new worker replays a 300-event history in about 0.5 ms (E4). Code that no longer matches its history is stopped with a diff.
+A new worker replays a 300-event history in about 0.5 ms. Code that no longer matches its history is stopped with a diff.
 
 </td>
 <td width="33%" valign="top">
@@ -120,7 +120,7 @@ the step again with a higher lease token and the same idempotency key:
 ## The code
 
 A workflow in Go, and the same workflow in TypeScript. A Go worker and a TypeScript worker
-can serve the same queue, because each SDK replays the other's histories (ADR-0031).
+can serve the same queue, because each SDK replays the other's histories.
 
 ```go
 func Greeting(ctx workflow.Context, name string) (string, error) {
@@ -151,16 +151,6 @@ waiting for a human:
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/console-run-dark.png">
   <img src="docs/img/console-run-light.png" alt="The console's run page: a research agent's timeline of model calls and tool calls, 11 calls and 2,385 input tokens, and a publish step waiting for approval with Approve and Reject buttons" width="820">
 </picture>
-
-## Read more
-
-* [docs/WRITEUP.md](docs/WRITEUP.md): the story, the bugs the tests found, and what it
-  does not do.
-* [docs/GUIDE.md](docs/GUIDE.md): workflow code, versioning, child workflows, schedules,
-  cancellation, agents and tools.
-* [sdk-ts/README.md](sdk-ts/README.md): the TypeScript SDK.
-* [docs/DESIGN.md](docs/DESIGN.md): the plan and milestones; [docs/ADR/](docs/ADR/): the
-  31 design decisions.
 
 <details>
 <summary><b>Milestones (M1–M18)</b></summary>

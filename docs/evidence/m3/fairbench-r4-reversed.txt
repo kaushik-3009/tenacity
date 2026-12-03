@@ -1,6 +1,0 @@
-mode=fair duration=17.9s throughput=115 wf/s
-  quiet n=50    p50=    322ms p90=    471ms p99=    526ms max=    526ms last_done=4.3s
-  noisy n=2000  p50=   9758ms p90=  13353ms p99=  14190ms max=  14284ms last_done=17.8s
-mode=fifo duration=27.6s throughput=74 wf/s
-  quiet n=50    p50=  23821ms p90=  23903ms p99=  23924ms max=  23924ms last_done=27.5s
-  noisy n=2000  p50=  16248ms p90=  22011ms p99=  23594ms max=  23768ms last_done=27.0s

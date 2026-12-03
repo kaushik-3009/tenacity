@@ -1,3 +1,0 @@
-﻿C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\e20-kill3\data\meta-1.db: log_rows=95 log_idx=[2001,2095] snapshot_idx=2000 snapshot_bytes=2601
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\e20-kill3\data\meta-2.db: log_rows=95 log_idx=[2001,2095] snapshot_idx=2000 snapshot_bytes=2601
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\e20-kill3\data\meta-3.db: log_rows=95 log_idx=[2001,2095] snapshot_idx=2000 snapshot_bytes=2601

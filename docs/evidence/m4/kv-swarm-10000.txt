@@ -1,7 +1,0 @@
-SHA de369cf clean=yes 2026-11-17T06:35:38Z
-$ raftsim -kv -seeds 10000
-seeds 1..10000  nodes=5 steps=2000  parallel=2  wall=112.1s
-totals: map[committed_entries:777038 crashes:395870 delivered:62691669 dropped:18641757 duplicated:3730936 elections:210639 partitions:200604 restarts:387068]
-kv: ops=456704 retries=2320728 redirects=1166252 deduplicated_commits=116267 largest_key_history=238
-heal steps to converge: map[max:306 p50:59 p99:148]
-failed seeds: 0  violations by kind: map[]

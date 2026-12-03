@@ -1,7 +1,7 @@
 # Tenacity TypeScript SDK
 
 The SDK provides workers, clients and workflows in TypeScript. They talk to the same HTTP
-API as the Go SDK and replay the same histories (ADR-0031).
+API as the Go SDK and replay the same histories.
 
 * **No dependencies and no build step.** Node 23.6 or newer runs the `.ts` files
   directly (built-in type stripping).
@@ -56,10 +56,10 @@ are deterministic.
 | `ctx.sleep(ms)` | A durable timer. |
 | `ctx.signal(name).receive()`, `.tryReceive()`, `.length` | Signals sent with `client.signal`. |
 | `ctx.condition(() => bool, timeoutMs?)` | Waits until the predicate holds. It returns `false` on timeout. |
-| `ctx.executeChild(type, input, { workflowId })` | Starts a child workflow (ADR-0030). It rejects with `ChildWorkflowError`. |
+| `ctx.executeChild(type, input, { workflowId })` | Starts a child workflow. It rejects with `ChildWorkflowError`. |
 | `ctx.continueAsNew(input)` | Closes the run as `CONTINUED_AS_NEW` and starts a fresh run. |
-| `ctx.getVersion(changeId, min, max)` | Lets code change while runs are open (ADR-0027). |
-| `ctx.isCanceled`, `ctx.withoutCancel()` | Cancellation (ADR-0029). Cancelled steps reject with `CanceledError`. |
+| `ctx.getVersion(changeId, min, max)` | Lets code change while runs are open. |
+| `ctx.isCanceled`, `ctx.withoutCancel()` | Cancellation. Cancelled steps reject with `CanceledError`. |
 | `ctx.now()`, `ctx.info`, `ctx.historyLength`, `ctx.isReplaying`, `ctx.log` | Workflow time, run info, history length, replay state and logging. |
 
 **How a throw ends a run.**

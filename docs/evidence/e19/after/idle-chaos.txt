@@ -1,8 +1,0 @@
-﻿binary: chaos built from branch perf/meta-idle-cost (chaos server: MetaTick 20ms, OwnershipInterval 100ms)
-node 1: working_set_mb=22.9 cpu_s_in_30s=1.59
-node 2: working_set_mb=22.7 cpu_s_in_30s=2.5
-node 3: working_set_mb=21.3 cpu_s_in_30s=0.88
-total: cpu_s=4.97 avg_cores=0.166 run_elapsed_s=40
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-chaos\meta-1.db: log_entries=1190 noops=1 durable_commit=1188
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-chaos\meta-2.db: log_entries=1191 noops=1 durable_commit=1189
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-new-chaos\meta-3.db: log_entries=1191 noops=1 durable_commit=1189

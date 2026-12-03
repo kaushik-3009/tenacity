@@ -1,5 +1,0 @@
-OK           live-3                   Research         
-OK           live-2                   Research         
-DIVERGES     live-1                   Research         task 32: activity input differs
-DIVERGES     demo-1                   Research         task 12: activity input differs
-4 runs replayed, 2 diverged or failed

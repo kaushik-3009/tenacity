@@ -1,8 +1,0 @@
-﻿binary: chaos built from 70b2c62 (chaos server: MetaTick 20ms, OwnershipInterval 100ms)
-node 1: working_set_mb=67 cpu_s_in_30s=38.94
-node 2: working_set_mb=23.9 cpu_s_in_30s=16.19
-node 3: working_set_mb=24.4 cpu_s_in_30s=27.31
-total: cpu_s=82.44 avg_cores=2.748 run_elapsed_s=40.1
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-chaos\meta-1.db: log_entries=5702 noops=1 durable_commit=5700
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-chaos\meta-2.db: log_entries=5701 noops=1 durable_commit=5699
-C:\Users\91914\AppData\Local\Temp\claude\04075ed3a25e96a5\5bf98f05-162e-47cd-813b-2c46c4db0ff5\scratchpad\idle-base-chaos\meta-3.db: log_entries=5702 noops=1 durable_commit=5699

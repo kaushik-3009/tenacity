@@ -14,7 +14,7 @@
 <body>
 <style>
 /* Layout: a product page whose hero is a live crash console. Below it: mechanisms, code,
-   proof (every number tagged with its evidence entry), milestones, and how to start. */
+   proof (measured numbers), milestones, and how to start. */
 :root{
   --bg:#ECEFF3; --surface:#FFFFFF; --sunk:#E2E7EE; --ink:#0F141B; --muted:#596577; --line:#D2D9E2;
   --accent:#2747D9; --accent-soft:#DCE3FB; --on-accent:#FFFFFF;
@@ -245,6 +245,7 @@ section{padding-block:84px 0}
 
 footer{margin-top:96px;border-top:1px solid var(--line);padding-block:28px 40px}
 footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;font-size:13px;color:var(--muted)}
+footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition:none!important}
@@ -263,6 +264,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
       <a href="#code">Code</a>
       <a href="#proof">Proof</a>
       <a href="#start">Get started</a>
+      <a href="https://github.com/kaushik-3009/tenacity">GitHub</a>
     </div>
     <span class="tag">Go · TypeScript</span>
   </div>
@@ -436,27 +438,27 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
     <div class="sec-head">
       <div class="eyebrow"><b>Proof</b></div>
       <h2>Tested by breaking it, thousands of times</h2>
-      <p>Every number below is recorded with its date, commit, hardware, command and raw output. The tag names the evidence entry.</p>
+      <p>Every number below was measured on one Windows laptop, with its date, commit, command and raw output recorded.</p>
     </div>
     <div class="stats">
-      <div class="stat"><div class="n zero">0</div><div class="l">duplicate or missing side effects out of 18,000, on Postgres, under crash tests</div><div class="src">E29</div></div>
-      <div class="stat"><div class="n">29</div><div class="l">times Postgres itself was SIGKILLed mid-run, plus 396 server kills. Every run passed.</div><div class="src">E29</div></div>
-      <div class="stat"><div class="n">34,308</div><div class="l">model calls in the 1,000-agent acceptance gate, each billed exactly once while workers were killed every second</div><div class="src">E23</div></div>
-      <div class="stat"><div class="n">10,000</div><div class="l">simulated seeds per Raft profile with 0 safety violations; 9 of 9 planted bugs caught</div><div class="src">E12–E20</div></div>
+      <div class="stat"><div class="n zero">0</div><div class="l">duplicate or missing side effects out of 18,000, on Postgres, under crash tests</div></div>
+      <div class="stat"><div class="n">29</div><div class="l">times Postgres itself was SIGKILLed mid-run, plus 396 server kills. Every run passed.</div></div>
+      <div class="stat"><div class="n">34,308</div><div class="l">model calls in the 1,000-agent acceptance gate, each billed exactly once while workers were killed every second</div></div>
+      <div class="stat"><div class="n">10,000</div><div class="l">simulated seeds per Raft profile with 0 safety violations; 9 of 9 planted bugs caught</div></div>
     </div>
     <div class="bars" aria-label="Before and after measurements">
       <div class="bar-g">
-        <h4>Recovery of a model call when its worker is killed <span class="src">E24 → E27</span></h4>
+        <h4>Recovery of a model call when its worker is killed</h4>
         <div class="bar"><span>before M9</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">~60 s</span></div>
         <div class="bar after"><span>heartbeats</span><div class="track"><div class="fill" style="width:14.2%"></div></div><span class="v">8–9 s</span></div>
       </div>
       <div class="bar-g">
-        <h4>History sent per workflow task, 200-step run <span class="src">E28</span></h4>
+        <h4>History sent per workflow task, 200-step run</h4>
         <div class="bar"><span>full replay</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">298 events</span></div>
         <div class="bar after"><span>sticky cache</span><div class="track"><div class="fill" style="width:1%"></div></div><span class="v">3 events</span></div>
       </div>
       <div class="bar-g">
-        <h4>Workflow starts per second, 64 clients, full durability <span class="src">E25</span></h4>
+        <h4>Workflow starts per second, 64 clients, full durability</h4>
         <div class="bar"><span>one fsync each</span><div class="track"><div class="fill" style="width:16.9%"></div></div><span class="v">389/s</span></div>
         <div class="bar after"><span>group commit</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2,299/s</span></div>
       </div>
@@ -527,7 +529,7 @@ node sdk-ts/examples/worker.ts<button class="copy" type="button">Copy</button></
 <footer>
   <div class="wrap">
     <span>Tenacity · a durable execution engine for AI agents, built from scratch in Go, with Go and TypeScript SDKs</span>
-    <span class="mono">18 milestones · 31 ADRs · evidence E1–E36</span>
+    <span class="mono">18 milestones · <a href="https://github.com/kaushik-3009/tenacity">source on GitHub</a></span>
   </div>
 </footer>
 
