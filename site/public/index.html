@@ -14,7 +14,7 @@
 <body>
 <style>
 /* Layout: a product page whose hero is a live crash console. Below it: mechanisms, code,
-   proof (measured numbers), milestones, and how to start. */
+   console, proof (measured numbers), and how to start. */
 :root{
   --bg:#ECEFF3; --surface:#FFFFFF; --sunk:#E2E7EE; --ink:#0F141B; --muted:#596577; --line:#D2D9E2;
   --accent:#2747D9; --accent-soft:#DCE3FB; --on-accent:#FFFFFF;
@@ -209,6 +209,10 @@ section{padding-block:84px 0}
 .bar.after .fill{background:var(--accent)}
 .bar .v{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 @keyframes grow{from{transform:scaleX(.02)}}
+.shots{display:grid;gap:18px}
+.shots figure{margin:0;display:grid;gap:8px}
+.shots img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
+.shots figcaption{font-size:14px;color:var(--muted)}
 .fine{font-size:13px;color:var(--muted);margin-top:14px;max-width:80ch}
 
 /* architecture */
@@ -223,15 +227,6 @@ section{padding-block:84px 0}
 @media (max-width:860px){.arch{grid-template-columns:1fr}.arch .arrow i{width:2px;height:24px;background:linear-gradient(180deg,var(--line) 50%,transparent 50%) 0 0/2px 8px}@keyframes flow{to{background-position:0 8px}}}
 .arch-stores{display:grid;gap:8px}
 
-/* milestones */
-.miles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.miles li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:4px;align-content:start}
-.miles .m{font:600 11px/1 var(--mono);color:var(--accent);letter-spacing:.08em}
-.miles b{font:700 15px/1.25 var(--display);font-stretch:106%}
-.miles span{font-size:13px;color:var(--muted);line-height:1.45}
-.miles li.latest{border-color:var(--accent)}
-@media (max-width:1000px){.miles{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:560px){.miles{grid-template-columns:1fr}}
 
 /* start */
 .start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -262,6 +257,7 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
       <a href="#demo">Live demo</a>
       <a href="#how">How it works</a>
       <a href="#code">Code</a>
+      <a href="#console">Console</a>
       <a href="#proof">Proof</a>
       <a href="#start">Get started</a>
       <a href="https://github.com/kaushik-3009/tenacity">GitHub</a>
@@ -275,7 +271,7 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
   <header class="hero">
     <div class="eyebrow"><b>Durable execution</b> for AI agents</div>
     <h1>Your agent will crash.<span class="two">Its work won’t.</span></h1>
-    <p class="lede">Tenacity runs long AI-agent workflows so that a crash costs nothing. Every step is written to an append-only log before it counts. When a worker, the server or the database dies, the run picks up exactly where it stopped: <strong>no finished model call is paid for twice, and no card is charged twice.</strong></p>
+    <p class="lede">Tenacity runs long AI-agent workflows and resumes them after a crash. Every step is written to an append-only log before it counts. When a worker, the server or the database dies, the run continues where it stopped: <strong>no finished model call runs again, and no card is charged twice.</strong></p>
     <div class="cta">
       <a class="btn primary" href="#demo">Break it yourself ↓</a>
       <a class="btn" href="#start">Run it locally</a>
@@ -336,13 +332,13 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>How it works</b></div>
-      <h2>Four rules, enforced by the engine</h2>
-      <p>You write the agent as ordinary Go. The engine keeps four promises about it, and the crash tests check each one.</p>
+      <h2>Log, replay, keys and leases</h2>
+      <p>Workflow code is ordinary Go or TypeScript. The crash tests check each of these properties.</p>
     </div>
     <div class="mech">
       <article>
         <div class="k">EVENT LOG</div>
-        <h3>Nothing happens until it is written down</h3>
+        <h3>Every step is logged first</h3>
         <p>Every decision your code makes (call this model, start this timer, finish) is appended to the run’s event log and committed before anything acts on it.</p>
 <div class="snip"><span class="c">#3</span> ActivityScheduled  write     <span class="c">model call</span>
 <span class="c">#4</span> ActivityStarted    write     <span class="c">attempt 1 · lease b1·3</span>
@@ -350,8 +346,8 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
       </article>
       <article>
         <div class="k">REPLAY</div>
-        <h3>A crash replays, it doesn’t restart</h3>
-        <p>A new worker runs your code again against the log. Steps already in the log return their recorded results instantly, so the run is back where it was in under a millisecond. Code that no longer matches its history is stopped with a diff, never silently corrupted.</p>
+        <h3>A new worker replays the log</h3>
+        <p>A new worker runs your code again against the log. Steps already in the log return their recorded results, so the run resumes where it stopped. Code that no longer matches its history is stopped with a diff.</p>
 <div class="snip">non-determinism in run b8bf98… at seq=1: activity name differs
   history : ActivityScheduled name=<span class="o">"StepV1"</span>
   replayed: ActivityScheduled name=<span class="x">"StepV2"</span></div>
@@ -379,17 +375,17 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
 <section id="code">
   <div class="wrap">
     <div class="sec-head">
-      <div class="eyebrow"><b>Developer experience</b></div>
-      <h2>It’s just Go, or TypeScript</h2>
-      <p>No YAML, no state machine to draw. Loops, branches and concurrency in plain functions, made crash-proof by the engine. Go and TypeScript workers replay each other’s histories, so both can serve the same queue.</p>
+      <div class="eyebrow"><b>Code</b></div>
+      <h2>Workflows in Go or TypeScript</h2>
+      <p>Loops, branches and concurrency are plain code. Go and TypeScript workers replay each other’s histories, so both can serve the same queue.</p>
     </div>
     <div class="code">
       <div class="rules">
         <ul>
           <li><strong>Workflows</strong> decide what happens next. They are replayed, so they use the engine’s futures, timers and clock (<span class="mono">workflow.Go</span>, <span class="mono">ctx.sleep</span>, <span class="mono">ctx.now()</span>) instead of goroutines, <span class="mono">setTimeout</span> and the system clock.</li>
           <li><strong>Activities</strong> do the I/O: model calls, tools, payments. They run under leases with heartbeats and retries.</li>
-          <li><strong>Waiting is free.</strong> A run can wait three days for a human. The wait is a durable timer and survives every restart.</li>
-          <li><strong>Budgets survive crashes.</strong> Token and dollar limits reserve before each model call and settle after it, so a crash never lets an agent overspend.</li>
+          <li><strong>Durable waits.</strong> A run can wait three days for a human. The wait is a durable timer and survives restarts.</li>
+          <li><strong>Budgets survive crashes.</strong> Token and dollar limits reserve before each model call and settle after it.</li>
           <li><strong>Agents compose.</strong> Sub-agents run as child workflows with their own history; long-lived agents continue as new to keep it short; schedules start runs on a cron.</li>
         </ul>
       </div>
@@ -410,12 +406,33 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   </div>
 </section>
 
+<!-- ===================== CONSOLE ===================== -->
+<section id="console">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>Web console</b></div>
+      <h2>Every run, step by step</h2>
+      <p>The console ships inside the server binary: timelines, event logs, approvals, child workflows and schedules.</p>
+    </div>
+    <div class="shots">
+      <figure>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="img/console-children-dark.png"><img src="img/console-children-light.png" width="2560" height="1720" loading="lazy" alt="Run page of a GreetAll workflow served by a TypeScript worker: four child workflows on the timeline, the event log, the combined result and links to each child run"></picture>
+        <figcaption>A workflow fanning out to four child workflows, served by the TypeScript worker.</figcaption>
+      </figure>
+      <figure>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="img/console-schedules-dark.png"><img src="img/console-schedules-light.png" width="3000" height="900" loading="lazy" alt="Schedules page: a weekday cron schedule, an hourly interval schedule and a paused weekly one, with next fire times, fire counts and Pause, Run now and Delete buttons"></picture>
+        <figcaption>Cron and interval schedules.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== ARCHITECTURE ===================== -->
 <section id="arch">
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Architecture</b></div>
-      <h2>Small pieces, each one killable</h2>
+      <h2>Workers, server, storage</h2>
       <p>Workers hold no state that matters. The server holds the log in shards. The store is SQLite files or Postgres. Any of them can die mid-step.</p>
     </div>
     <div class="arch">
@@ -437,8 +454,7 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Proof</b></div>
-      <h2>Tested by breaking it, thousands of times</h2>
-      <p>Every number below was measured on one Windows laptop, with its date, commit, command and raw output recorded.</p>
+      <h2>Crash-test results</h2>
     </div>
     <div class="stats">
       <div class="stat"><div class="n zero">0</div><div class="l">duplicate or missing side effects out of 18,000, on Postgres, under crash tests</div></div>
@@ -449,7 +465,7 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
     <div class="bars" aria-label="Before and after measurements">
       <div class="bar-g">
         <h4>Recovery of a model call when its worker is killed</h4>
-        <div class="bar"><span>before M9</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">~60 s</span></div>
+        <div class="bar"><span>no heartbeats</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">~60 s</span></div>
         <div class="bar after"><span>heartbeats</span><div class="track"><div class="fill" style="width:14.2%"></div></div><span class="v">8–9 s</span></div>
       </div>
       <div class="bar-g">
@@ -463,37 +479,6 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
         <div class="bar after"><span>group commit</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2,299/s</span></div>
       </div>
     </div>
-    <p class="fine">Measured on one Windows laptop (8 logical CPUs), medians of interleaved runs where noted. These are a single machine’s numbers, not a capacity plan.</p>
-  </div>
-</section>
-
-<!-- ===================== MILESTONES ===================== -->
-<section id="milestones">
-  <div class="wrap">
-    <div class="sec-head">
-      <div class="eyebrow"><b>Built in eighteen milestones</b></div>
-      <h2>From a single node to a crash-tested engine</h2>
-    </div>
-    <ol class="miles">
-      <li><span class="m">M1</span><b>Single-node engine</b><span>Event log, deterministic replay, leases, retries.</span></li>
-      <li><span class="m">M2</span><b>Crash safety</b><span>Crash harness, idempotency keys, effect ledger.</span></li>
-      <li><span class="m">M3</span><b>Sharding and timers</b><span>Shards, fair dispatch, durable timers and signals.</span></li>
-      <li><span class="m">M4</span><b>Raft and cluster mode</b><span>Own Raft, simulator, ownership with fencing.</span></li>
-      <li><span class="m">M5</span><b>Agent layer</b><span>Model calls, budgets, approval, replay debugger, traces.</span></li>
-      <li><span class="m">M6</span><b>Benchmarks and gate</b><span>1,000-agent acceptance gate, real-model drills.</span></li>
-      <li><span class="m">M7</span><b>Group commit</b><span>One fsync for many transactions: 5.9× more starts.</span></li>
-      <li><span class="m">M8</span><b>Fewer fsyncs</b><span>Leases commit without fsync, tokens never repeat.</span></li>
-      <li><span class="m">M9</span><b>Streaming and heartbeats</b><span>Killed model calls recover in 8–9 s, not 60.</span></li>
-      <li><span class="m">M10</span><b>Sticky caches</b><span>3 events per task instead of up to 300.</span></li>
-      <li><span class="m">M11</span><b>Postgres backend</b><span>Crash-tested with the database killed 29 times.</span></li>
-      <li><span class="m">M12</span><b>Ship it</b><span>API keys, TLS, one-command dev, a 30 MB image.</span></li>
-      <li><span class="m">M13</span><b>Web console</b><span>Runs, timelines and approvals in the browser.</span></li>
-      <li><span class="m">M14</span><b>Workflow versioning</b><span>Change code while old runs are still open.</span></li>
-      <li><span class="m">M15</span><b>Providers and tools</b><span>Claude, OpenAI, a durable tool loop, MCP servers.</span></li>
-      <li><span class="m">M16</span><b>Operations</b><span>Cancel, terminate, retention, metrics, live traces.</span></li>
-      <li><span class="m">M17</span><b>Composition</b><span>Child workflows, continue-as-new, schedules.</span></li>
-      <li class="latest"><span class="m">M18 · LATEST</span><b>TypeScript SDK</b><span>Histories replay identically under Go and TypeScript.</span></li>
-    </ol>
   </div>
 </section>
 
@@ -502,8 +487,8 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Get started</b></div>
-      <h2>Two terminals, one minute</h2>
-      <p>Go 1.27 and nothing else. SQLite is built in and pure Go. Or <span class="mono">docker compose up</span>, Postgres included.</p>
+      <h2>Run it locally</h2>
+      <p>Needs Go 1.27; SQLite is built in. Or <span class="mono">docker compose up</span>, Postgres included.</p>
     </div>
     <div class="start">
       <div class="cmd"><h3>1 · Start Tenacity</h3><p>A local server and a worker with the demo workflows, in one process.</p>
@@ -529,7 +514,7 @@ node sdk-ts/examples/worker.ts<button class="copy" type="button">Copy</button></
 <footer>
   <div class="wrap">
     <span>Tenacity · a durable execution engine for AI agents, built from scratch in Go, with Go and TypeScript SDKs</span>
-    <span class="mono">18 milestones · <a href="https://github.com/kaushik-3009/tenacity">source on GitHub</a></span>
+    <span class="mono"><a href="https://github.com/kaushik-3009/tenacity">Source on GitHub</a></span>
   </div>
 </footer>
 
