@@ -12,7 +12,10 @@ with Go and TypeScript SDKs.
 
 [Live demo](https://tenacity-rust.vercel.app) · [TypeScript SDK](sdk-ts/README.md) · [Contributing](CONTRIBUTING.md)
 
-<img src="docs/img/site-demo.png" alt="The Tenacity product page: a live console where the worker has just been killed while the agent writes its report; the event log shows the crash and the ledger compares Tenacity with a plain script" width="820">
+<a href="https://tenacity-rust.vercel.app/#demo"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/demo-dark.png">
+  <img src="docs/img/demo-light.png" alt="Animation of the crash demo: a research agent's run loses its worker twice and its database once; the event log records each crash and recovery, the run completes with the card charged once, and the ledger shows a plain script would have rerun 3 model calls and charged twice" width="820">
+</picture></a>
 
 </div>
 
