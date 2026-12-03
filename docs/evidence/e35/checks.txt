@@ -1,6 +1,0 @@
-$ gofmt -l .
-(exit 0)
-$ go vet ./...
-(exit 0)
-$ staticcheck ./...
-(exit 0)

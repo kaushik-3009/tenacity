@@ -8,3 +8,8 @@ testdata/rapid/
 .env
 .env.*
 node_modules/
+
+# Design notes, ADRs, evidence and guides stay local; only images used by the README ship.
+/docs/*
+!/docs/img/
+/site/README.md

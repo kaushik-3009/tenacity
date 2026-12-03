@@ -1,7 +1,6 @@
 # Running and developing Tenacity
 
-Everything needed to run, build, test and change Tenacity. What the API looks like from
-workflow code is in [docs/GUIDE.md](docs/GUIDE.md).
+Everything needed to run, build, test and change Tenacity.
 
 ## Run it
 
@@ -55,14 +54,12 @@ go build -o bin/tenacity ./cmd/tenacity
 
 ### Server tuning
 
-* **Group commit** ([ADR-0020](docs/ADR/0020-group-commit.md)) batches concurrent commits
-  on each shard into one fsync; `-group-commit=false` turns it off. On one disk, fewer
-  shards give bigger batches: 2 shards beat 8 in E25.
-* **Relaxed lease commits** ([ADR-0021](docs/ADR/0021-relaxed-lease-commits.md)): leases
-  and heartbeats commit without fsync. They survive process crashes but not power loss,
+* **Group commit** batches concurrent commits on each shard into one fsync;
+  `-group-commit=false` turns it off. On one disk, fewer shards give bigger batches: 2
+  shards beat 8 in our benchmarks.
+* **Relaxed lease commits**: leases and heartbeats commit without fsync. They survive process crashes but not power loss,
   which only means a task is leased again; `-relaxed-leases=false` turns that off.
-* **Sticky caches** ([ADR-0023](docs/ADR/0023-sticky-workflow-caches.md)): workers keep
-  running workflows in memory between tasks, and the server sends only new events.
+* **Sticky caches**: workers keep running workflows in memory between tasks, and the server sends only new events.
   `worker.Options.StickyCacheSize` sets the size (default 1,000 runs; negative turns it
   off). A cached run keeps the code it started with until the worker restarts, so deploy
   by restarting workers.
@@ -77,8 +74,7 @@ go build -o bin/tenacity ./cmd/tenacity
 
 ## Run it for a team
 
-The server refuses to listen beyond loopback without API keys
-([ADR-0025](docs/ADR/0025-api-keys-tls-and-packaging.md)):
+The server refuses to listen beyond loopback without API keys:
 
 ```bash
 tenacity keygen -name ci -role client   > ci.key   # the hash line goes to stderr: add it to keys.txt
@@ -97,8 +93,7 @@ TENACITY_API_KEY=$(cat w1.key) tenacity worker -server https://tenacity.internal
 ## Postgres
 
 The server can keep its shards in Postgres instead of SQLite files: one schema per shard,
-one writer connection per shard ([ADR-0024](docs/ADR/0024-postgres-backend.md)). The
-connection string is read from `-postgres` or `$TENACITY_POSTGRES` and is never logged.
+one writer connection per shard. The connection string is read from `-postgres` or `$TENACITY_POSTGRES` and is never logged.
 
 ```bash
 scripts/pg-dev.sh                                  # local Postgres 17 in Docker, 127.0.0.1:55432
@@ -115,9 +110,7 @@ Cluster mode runs on SQLite only for now.
 
 Several server processes can serve one data directory. Shard ownership is decided through
 a Raft group the nodes run among themselves; every shard write is fenced by an epoch, and
-a dead node's shards move to the survivors
-([ADR-0013](docs/ADR/0013-shard-ownership-fencing-epochs.md),
-[ADR-0014](docs/ADR/0014-cluster-mode-shared-storage.md)). One machine and shared storage
+a dead node's shards move to the survivors. One machine and shared storage
 only; no child workflows or schedules yet.
 
 ```bash
@@ -168,9 +161,9 @@ Agent layer, the acceptance gate and engine benchmarks:
 ./bin/tenacity approve <id> -id publish               # the run waits for this
 ./bin/research-agent replay <id>                      # replay debugger; -check as a deploy gate
 ./bin/tenacity trace <id>                             # span tree / OTLP JSON
-./bin/bench -scenario all -out bench.json                                    # engine benchmarks (E22)
-./bin/agentgate -workflows 1000 -workers 4 -kill-every 1s -seed 1            # acceptance gate (E23), 0 model calls
-./bin/research-agent drill -fake -phase synth -q "..." -dir /tmp/drill       # phased kill (E24 used a real model)
+./bin/bench -scenario all -out bench.json                                    # engine benchmarks
+./bin/agentgate -workflows 1000 -workers 4 -kill-every 1s -seed 1            # acceptance gate, 0 model calls
+./bin/research-agent drill -fake -phase synth -q "..." -dir /tmp/drill       # phased kill of a model call
 go run ./examples/toolagent worker                    # or -provider openai|openrouter -model ID
 go run ./examples/toolagent ask "What is 17.5% of 2,340, plus 3 to the power of 7?"
 ```
@@ -186,14 +179,14 @@ go run ./cmd/timerbench -pending 1000000  # timer firing with 1M pending
 ## Rules for changes
 
 * Branch first; never commit on `main`.
-* Every measured number goes in [docs/EVIDENCE.md](docs/EVIDENCE.md) with its date,
-  commit, hardware, command and results, and the raw output under `docs/evidence/eNN/`.
+* Record every measured number with its date, commit, hardware, command and raw output.
   Never round a number up or report a check that did not run.
-* A significant tradeoff gets an ADR in [docs/ADR/](docs/ADR/).
 * Never log or commit secrets: API keys come from environment variables, and the
   Postgres connection string is never logged.
 * The product page lives in `site/`: edit `site/src/page.html`, then run
-  `sh site/build.sh` to regenerate `site/public/index.html`.
+  `sh site/build.sh` to regenerate `site/public/index.html`; commit both. Vercel
+  (root directory `site`) serves `site/public/` and deploys pushes to `main` that touch
+  `site/`. `sh site/diagrams/render.sh` re-renders the README diagrams into `docs/img/`.
 
 ## Layout
 

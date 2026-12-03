@@ -1,8 +1,0 @@
-SHA a481c1b clean=yes 2026-11-17T07:38:11Z
-$ raftsim -own -seeds 10000
-seeds 1..10000  profile=swarm (per-seed nodes/steps/faults)  parallel=2  wall=92.1s
-totals: map[committed_entries:955353 crashes:396447 delivered:77892787 dropped:19029334 duplicated:4079276 elections:211046 partitions:200832 restarts:387582]
-kv: ops=627395 retries=2220661 redirects=1128949 deduplicated_commits=123156 largest_key_history=894
-ownership: map[acquires_rejected:1042 claims_lost:27667 claims_won:73117 late_writes_sent:174870 pauses:245192 steals_attempted:41723 writes_accepted:6076131 writes_fenced:1076014]
-heal steps to converge: map[max:1068 p50:82 p99:266]
-failed seeds: 0  violations by kind: map[]

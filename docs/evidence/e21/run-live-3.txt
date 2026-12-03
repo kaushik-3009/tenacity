@@ -1,2 +1,0 @@
-price of baidu/ernie-5.5-flash-preview:free: $0.0000 / $0.0000 per million input / output tokens; budget $0.500000
-started live-3 (run b11804bf7771d63fd76d231a47329140)
