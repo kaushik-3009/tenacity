@@ -8,7 +8,7 @@ with Go and TypeScript SDKs.
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![SDKs](https://img.shields.io/badge/SDKs-Go%20%7C%20TypeScript-3178C6)
 ![Storage](https://img.shields.io/badge/storage-SQLite%20%7C%20Postgres-4B5563)
-![Crash tests](https://img.shields.io/badge/crash%20tests-0%20duplicate%20effects-11804C)
+
 
 [Live demo](https://tenacity-rust.vercel.app) · [TypeScript SDK](sdk-ts/README.md) · [Contributing](CONTRIBUTING.md)
 
