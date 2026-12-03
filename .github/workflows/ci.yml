@@ -42,7 +42,9 @@ jobs:
       - name: test (includes the cross-SDK conformance fixtures)
         run: node --test "test/**/*.test.ts"
       - name: typecheck
-        run: npx --yes -p typescript@5.9 -p @types/node@24 tsc --noEmit -p .
+        run: |
+          npm install --no-save --no-package-lock typescript@5.9 @types/node@24
+          npx tsc --noEmit -p .
 
   docker:
     runs-on: ubuntu-latest
