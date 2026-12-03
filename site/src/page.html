@@ -45,9 +45,11 @@ nav.top .wrap{display:flex;align-items:center;gap:24px;height:58px}
 .brand{display:flex;align-items:center;gap:10px;font:800 19px/1 var(--display);font-stretch:118%;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
 .brand svg{flex:none}
 nav.top .links{display:flex;gap:22px;margin-left:auto;font-size:14px}
-nav.top .links a{color:var(--muted);text-decoration:none}
+nav.top .links a{color:var(--muted);text-decoration:none;white-space:nowrap}
 nav.top .links a:hover{color:var(--ink)}
 .tag{font:500 11px/1 var(--mono);padding:5px 7px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+@media (max-width:1000px){nav.top .links{gap:16px}}
+@media (max-width:900px) and (min-width:721px){.tag{display:none}}
 @media (max-width:720px){nav.top .links{display:none}.tag{margin-left:auto}}
 
 /* hero */
@@ -74,7 +76,7 @@ nav.top .links a:hover{color:var(--ink)}
 .c-col{padding:16px;min-width:0}
 .c-col+.c-col{border-left:1px solid var(--line)}
 .c-col h3{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;gap:8px}
-@media (max-width:980px){.c-body{grid-template-columns:1fr 1fr}.c-col.log{grid-column:1/-1;order:3;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:980px){.c-body{grid-template-columns:1fr 1fr}.c-col.log{grid-column:1/-1;order:3;border-left:0;border-top:1px solid var(--line)}.logbox{height:300px}}
 @media (max-width:620px){.c-body{grid-template-columns:1fr}.c-col+.c-col{border-left:0;border-top:1px solid var(--line)}}
 
 /* steps */
@@ -165,17 +167,18 @@ section{padding-block:84px 0}
 .snip .c{color:var(--muted)}
 .snip .x{color:var(--crash)}
 .snip .o{color:var(--ok)}
-@media (max-width:760px){.mech{grid-template-columns:1fr}}
+@media (max-width:980px){.mech{grid-template-columns:1fr}}
 
 /* code tabs */
 .code{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;align-items:start}
-@media (max-width:860px){.code{grid-template-columns:1fr}}
+.code>*{min-width:0}
+@media (max-width:860px){.code{grid-template-columns:minmax(0,1fr)}}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
 .tabs button{font:600 13px/1 var(--mono);padding:9px 12px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--ink)}
 .editor{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .editor .bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);font:12px/1 var(--mono);color:var(--muted);background:var(--sunk)}
-.editor pre{margin:0;padding:16px 18px;font:13px/1.65 var(--mono);overflow-x:auto;min-height:300px}
+.editor pre{margin:0;padding:16px 18px;font:13px/1.65 var(--mono);overflow-x:auto;min-height:356px;tab-size:4}
 .tk-k{color:var(--accent);font-weight:500}.tk-s{color:var(--ok)}.tk-c{color:var(--muted);font-style:italic}.tk-f{color:var(--warn)}
 .rules{display:grid;gap:14px}
 .rules li{color:var(--muted)}
@@ -195,7 +198,7 @@ section{padding-block:84px 0}
 .bar-g{display:grid;gap:7px}
 .bar-g h4{margin:0;font:600 14px/1.3 var(--sans);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .bar-g h4 .src{align-self:center}
-.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font:12px/1.2 var(--mono);color:var(--muted)}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font:12px/1.2 var(--mono);color:var(--muted)}
 .bar .track{height:12px;background:var(--sunk);border-radius:3px;overflow:hidden}
 .bar .fill{height:100%;background:var(--muted);border-radius:3px;transform-origin:left;animation:grow 1.2s cubic-bezier(.2,.8,.2,1) both}
 .bar.after .fill{background:var(--accent)}
@@ -214,9 +217,9 @@ section{padding-block:84px 0}
 .arch .box span{font:12px/1.45 var(--mono);color:var(--muted)}
 .arch .box.core{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .arch .arrow{font:12px/1.2 var(--mono);color:var(--muted);text-align:center;display:grid;gap:4px;justify-items:center}
-.arch .arrow i{display:block;width:44px;height:2px;background:linear-gradient(90deg,var(--line) 50%,transparent 50%) 0 0/8px 2px;animation:flow .8s linear infinite}
+.arch .arrow i{display:block;width:44px;height:2px;background:linear-gradient(90deg,var(--muted) 50%,transparent 50%) 0 0/8px 2px;opacity:.6;animation:flow .8s linear infinite}
 @keyframes flow{to{background-position:8px 0}}
-@media (max-width:860px){.arch{grid-template-columns:1fr}.arch .arrow i{width:2px;height:24px;background:linear-gradient(180deg,var(--line) 50%,transparent 50%) 0 0/2px 8px}@keyframes flow{to{background-position:0 8px}}}
+@media (max-width:860px){.arch{grid-template-columns:1fr}.arch .arrow i{width:2px;height:24px;background:linear-gradient(180deg,var(--muted) 50%,transparent 50%) 0 0/2px 8px}@keyframes flow{to{background-position:0 8px}}}
 .arch-stores{display:grid;gap:8px}
 
 
@@ -226,7 +229,7 @@ section{padding-block:84px 0}
 .cmd{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px;align-content:start;min-width:0}
 .cmd h3{font:700 16px/1.2 var(--display);font-stretch:106%}
 .cmd p{font-size:14px;color:var(--muted)}
-.cmd .snip{position:relative;padding-right:64px}
+.cmd .snip{position:relative;padding-right:64px;white-space:pre-wrap;overflow-wrap:anywhere}
 .copy{position:absolute;top:8px;right:8px;font:600 11px/1 var(--mono);padding:6px 8px;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
 .copy:hover{color:var(--ink)}
 
@@ -293,7 +296,7 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
       <div class="c-col">
         <h3><span>Processes</span><span>kill one</span></h3>
         <div class="procs">
-          <div class="proc" id="p-worker"><span class="led"></span><div><div class="pn">Worker <span id="wname">w1</span></div><div class="ps" id="ws">running your Go code</div></div><button class="kill" id="k-worker" type="button">Kill</button></div>
+          <div class="proc" id="p-worker"><span class="led"></span><div><div class="pn">Worker <span id="wname">w1</span></div><div class="ps" id="ws">running your workflow code</div></div><button class="kill" id="k-worker" type="button">Kill</button></div>
           <div class="proc" id="p-server"><span class="led"></span><div><div class="pn">Server</div><div class="ps" id="ss">4 shards · leases · timers</div></div><button class="kill" id="k-server" type="button">Kill</button></div>
           <div class="proc" id="p-db"><span class="led"></span><div><div class="pn">Database</div><div class="ps" id="ds">Postgres 17 · boot 1</div></div><button class="kill" id="k-db" type="button">Kill</button></div>
         </div>
@@ -325,7 +328,7 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
     <div class="sec-head">
       <div class="eyebrow"><b>How it works</b></div>
       <h2>Log, replay, keys and leases</h2>
-      <p>Workflow code is ordinary Go or TypeScript. The crash tests check each of these properties.</p>
+      <p>Workflow code is ordinary Go or TypeScript. The crash tests check each of these.</p>
     </div>
     <div class="mech">
       <article>
@@ -403,12 +406,12 @@ complete charge  lease b2·7  <span class="o">→ 200 recorded</span></div>
   <div class="wrap">
     <div class="sec-head">
       <div class="eyebrow"><b>Web console</b></div>
-      <h2>Every run, step by step</h2>
-      <p>The console ships inside the server binary: timelines, event logs, approvals, child workflows and schedules.</p>
+      <h2>Runs, child workflows and schedules</h2>
+      <p>Built into the server binary: timelines, event logs, approvals and schedules.</p>
     </div>
     <div class="shots">
       <figure>
-        <picture><source media="(prefers-color-scheme: dark)" srcset="img/console-children-dark.png"><img src="img/console-children-light.png" width="2560" height="1720" loading="lazy" alt="Run page of a GreetAll workflow served by a TypeScript worker: four child workflows on the timeline, the event log, the combined result and links to each child run"></picture>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="img/console-children-dark.png"><img src="img/console-children-light.png" width="2560" height="1530" loading="lazy" alt="Run page of a GreetAll workflow served by a TypeScript worker: four child workflows on the timeline, the event log, the combined result and links to each child run"></picture>
         <figcaption>A workflow fanning out to four child workflows, served by the TypeScript worker.</figcaption>
       </figure>
       <figure>
@@ -497,7 +500,8 @@ node sdk-ts/examples/worker.ts<button class="copy" type="button">Copy</button></
     <div class="start" style="margin-top:12px">
       <div class="cmd" style="grid-column:1/-1"><h3>Or break it on purpose</h3><p>500 agent workflows, a worker killed every second, the server killed every five, then every side effect checked against an external ledger.</p>
 <div class="snip">go build -o bin/chaos ./cmd/chaos
-./bin/chaos -workflows 500 -workers 4 -kill-every 1s -server-kill-every 5s -seed 1<button class="copy" type="button">Copy</button></div></div>
+./bin/chaos -workflows 500 -workers 4 -seed 1 \
+  -kill-every 1s -server-kill-every 5s<button class="copy" type="button">Copy</button></div></div>
     </div>
   </div>
 </section>
@@ -536,22 +540,22 @@ const CODE = [
 // so every step it has already finished returns its recorded result.
 func Greeting(ctx workflow.Context, name string) (string, error) {
 	var g string
-	if err := workflow.ExecuteActivity(ctx, "Greet", name).Get(ctx, &g); err != nil {
-		return "", err
-	}
-	return g, nil
+	err := workflow.ExecuteActivity(ctx, "Greet", name).Get(ctx, &g)
+	return g, err
 }
 
-w := worker.New(client.New("http://127.0.0.1:7233"), worker.Options{TaskQueue: "default"})
+c := client.New("http://127.0.0.1:7233")
+w := worker.New(c, worker.Options{TaskQueue: "default"})
 worker.RegisterWorkflow(w, "Greeting", Greeting)
 _ = w.Run(ctx)`],
 ["activity.go", `// Activities do the I/O. They run under a lease, heartbeat,
 // and are retried with backoff if the worker dies.
-worker.RegisterActivity(w, "Charge", func(ctx context.Context, in ChargeInput) (Receipt, error) {
-	// The same key on every retry: the payment API deduplicates on it.
-	key := activity.GetInfo(ctx).IdempotencyKey
-	return payments.Charge(ctx, in.Customer, in.Cents, key)
-})`],
+worker.RegisterActivity(w, "Charge",
+	func(ctx context.Context, in ChargeInput) (Receipt, error) {
+		// The same key on every retry: the payment API deduplicates on it.
+		key := activity.GetInfo(ctx).IdempotencyKey
+		return payments.Charge(ctx, in.Customer, in.Cents, key)
+	})`],
 ["approval.go", `// Wait up to 3 days for a human.
 // The wait survives worker and server restarts.
 ch := workflow.GetSignalChannel(ctx, "approve")
@@ -651,7 +655,7 @@ function tick(dt){
   const st = STEPS[S.step];
   switch (S.phase){
   case "lease":
-    if (!S.worker.alive) break;
+    if (!S.worker.alive || S.pendingTimeout) break;
     if (!ok()){
       if (!S.retryLogged){ sys("PollFailed", S.server ? "503 store unavailable · worker retries" : "connection refused · worker retries", "warn"); S.retryLogged = true; }
       break;
@@ -710,10 +714,16 @@ function killWorker(){
   S.pl.redone += S.step;
   if (S.chargeApplied) S.pl.charges += 1;
   const tok = S.token;
-  if (inflight) at(1.3, ()=>{ hist("ActivityTimedOut", st.id, `no heartbeat · lease ${tok} expired`); });
+  if (inflight){
+    S.pendingTimeout = true;
+    const expire = ()=>{ if (!ok()){ at(0.2, expire); return; } hist("ActivityTimedOut", st.id, `no heartbeat · lease ${tok} expired`); S.pendingTimeout = false; };
+    at(1.3, expire);
+  }
   at(inflight ? 1.9 : 1.1, ()=>{
     S.worker.alive = true; S.worker.n++;
-    sys("WorkerStarted", `w${S.worker.n} replayed ${S.hseq} events in <1 ms · resumes at “${STEPS[Math.min(S.step,STEPS.length-1)].label}”`, "ok");
+    sys("WorkerStarted", ok()
+      ? `w${S.worker.n} replayed ${S.hseq} events in <1 ms · resumes at “${STEPS[Math.min(S.step,STEPS.length-1)].label}”`
+      : `w${S.worker.n} up · server unreachable, polling`, "ok");
     replayFx();
     if (inflight){ S.attempt++; S.phase = "lease"; S.retried = false; S.retryLogged = false; }
   });
@@ -777,7 +787,7 @@ function render(){
   // processes
   $("#p-worker").classList.toggle("down", !S.worker.alive);
   $("#wname").textContent = "w" + S.worker.n;
-  $("#ws").textContent = S.worker.alive ? (S.worker.n>1 ? `restarted · replayed the log` : "running your Go code") : "killed · lease will expire";
+  $("#ws").textContent = S.worker.alive ? (S.worker.n>1 ? `restarted · replayed the log` : "running your workflow code") : "killed · lease will expire";
   $("#p-server").classList.toggle("down", !S.server);
   $("#ss").textContent = S.server ? (S.db ? "4 shards · leases · timers" : "up · answering 503 unavailable") : "killed · restarting";
   $("#p-db").classList.toggle("down", !S.db);
