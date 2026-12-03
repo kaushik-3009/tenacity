@@ -2,8 +2,6 @@
 
 # Tenacity
 
-### Your agent will crash. Its work won't.
-
 A durable execution engine for long-running AI-agent workflows, written from scratch in Go,
 with Go and TypeScript SDKs.
 
